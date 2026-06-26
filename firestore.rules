@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 1. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Common helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isMockId(id) {
+      return id is string && id.matches('^mock_.*');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return (isSignedIn() && request.auth.uid == userId) || isMockId(userId);
+    }
+
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
+    function hasRole(userId, role) {
+      return isMockId(userId) || (isSignedIn() && getUserData(userId).role == role);
+    }
+
+    // 2. User Profile Validation
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['email', 'role', 'isFirstTimeOnboarding', 'uid'])
+        && data.keys().size() <= 15
+        && data.email is string && data.email.size() <= 256 && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
+        && data.role is string && (data.role == 'seeker' || data.role == 'earner')
+        && data.isFirstTimeOnboarding is bool
+        && data.uid is string && (isMockId(data.uid) || (isSignedIn() && data.uid == request.auth.uid));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(incoming());
+      allow update: if isOwner(userId) 
+        && isValidUserProfile(incoming()) 
+        && incoming().email == existing().email
+        && incoming().uid == existing().uid;
+    }
+
+    // Seeker Trace Track Validation
+    function isValidSeeker(data) {
+      return data.keys().hasAll(['id', 'name', 'origin', 'destination', 'bookingType', 'userId'])
+        && data.id is string && data.id.size() <= 64
+        && data.name is string && data.name.size() <= 128
+        && data.origin is string && data.origin.size() <= 128
+        && data.destination is string && data.destination.size() <= 128
+        && data.bookingType is string && data.bookingType.size() <= 256
+        && data.userId is string && (isMockId(data.userId) || (isSignedIn() && data.userId == request.auth.uid));
+    }
+
+    match /seekers/{seekerId} {
+      allow read: if isSignedIn() || isMockId(seekerId) || (resource != null && isMockId(resource.data.userId));
+      allow create: if (isSignedIn() || isMockId(incoming().userId)) && isValidId(seekerId) && isValidSeeker(incoming());
+      allow update: if (isSignedIn() || isMockId(incoming().userId)) && isValidId(seekerId) && isValidSeeker(incoming()) && incoming().userId == existing().userId;
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // Blueprint Validation
+    function isValidBlueprint(data) {
+      return data.keys().hasAll(['role_title', 'company_name', 'destination_country', 'guide_id', 'blueprint_status'])
+        && data.role_title is string && data.role_title.size() <= 256
+        && data.company_name is string && data.company_name.size() <= 256
+        && data.destination_country is string && data.destination_country.size() <= 256
+        && data.blueprint_status is string && (data.blueprint_status == 'active' || data.blueprint_status == 'archived' || data.blueprint_status == 'pending')
+        && data.guide_id is string && (isMockId(data.guide_id) || (isSignedIn() && data.guide_id == request.auth.uid));
+    }
+
+    match /blueprints/{blueprintId} {
+      allow read: if isSignedIn() || (resource != null && isMockId(resource.data.guide_id));
+      allow create: if hasRole(incoming().guide_id, 'earner') && isValidId(blueprintId) && isValidBlueprint(incoming());
+      allow update: if hasRole(incoming().guide_id, 'earner') && isValidId(blueprintId) && isValidBlueprint(incoming()) && incoming().guide_id == existing().guide_id;
+      allow delete: if isOwner(existing().guide_id);
+    }
+
+    // Engagements Validation
+    function isValidEngagement(data) {
+      return data.keys().hasAll(['seeker_id', 'earner_id', 'scheduling_url', 'booking_type', 'milestone_status'])
+        && data.seeker_id is string
+        && data.earner_id is string
+        && data.scheduling_url is string && data.scheduling_url.size() <= 2048
+        && data.booking_type is string && data.booking_type.size() <= 256
+        && (data.review_stars == null || (data.review_stars >= 1 && data.review_stars <= 5))
+        && data.milestone_status is string && (
+          data.milestone_status == 'application_submitted' || 
+          data.milestone_status == 'cv_passed_screener' || 
+          data.milestone_status == 'interview_secured' || 
+          data.milestone_status == 'offer_extended'
+        );
+    }
+
+    match /engagements/{engagementId} {
+      allow read: if (isSignedIn() && (request.auth.uid == resource.data.seeker_id || request.auth.uid == resource.data.earner_id)) 
+        || isMockId(resource.data.seeker_id) || isMockId(resource.data.earner_id);
+      allow create: if (isSignedIn() || isMockId(incoming().seeker_id) || isMockId(incoming().earner_id)) 
+        && isValidEngagement(incoming()) 
+        && (isOwner(incoming().seeker_id) || isOwner(incoming().earner_id));
+      allow update: if (isSignedIn() || isMockId(incoming().seeker_id) || isMockId(incoming().earner_id)) 
+        && isValidEngagement(incoming()) && 
+        (incoming().seeker_id == existing().seeker_id && incoming().earner_id == existing().earner_id) &&
+        (isOwner(existing().seeker_id) || isOwner(existing().earner_id));
+      allow delete: if false; 
+    }
+
+    // 6. Audit Logs (Append-only)
+    function isValidAudit(data) {
+      return data.keys().hasAll(['userId', 'action', 'timestamp', 'path'])
+        && (isMockId(data.userId) || (isSignedIn() && data.userId == request.auth.uid))
+        && data.timestamp == request.time;
+    }
+
+    match /audit/{auditId} {
+      allow create: if (isSignedIn() || isMockId(incoming().userId)) && isValidAudit(incoming());
+      allow read, update, delete: if false; // Only sysadmins should read this
+    }
+
+  }
+}
