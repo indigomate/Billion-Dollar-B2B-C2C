@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with roles and onboarding details",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["seeker", "earner"] },
+        "isFirstTimeOnboarding": { "type": "boolean" },
+        "onboardingData": { "type": "object" },
+        "uid": { "type": "string" },
+        "created_at": { "type": "string" },
+        "current_company": { "type": "string" },
+        "profile_verified": { "type": "boolean" },
+        "success_score": { "type": "number" }
+      },
+      "required": ["email", "role", "uid"]
+    },
+    "IntakeBlueprint": {
+      "title": "IntakeBlueprint",
+      "description": "Blueprint of insider knowledge uploaded by earners",
+      "type": "object",
+      "properties": {
+        "blueprint_id": { "type": "string" },
+        "guide_id": { "type": "string" },
+        "role_title": { "type": "string" },
+        "company_name": { "type": "string" },
+        "destination_country": { "type": "string" },
+        "blueprint_document_url": { "type": "string" },
+        "blueprint_status": { "type": "string", "enum": ["active", "archived", "pending"] }
+      },
+      "required": ["blueprint_id", "guide_id", "role_title", "company_name", "destination_country", "blueprint_status"]
+    },
+    "Engagement": {
+      "title": "Engagement",
+      "description": "Consultation booking engagements with milestones and reviews",
+      "type": "object",
+      "properties": {
+        "engagement_id": { "type": "string" },
+        "seeker_id": { "type": "string" },
+        "earner_id": { "type": "string" },
+        "scheduling_url": { "type": "string" },
+        "booking_type": { "type": "string" },
+        "milestone_status": { "type": "string", "enum": ["application_submitted", "cv_passed_screener", "interview_secured", "offer_extended"] },
+        "review_stars": { "type": "number" },
+        "review_text_feedback": { "type": "string" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["engagement_id", "seeker_id", "earner_id", "scheduling_url", "booking_type", "milestone_status"]
+    },
+    "SeekerTrack": {
+      "title": "SeekerTrack",
+      "description": "Trace tracker for a seeker path",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "origin": { "type": "string" },
+        "destination": { "type": "string" },
+        "bookingType": { "type": "string" },
+        "accomplishment": { "type": "string" },
+        "reviewScore": { "type": "number" },
+        "reviewText": { "type": "string" },
+        "dateString": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["id", "name", "origin", "destination", "bookingType", "userId"]
+    },
+    "BlueprintAsset": {
+      "title": "BlueprintAsset",
+      "description": "Professional blueprint template upload",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "downloads": { "type": "number" },
+        "quality": { "type": "string" },
+        "category": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["id", "name", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Profile data for registered active users"
+    },
+    "/seekers/{seekerId}": {
+      "schema": "SeekerTrack",
+      "description": "Seeker tracking items loaded dynamically"
+    },
+    "/blueprints/{blueprintId}": {
+      "schema": "IntakeBlueprint",
+      "description": "Intake blueprints templates uploaded by earners"
+    },
+    "/engagements/{engagementId}": {
+      "schema": "Engagement",
+      "description": "Engagements tracking consultations between seekers and earners"
+    }
+  }
+}
