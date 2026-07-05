@@ -447,30 +447,13 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
       if (err.message?.includes('already on the waitlist')) throw err;
       dbDiagnostics.lastUsedSource = 'firestore_local';
       dbDiagnostics.lastError = err.message || String(err);
-      console.warn('Supabase joinWaitlist warning, falling back:', err);
+      console.error('Supabase joinWaitlist error:', err);
+      throw new Error('Failed to save your waitlist entry. Please try again later.');
     }
   } else {
     dbDiagnostics.lastUsedSource = 'firestore_local';
     dbDiagnostics.lastError = 'VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY environment variables are missing.';
-  }
-
-  // --- Firestore Fallback ---
-  try {
-    const waitlistCol = collection(db, 'waitlist');
-    // Simple check for duplicate email in Firestore (not atomic but good enough for fallback)
-    const q = query(waitlistCol, where('email', '==', entry.email));
-    const snapshot = await getDocs(q);
-    if (!snapshot.empty) {
-      throw new Error('You are already on the waitlist! We will notify you soon.');
-    }
-
-    await addDoc(waitlistCol, {
-      ...entry,
-      created_at: new Date().toISOString()
-    });
-  } catch (error) {
-    console.error('Failed to join waitlist:', error);
-    throw error;
+    throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables.');
   }
 }
 
