@@ -5,6 +5,7 @@ import {
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, ExternalLink, Info, Trash2
 } from "lucide-react";
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
+import { getSupabase } from "../../lib/supabase";
 
 export function AdminWaitlistDashboard() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
@@ -24,10 +25,40 @@ export function AdminWaitlistDashboard() {
     }
     setError("");
     try {
+      console.log("AdminWaitlistDashboard [Table Verification]: Querying table 'waitlist' on Supabase...");
+      
+      const supabase = getSupabase() as any;
+      if (supabase) {
+        console.log("AdminWaitlistDashboard [Supabase Status]: Client initialized. Fetching from 'waitlist'...");
+        const { data, error: sbError } = await supabase
+          .from('waitlist')
+          .select('id, email, full_name, role, target_role, target_company, created_at')
+          .order('created_at', { ascending: false });
+        
+        console.log("AdminWaitlistDashboard [Supabase Query Response]:", { data, error: sbError });
+        
+        if (sbError) {
+          console.error("AdminWaitlistDashboard [Supabase Query Error]:", {
+            message: sbError.message,
+            details: sbError.details,
+            hint: sbError.hint,
+            code: sbError.code,
+          });
+        }
+      } else {
+        console.warn("AdminWaitlistDashboard [Supabase Status]: Supabase client not configured. Falling back to default data retrieval...");
+      }
+
+      // Proceed to get the entries from db-service (which handles local fallbacks gracefully)
       const data = await getWaitlistEntries();
       setEntries(data);
       setDiagnostics(getDbDiagnostics());
     } catch (err: any) {
+      console.error("AdminWaitlistDashboard [Data Fetching Exception Caught]:", {
+        message: err.message || String(err),
+        stack: err.stack,
+        errorObject: err
+      });
       setError(err.message || "Failed to retrieve waitlist entries.");
     } finally {
       setLoading(false);

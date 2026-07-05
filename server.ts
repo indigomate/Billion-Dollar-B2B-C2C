@@ -11,7 +11,7 @@ import { Paddle, Environment } from "@paddle/paddle-node-sdk";
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Initialize Paddle (Optimized for Europe/Poland as a student)
 const paddle = new Paddle(process.env.PADDLE_API_KEY || "dummy_key", {
@@ -21,7 +21,7 @@ const paddle = new Paddle(process.env.PADDLE_API_KEY || "dummy_key", {
 // --- HEAVY SECURITY MIDDLEWARE ---
 
 if (process.env.NODE_ENV === "production") {
-  // Static helmet configuration with specific CSP for Firebase and Vite
+  // Static helmet configuration with specific CSP for Firebase, Supabase, Paddle, and Vite
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -32,19 +32,26 @@ if (process.env.NODE_ENV === "production") {
             "'unsafe-inline'", 
             "'unsafe-eval'", 
             "https://*.firebaseapp.com", 
-            "https://*.googleapis.com"
+            "https://*.googleapis.com",
+            "https://*.paddle.com",
+            "https://*.paddleapi.com"
           ],
           connectSrc: [
             "'self'",
             "https://*.googleapis.com",
             "https://*.firebaseio.com",
             "https://*.google-analytics.com",
-            "https://*.google.com"
+            "https://*.google.com",
+            "https://*.supabase.co",
+            "https://*.supabase.in",
+            "wss://*.supabase.co",
+            "https://*.paddle.com",
+            "https://*.paddleapi.com"
           ],
           imgSrc: ["'self'", "data:", "https://*"],
           styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
           fontSrc: ["'self'", "https://fonts.gstatic.com"],
-          frameSrc: ["'self'", "https://*.firebaseapp.com"],
+          frameSrc: ["'self'", "https://*.firebaseapp.com", "https://*.paddle.com"],
         },
       },
       crossOriginEmbedderPolicy: false,

@@ -414,7 +414,15 @@ export const dbDiagnostics: DbConnectionDiagnostics = {
 };
 
 export function getDbDiagnostics(): DbConnectionDiagnostics {
-  dbDiagnostics.isConfigured = !!getSupabase();
+  const supabase = getSupabase();
+  dbDiagnostics.isConfigured = !!supabase;
+  if (supabase) {
+    dbDiagnostics.lastUsedSource = 'supabase';
+    dbDiagnostics.lastError = null;
+  } else {
+    dbDiagnostics.lastUsedSource = 'firestore_local';
+    dbDiagnostics.lastError = 'Supabase credentials are not configured in your application environment. Check your .env file or platform settings for VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.';
+  }
   return dbDiagnostics;
 }
 
