@@ -3,20 +3,19 @@ import { Hero } from "./components/Hero";
 import { PartnerLogos } from "./components/PartnerLogos";
 import { InteractiveSandbox } from "./components/InteractiveSandbox";
 import { Features } from "./components/Features";
-import { BlueprintStack } from "./components/BlueprintStack";
 import { Stats } from "./components/Stats";
-import { Steps } from "./components/Steps";
 import { Pricing } from "./components/Pricing";
 import { Footer } from "./components/Footer";
 import { Dashboard } from "./components/Dashboard/Dashboard";
 import { Onboarding } from "./components/Onboarding/Onboarding";
+import { Waitlist } from "./components/Waitlist/Waitlist";
 import { InfoPage } from "./components/InfoPage";
+import { AdminWaitlistDashboard } from "./components/Dashboard/AdminWaitlistDashboard";
+import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
 import { useEffect, useState } from "react";
-import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { useAuth } from "./hooks/useAuth";
 
 export const navigate = (url: string) => {
   window.history.pushState({}, '', url);
@@ -24,86 +23,28 @@ export const navigate = (url: string) => {
 };
 
 export default function App() {
-  const [isReady, setIsReady] = useState(false);
+  const { user, profile, isReady } = useAuth();
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
-  const [user, setUser] = useState<any>(null);
-
-  useEffect(() => {
-    const handleAuthCheck = async () => {
-      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-        let activeUser = firebaseUser;
-        
-        // Fallback to local mock user if Firebase has no authenticated user but we have one stored locally
-        if (!activeUser) {
-          const localMockUserStr = localStorage.getItem('hidi_mock_user');
-          if (localMockUserStr) {
-            try {
-              activeUser = JSON.parse(localMockUserStr);
-            } catch (e) {
-              console.error("Failed to parse local mock user", e);
-            }
-          }
-        }
-
-        if (activeUser) {
-          setUser(activeUser);
-          try {
-            const profileDoc = await getDoc(doc(db, 'users', activeUser.uid));
-            if (profileDoc.exists()) {
-              const profile = profileDoc.data();
-              localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-            }
-          } catch (err: any) {
-            const isOffline = err?.message?.includes('offline') || err?.message?.includes('Could not reach Cloud Firestore backend');
-            if (isOffline) {
-              console.warn("Firestore is offline, continuing with local profile caching");
-            } else {
-              try {
-                handleFirestoreError(err, OperationType.GET, `users/${activeUser.uid}`);
-              } catch (thrownErr) {
-                console.error("Failed to fetch profile", thrownErr);
-              }
-            }
-            // If Firestore is offline or fails, make sure hidi_user_profile exists so we don't block access
-            const existingProfile = localStorage.getItem('hidi_user_profile');
-            if (!existingProfile) {
-              const tempProfile = {
-                uid: activeUser.uid,
-                email: activeUser.email || 'user@example.com',
-                role: 'seeker',
-                fullName: activeUser.displayName || 'HIDI User',
-                isFirstTimeOnboarding: false
-              };
-              localStorage.setItem('hidi_user_profile', JSON.stringify(tempProfile));
-            }
-          }
-        } else {
-          setUser(null);
-          localStorage.removeItem('hidi_user_profile');
-        }
-        setIsReady(true);
-      });
-
-      return unsubscribe;
-    };
-
-    let unsubFn: any;
-    handleAuthCheck().then(unsub => {
-      unsubFn = unsub;
-    });
-
-    return () => {
-      if (unsubFn) unsubFn();
-    };
-  }, []);
 
   useEffect(() => {
     const handleLocationChange = () => {
-      setPath(window.location.pathname.replace(/\/$/, ""));
+      const currentPath = window.location.pathname.replace(/\/$/, "");
+      setPath(currentPath);
+      if (currentPath === '/pricing') {
+        setTimeout(() => {
+          document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+        }, 150);
+      }
     };
 
     window.addEventListener('pushstate', handleLocationChange);
     window.addEventListener('popstate', handleLocationChange);
+    
+    if (window.location.pathname.replace(/\/$/, "") === '/pricing') {
+      setTimeout(() => {
+        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+      }, 300);
+    }
     
     return () => {
       window.removeEventListener('pushstate', handleLocationChange);
@@ -111,7 +52,54 @@ export default function App() {
     };
   }, []);
 
-  if (!isReady) return null;
+  if (!isReady) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans relative">
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none" />
+        <div className="flex flex-col items-center space-y-6 relative z-10 text-center">
+          <div className="flex flex-col gap-0.5 animate-pulse">
+            <div className="w-8 h-2 bg-gray-900 rounded-full"></div>
+            <div className="w-6 h-2 bg-[#1ABC9C] rounded-full"></div>
+            <div className="w-4 h-2 bg-gray-900 rounded-full"></div>
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-bold tracking-[0.2em] text-gray-900 uppercase">HIDI</h1>
+            <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Securing Enterprise Connection...</p>
+          </div>
+          <div className="w-36 h-1 bg-gray-200 rounded-full overflow-hidden relative">
+            <div className="absolute top-0 left-0 h-full w-1/2 bg-gray-900 rounded-full animate-[loading-bar_1.2s_infinite_ease-in-out]" />
+          </div>
+        </div>
+        <style>{`
+          @keyframes loading-bar {
+            0% { left: -50%; width: 30%; }
+            50% { left: 25%; width: 50%; }
+            100% { left: 120%; width: 30%; }
+          }
+        `}</style>
+      </div>
+    );
+  }
+
+  // --- COMPLIANCE ROUTE GUARDS ---
+  
+  // 1. Unauthenticated route guard: protect private workspace sub-paths
+  if (!user && (path === '/dashboard' || path === '/seeker/dashboard' || path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding')) {
+    setTimeout(() => navigate('/login'), 0);
+    return null;
+  }
+
+  // 2. Onboarding route guard: protect dashboard if onboarding is not completed
+  if (user && profile && profile.isFirstTimeOnboarding !== false && (path === '/dashboard' || path === '/seeker/dashboard')) {
+    setTimeout(() => navigate('/onboarding'), 0);
+    return null;
+  }
+
+  // 3. Reverse route guard: protect login/onboarding if already logged in and completed
+  if (user && profile && profile.isFirstTimeOnboarding === false && (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding' || path === '/login' || path === '/signup' || path === '/auth')) {
+    setTimeout(() => navigate('/dashboard'), 0);
+    return null;
+  }
 
   if (path === '/dashboard' || path === '/seeker/dashboard') {
     return <Dashboard />;
@@ -119,6 +107,14 @@ export default function App() {
 
   if (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding') {
     return <Onboarding />;
+  }
+
+  if (path === '/waitlist') {
+    return <Waitlist />;
+  }
+
+  if (path === '/admin' || path === '/admin/waitlist') {
+    return <AdminWaitlistDashboard />;
   }
 
   if (
@@ -139,15 +135,20 @@ export default function App() {
   return (
     <SmoothScroll>
       <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
+        <Helmet 
+          title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+          description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
+          ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+          ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
+          canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
+        />
         <Header />
         <main className="flex-1 flex flex-col pt-16">
           <Hero />
           <PartnerLogos />
           <InteractiveSandbox />
           <Features />
-          <BlueprintStack />
           <Stats />
-          <Steps />
           <Pricing />
         </main>
         <Footer />

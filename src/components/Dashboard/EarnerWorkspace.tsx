@@ -43,10 +43,10 @@ import {
   getGmailToken,
   GmailMessage
 } from "../../lib/googleGmail";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { auth } from "../../lib/firebase";
+import { auth, onAuthStateChanged, User } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
+import { WaitlistManager } from "./WaitlistManager";
 
 interface WorkspaceProps {
   onMenuClick: () => void;
@@ -577,6 +577,26 @@ export function EarnerWorkspace({
   const [cvPdfStatus, setCvPdfStatus] = useState<"Active" | "Pending" | "Empty">("Active");
   const [webhookConnected, setWebhookConnected] = useState(true);
 
+  // HIDI Vetted Status System state
+  const [vettedStatus, setVettedStatus] = useState<"not_requested" | "pending" | "approved" | "rejected">(
+    userProfile?.vettedStatus || (userProfile?.profile_verified ? "approved" : "not_requested")
+  );
+  const [vettingTrack, setVettingTrack] = useState("Tech Nation Visa Guide");
+  const [vettingProofName, setVettingProofName] = useState("");
+  const [vettingNotes, setVettingNotes] = useState("");
+  const [isSubmittingVetting, setIsSubmittingVetting] = useState(false);
+
+  const handleUpdateVettedStatus = (status: "not_requested" | "pending" | "approved" | "rejected") => {
+    setVettedStatus(status);
+    if (onUpdateProfile) {
+      onUpdateProfile({
+        ...userProfile,
+        vettedStatus: status,
+        profile_verified: status === "approved"
+      });
+    }
+  };
+
   // Earnings balance ledger
   const [earningsBalance, setEarningsBalance] = useState(320.00);
   const [payoutRequested, setPayoutRequested] = useState(false);
@@ -831,7 +851,7 @@ export function EarnerWorkspace({
           <div className="flex items-center gap-2 select-none" id="expert-indicator-header">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 hidden sm:inline-block" />
             <span className="text-sm font-bold text-[#0B2530] flex items-center gap-1">
-              Sarah J. {isPlusSubscriber && <Award className="w-4 h-4 text-[#7C3AED]" />} <span className="text-gray-500 ml-0.5 font-medium">@ Google UK</span>
+              Sarah J. {isPlusSubscriber && <Award className="w-4 h-4 text-[#7C3AED]" />} {(userProfile?.profile_verified || vettedStatus === "approved") && <VerifiedBadge size="xs" showTooltip={true} className="ml-1" />} <span className="text-gray-500 ml-0.5 font-medium">@ Google UK</span>
             </span>
           </div>
         </div>
@@ -881,6 +901,10 @@ export function EarnerWorkspace({
               userProfile={userProfile} 
               onUpdate={(data) => onUpdateProfile && onUpdateProfile(data)} 
             />
+        )}
+
+        {activeTab === "waitlist" && (
+          <WaitlistManager />
         )}
 
         {/* =========================================
@@ -2202,7 +2226,7 @@ export function EarnerWorkspace({
         )}
 
         {/* =========================================
-            TRUST VERIFICATION CENTER
+            TRUST VERIFICATION CENTER (HIDI VETTED BADGING)
             ========================================= */}
         {activeTab === "verification" && (
           <motion.div 
@@ -2211,37 +2235,263 @@ export function EarnerWorkspace({
             className="space-y-6 max-w-2xl text-left"
           >
             <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-semibold text-gray-900 uppercase tracking-tight">Expert Verification Center</h2>
-              <VerifiedBadge size="sm" showTooltip={true} />
-            </div>
-            <p className="text-xs font-semibold text-gray-400 ">Analyze credential tracks protecting candidate security</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-bold text-[#0B2530] uppercase tracking-tight">Expert Verification Center</h2>
+                {(userProfile?.profile_verified || vettedStatus === "approved") && (
+                  <VerifiedBadge size="sm" showTooltip={true} />
+                )}
+              </div>
+              <p className="text-xs font-semibold text-gray-400">Request and manage your official standard HIDI Vetted status</p>
             </div>
 
-            <div className="bg-white p-7 sm:p-8 rounded-xl border border-gray-200 space-y-6 shadow-xs">
-              <div className="flex items-center gap-3 bg-emerald-50 text-emerald-800 p-4.5 rounded-2xl border border-emerald-100">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                <div className="text-xs font-semibold">
-                  <p className="font-extrabold uppercase tracking-wide">Identity Check: VERIFIED & LIVE</p>
-                  <p className="text-gray-500 mt-0.5">Your passport records match official job placement files. Resume blueprint sharing features are fully unlocked.</p>
+            {/* Current Status Banner */}
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+              <div className="p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Vetting Account Status</span>
+                  <span className={`px-2.5 py-1 rounded text-xs font-bold uppercase tracking-wide ${
+                    vettedStatus === "approved" 
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200" 
+                      : vettedStatus === "pending"
+                      ? "bg-amber-50 text-amber-700 border border-amber-200 animate-pulse"
+                      : vettedStatus === "rejected"
+                      ? "bg-red-50 text-red-700 border border-red-200"
+                      : "bg-gray-100 text-gray-600 border border-gray-200"
+                  }`}>
+                    {vettedStatus === "approved" && "Vetted & Approved"}
+                    {vettedStatus === "pending" && "Pending Review"}
+                    {vettedStatus === "rejected" && "Verification Rejected"}
+                    {vettedStatus === "not_requested" && "Standard Partner"}
+                  </span>
                 </div>
+
+                {vettedStatus === "approved" && (
+                  <div className="flex items-start gap-3 bg-emerald-50/75 text-emerald-800 p-4 rounded-xl border border-emerald-100 animate-fade-in">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="font-bold uppercase tracking-wide text-emerald-900">HIDI Vetted Profile: Active</p>
+                      <p className="text-emerald-700 mt-1">Your passport identity records, official corporate sponsorship documents, and past relocation filings match perfectly. Your golden checkmark is now live across the platform!</p>
+                    </div>
+                  </div>
+                )}
+
+                {vettedStatus === "pending" && (
+                  <div className="flex items-start gap-3 bg-amber-50 text-amber-800 p-4 rounded-xl border border-amber-100 animate-fade-in">
+                    <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="font-bold uppercase tracking-wide text-amber-900">Vetting Under Review</p>
+                      <p className="text-amber-700 mt-1">Our Trust & Safety compliance team is reviewing your uploaded credentials. Vetting audits are typically processed within 24 hours.</p>
+                    </div>
+                  </div>
+                )}
+
+                {vettedStatus === "rejected" && (
+                  <div className="flex items-start gap-3 bg-red-50 text-red-800 p-4 rounded-xl border border-red-100 animate-fade-in">
+                    <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="font-bold uppercase tracking-wide text-red-900">Vetting Request Denied</p>
+                      <p className="text-red-700 mt-1">Your submission could not be approved because your uploaded proof document is blurred, incomplete, or fails to verify your corporate sponsorship. Please re-submit clear documents.</p>
+                    </div>
+                  </div>
+                )}
+
+                {vettedStatus === "not_requested" && (
+                  <div className="flex items-start gap-3 bg-gray-50 text-gray-700 p-4 rounded-xl border border-gray-200">
+                    <Award className="w-5 h-5 text-gray-500 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="font-bold uppercase tracking-wide text-gray-900">Get Standard HIDI Vetted</p>
+                      <p className="text-gray-500 mt-1">Earn the vetted badge to show seekers you are a verified global mobility expert. Unlock higher marketplace exposure, unlimited career blueprint uploads, and premium consultation pricing.</p>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-4">
-                <h3 className="text-xs font-semibold text-gray-400  border-b border-gray-100 pb-2">Requirements Timeline</h3>
-                <div className="space-y-3.5 divide-y divide-gray-50 text-xs font-medium">
-                  {[
-                    { label: "Approved Job Placement Passport/Implacement Records", val: "Approved" },
-                    { label: "Active LinkedIn reference link validations", val: "Approved" },
-                    { label: "Connected Calendly profile scheduler linkages", val: "Approved" },
-                    { label: "Venture Terms Agreement compliance certification", val: "Approved" }
-                  ].map((ch, idx) => (
-                    <div key={idx} className="flex justify-between items-center pt-3.5 first:pt-0">
-                      <span className="text-gray-900/75">{ch.label}</span>
-                      <span className="text-gray-900 font-mono  font-extrabold text-xs">{ch.val}</span>
+              {/* Requirements & Submission Form */}
+              <div className="border-t border-gray-100 p-6 bg-gray-50/50">
+                {vettedStatus === "not_requested" && (
+                  <form onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!vettingProofName) {
+                      triggerToast("⚠️ Please provide a visa stamp, offer letter, or passport record document!");
+                      return;
+                    }
+                    setIsSubmittingVetting(true);
+                    triggerToast("📤 Dispatched vetting documents to trust panel...");
+                    setTimeout(() => {
+                      setIsSubmittingVetting(false);
+                      handleUpdateVettedStatus("pending");
+                      triggerToast("⏳ Verification request successfully submitted!");
+                    }, 1200);
+                  }} className="space-y-4 text-xs">
+                    <h3 className="text-sm font-semibold text-gray-800">Submit Vetting Credentials</h3>
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Vetting Track */}
+                      <div className="space-y-1 text-left">
+                        <label className="font-bold text-gray-600 uppercase tracking-wide">Target Vetting Track</label>
+                        <select 
+                          value={vettingTrack}
+                          onChange={(e) => setVettingTrack(e.target.value)}
+                          className="w-full bg-white border border-gray-200 rounded-lg p-2.5 font-medium text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#046A55] transition-colors"
+                        >
+                          <option value="Tech Nation Visa Guide">Tech Nation Visa (UK)</option>
+                          <option value="Skilled Worker Sponsor Tracker">Skilled Worker Sponsor (UK)</option>
+                          <option value="O-1 / H-1B Talent Transfer">O-1 / H-1B Transfer (US)</option>
+                          <option value="Canada Express Entry Pathway">Canada Express Entry</option>
+                        </select>
+                      </div>
+
+                      {/* Mock File Attachment Input */}
+                      <div className="space-y-1 text-left">
+                        <label className="font-bold text-gray-600 uppercase tracking-wide">Proof of Relocation Success</label>
+                        <div 
+                          onClick={() => {
+                            const mockNames = [
+                              "UK_Tech_Nation_Endorsement_Letter.pdf",
+                              "Google_London_Offer_Redacted.pdf",
+                              "US_O1A_Approval_Notice.png",
+                              "Canada_COPR_Document.pdf"
+                            ];
+                            const selectedName = mockNames[Math.floor(Math.random() * mockNames.length)];
+                            setVettingProofName(selectedName);
+                            triggerToast(`📂 Attached: ${selectedName}`);
+                          }}
+                          className={`w-full border-2 border-dashed rounded-lg p-2.5 flex items-center justify-between cursor-pointer transition-colors ${
+                            vettingProofName 
+                              ? "border-emerald-300 bg-emerald-50/30 text-emerald-800" 
+                              : "border-gray-300 hover:border-gray-400 bg-white text-gray-500"
+                          }`}
+                        >
+                          <span className="truncate font-medium">
+                            {vettingProofName || "Click to attach proof (Visa/Offer Letter)"}
+                          </span>
+                          <FolderUp className="w-4 h-4 text-gray-400 shrink-0" />
+                        </div>
+                      </div>
                     </div>
-                  ))}
-                </div>
+
+                    {/* Qualifications / Brief Note */}
+                    <div className="space-y-1 text-left">
+                      <label className="font-bold text-gray-600 uppercase tracking-wide">Relocation & Expert Narrative</label>
+                      <textarea 
+                        required
+                        value={vettingNotes}
+                        onChange={(e) => setVettingNotes(e.target.value)}
+                        placeholder="Briefly summarize your relocation journey (e.g. 'Successfully obtained Tech Nation endorsement from India in 2024. Now advising and vetting PM candidates.')"
+                        className="w-full bg-white border border-gray-200 rounded-lg p-3 font-medium text-gray-800 min-h-[90px] resize-none focus:outline-none focus:ring-1 focus:ring-[#046A55] transition-colors"
+                      />
+                    </div>
+
+                    <button 
+                      type="submit"
+                      disabled={isSubmittingVetting}
+                      className="w-full bg-[#0B2530] text-white py-3 px-6 rounded-lg font-bold text-xs uppercase tracking-wide hover:bg-opacity-90 transition-colors flex items-center justify-center gap-2"
+                    >
+                      {isSubmittingVetting ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          Submitting...
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-4 h-4" />
+                          Submit Standard Vetting Request
+                        </>
+                      )}
+                    </button>
+                  </form>
+                )}
+
+                {vettedStatus === "pending" && (
+                  <div className="space-y-4 text-xs animate-fade-in">
+                    <div className="bg-white p-4 rounded-lg border border-gray-200 text-left space-y-2.5">
+                      <h4 className="font-bold text-gray-800">Submission Details</h4>
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <span className="text-gray-400">Selected Track:</span>
+                        <span className="font-semibold text-gray-800">{vettingTrack}</span>
+                        <span className="text-gray-400">Attached Proof:</span>
+                        <span className="font-semibold text-emerald-700 font-mono truncate">{vettingProofName}</span>
+                      </div>
+                      <div className="text-[11px] pt-1.5 border-t border-gray-100">
+                        <span className="text-gray-400 block mb-1">Expert Narrative:</span>
+                        <p className="italic text-gray-600 bg-gray-50 p-2 rounded">{vettingNotes || "No narrative note attached."}</p>
+                      </div>
+                    </div>
+
+                    {/* DEVELOPER SANDBOX ADMIN APPROVAL TOOL */}
+                    <div className="border border-amber-200 bg-amber-50/50 rounded-lg p-4 text-left space-y-3">
+                      <div className="flex items-center gap-2 text-amber-900">
+                        <Terminal className="w-4 h-4 text-amber-600" />
+                        <span className="font-bold uppercase tracking-wider text-[10px]">Sandbox Compliance Simulator Console</span>
+                      </div>
+                      <p className="text-[11px] text-amber-700 leading-normal">As a developer, bypass the manual review period to approve or decline the standard HIDI Vetting status instantly:</p>
+                      
+                      <div className="grid grid-cols-2 gap-2">
+                        <button 
+                          onClick={() => {
+                            handleUpdateVettedStatus("approved");
+                            triggerToast("🎉 Sandbox Mode: Standard HIDI Vetted Status GRANTED!");
+                          }}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
+                        >
+                          Approve Request
+                        </button>
+                        <button 
+                          onClick={() => {
+                            handleUpdateVettedStatus("rejected");
+                            triggerToast("⚠️ Sandbox Mode: Vetting Request DECLINED!");
+                          }}
+                          className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
+                        >
+                          Decline Request
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {vettedStatus === "approved" && (
+                  <div className="space-y-4 text-xs animate-fade-in">
+                    <div className="bg-emerald-50/50 p-4 rounded-lg border border-emerald-100 text-left space-y-2.5">
+                      <div className="flex items-center gap-2 text-emerald-900">
+                        <Award className="w-4 h-4 text-emerald-600" />
+                        <span className="font-bold">Active Benefits Unlocked</span>
+                      </div>
+                      <ul className="space-y-1.5 list-disc pl-4 text-gray-700 text-[11px]">
+                        <li>Standard verified profile badge active globally.</li>
+                        <li><strong>HIDI Plus Commission</strong> Tier downscale capabilities ready.</li>
+                        <li>High exposure placement on the seeker discover hub directory.</li>
+                        <li>Credentials validated: <span className="font-mono font-bold text-gray-900">{vettingTrack}</span></li>
+                      </ul>
+                    </div>
+
+                    <button 
+                      onClick={() => {
+                        handleUpdateVettedStatus("not_requested");
+                        setVettingProofName("");
+                        setVettingNotes("");
+                        triggerToast("🔄 Sandbox Mode: Vetting status reset successfully.");
+                      }}
+                      className="w-full bg-white hover:bg-gray-50 text-gray-600 border border-gray-300 py-2 rounded-lg font-bold text-[10px] uppercase tracking-wider transition-colors"
+                    >
+                      Reset Verification State (Test Flow)
+                    </button>
+                  </div>
+                )}
+
+                {vettedStatus === "rejected" && (
+                  <div className="text-xs space-y-3">
+                    <button 
+                      onClick={() => {
+                        handleUpdateVettedStatus("not_requested");
+                        triggerToast("🔄 State reset. Please provide clean verification materials.");
+                      }}
+                      className="w-full bg-[#0B2530] text-white py-3 px-6 rounded-lg font-bold text-xs uppercase tracking-wide hover:bg-opacity-90 transition-colors"
+                    >
+                      Re-submit New Vetting Request
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </motion.div>

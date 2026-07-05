@@ -19,11 +19,14 @@ import {
   getGoogleDriveToken 
 } from "../../lib/googleDrive";
 import { signInWithGmail, signOutGmail, sendGmailMessage, getGmailToken } from "../../lib/googleGmail";
-import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
-import { auth } from "../../lib/firebase";
+import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { PlusBadge } from "../ui/PlusBadge";
+import { CheckoutModal } from "./CheckoutModal";
+import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
+import { BlueprintPreview } from "./BlueprintPreview";
+import { WaitlistManager } from "./WaitlistManager";
 
 // Dynamic Blueprint objects for high conversion
 export interface Blueprint {
@@ -349,6 +352,8 @@ export function SeekerWorkspace({
   const [savedBlueprintIds, setSavedBlueprintIds] = useState<string[]>(["H-8492"]);
   const [purchasedBlueprintIds, setPurchasedBlueprintIds] = useState<string[]>([]);
   const [selectedBlueprint, setSelectedBlueprint] = useState<Blueprint | null>(null);
+  const [checkoutBlueprint, setCheckoutBlueprint] = useState<Blueprint | null>(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   // Filter UI Dropdowns
   const [showRoleFilter, setShowRoleFilter] = useState(false);
@@ -544,15 +549,24 @@ export function SeekerWorkspace({
     triggerToast(savedBlueprintIds.includes(id) ? "🗑️ Removed from saved blueprints." : "📂 Added to saved blueprints.");
   };
 
-  const handlePurchaseBlueprint = (id: string, cost: number) => {
-    if (tokenBalance < cost) {
+  const handlePurchaseBlueprint = (id: string, cost: number, isCardPayment: boolean = false) => {
+    if (!isCardPayment && tokenBalance < cost) {
       triggerToast("❌ Insufficient tokens. Buy more in the Wallet hub.");
       return;
     }
-    setTokenBalance(b => b - cost);
+    if (!isCardPayment) {
+      setTokenBalance(b => b - cost);
+    }
     setPurchasedBlueprintIds(prev => [...prev, id]);
     setTransactions(prev => [
-      { id: `TX-${Math.floor(1000 + Math.random() * 9000)}`, date: "Today", type: "Asset Unlock", amount: `-${cost} Tokens`, cost: `${id} Blueprint File`, status: "Completed" },
+      { 
+        id: `TX-${Math.floor(1000 + Math.random() * 9000)}`, 
+        date: "Today", 
+        type: isCardPayment ? "Credit Card Purchase" : "Asset Unlock", 
+        amount: isCardPayment ? "$19.00" : `-${cost} Tokens`, 
+        cost: `${id} Blueprint File`, 
+        status: "Completed" 
+      },
       ...prev
     ]);
     triggerToast("🔓 Career Job Placement Blueprint File Unlocked Successfully!");
@@ -743,6 +757,10 @@ export function SeekerWorkspace({
             />
           )}
 
+          {activeTab === "waitlist" && (
+            <WaitlistManager />
+          )}
+
           {/* =========================================
               VIEW I: ARCHITECTURAL DASHBOARD OVERVIEW
               ========================================= */}
@@ -855,6 +873,13 @@ export function SeekerWorkspace({
                       </div>
                     </div>
                   </div>
+
+                  {/* PERFORMANCE & MATCH ANALYTICS */}
+                  <SuccessAnalyticsChart 
+                    purchasedCount={purchasedBlueprintIds.length} 
+                    hasBooking={transactions.some(t => t.type === "Vetting Booking" || t.type === "Consultation Hold")}
+                    tokenBalance={tokenBalance}
+                  />
 
                   {/* Bento Grid layout */}
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1397,8 +1422,11 @@ export function SeekerWorkspace({
                                 Details
                               </button>
                               <button 
-                                onClick={() => handlePurchaseBlueprint(bp.id, bp.tokensCost)}
-                                className="bg-gray-900 text-white px-4 py-2 rounded font-medium text-sm shadow-sm hover:bg-gray-800 transition-colors"
+                                onClick={() => {
+                                  setCheckoutBlueprint(bp);
+                                  setIsCheckoutOpen(true);
+                                }}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded font-semibold text-sm shadow-xs transition-colors cursor-pointer"
                               >
                                 Unlock
                               </button>
@@ -1779,119 +1807,17 @@ export function SeekerWorkspace({
           ========================================= */}
       <AnimatePresence>
         {selectedBlueprint && (
-          <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-xs flex items-center justify-center z-[110] p-4 text-left">
-            <motion.div 
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-2xl border border-gray-200 w-full max-w-xl shadow-lg overflow-hidden max-h-[90vh] flex flex-col"
-            >
-              {/* Header */}
-              <div className="bg-gray-900 text-white p-6 sm:p-8 shrink-0 flex items-center justify-between">
-                <div>
-                  <span className="text-[8px] font-medium uppercase tracking-wide text-gray-500 bg-gray-100/10 text-gray-600 border border-gray-200/25 px-2.5 py-1 rounded-full tracking-normal">
-                    Vetted job placement document preview
-                  </span>
-                  <h3 className="text-base sm:text-lg font-medium text-sm text-gray-900 mt-2">
-                    {selectedBlueprint.role}
-                  </h3>
-                </div>
-                <button 
-                  onClick={() => setSelectedBlueprint(null)}
-                  className="p-2 text-white hover:bg-white/10 rounded-xl transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Scroll Container */}
-              <div className="p-6 sm:p-8 overflow-y-auto flex-1 space-y-6">
-                <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#046A55]/10 to-indigo-50 border border-emerald-100 flex items-center justify-center text-xs font-semibold text-gray-900">
-                    {selectedBlueprint.guide.split(' ').map(n => n[0]).join('')}
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-gray-900 flex items-center gap-1.5 flex-wrap">
-                      <span>{selectedBlueprint.guideTitle}</span>
-                      <VerifiedBadge size="xs" showTooltip={true} />
-                    </p>
-                    <p className="text-xs font-medium text-gray-400">Successfully relocated from {selectedBlueprint.origin} to {selectedBlueprint.destination}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <h4 className="text-xs font-medium text-gray-500 text-gray-450 tracking-normal">Target job placement document files contents</h4>
-                  <p className="text-xs text-gray-900/80 leading-relaxed font-semibold">
-                    {selectedBlueprint.description}
-                  </p>
-                </div>
-
-                {/* Bullets & Gated Previews */}
-                <div className="space-y-4">
-                  <h5 className="text-xs font-medium text-gray-500 text-emerald-600 tracking-normal border-b border-emerald-50 pb-2">Unlocked asset sections</h5>
-                  
-                  <div className="space-y-3.5">
-                    {selectedBlueprint.bullets.map((b, idx) => {
-                      // Gate last 2 bullets for preview vs premium unlocked
-                      const isBulletLocked = idx > 1 && !purchasedBlueprintIds.includes(selectedBlueprint.id);
-                      return (
-                        <div key={idx} className="flex gap-3 items-start relative">
-                          <div className="w-5 h-5 rounded-full bg-gray-100/10 flex items-center justify-center shrink-0 text-gray-600 mt-0.5">
-                            {isBulletLocked ? "🔒" : "✓"}
-                          </div>
-                          
-                          <div className="flex-1">
-                            {isBulletLocked ? (
-                              <div className="space-y-1 select-none pointer-events-none filter blur-[2px] opacity-40">
-                                <p className="text-xs font-semibold leading-relaxed">Highly secure recommended paragraphs that bypass applicant software scanners.</p>
-                              </div>
-                            ) : (
-                              <p className="text-xs font-semibold text-gray-900/85 leading-relaxed">{b}</p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Secure Callout warning */}
-                {!purchasedBlueprintIds.includes(selectedBlueprint.id) && (
-                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-250 flex items-start gap-3">
-                    <span className="text-lg">🛎️</span>
-                    <div>
-                      <h5 className="text-xs font-semibold text-amber-800 ">Premium locks engaged</h5>
-                      <p className="text-xs font-medium text-gray-500 leading-relaxed mt-0.5">
-                        Please unlock the complete career job placement guide blueprint file to unblur files case studies, cover page templates and application responses.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Bottom Actions Lock Frame */}
-              <div className="p-5 bg-gray-50/85 border-t border-gray-100 shrink-0 flex items-center justify-between">
-                <span className="text-xs font-semibold font-mono text-gray-400 ">Cost: {selectedBlueprint.tokensCost} Tokens</span>
-                
-                {purchasedBlueprintIds.includes(selectedBlueprint.id) ? (
-                  <span className="bg-gray-100 text-white py-2 px-4 rounded-xl text-xs font-medium text-xs text-gray-500 uppercase tracking-wide flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5" />
-                    Complete Access Active
-                  </span>
-                ) : (
-                  <button 
-                    onClick={() => {
-                      handlePurchaseBlueprint(selectedBlueprint.id, selectedBlueprint.tokensCost);
-                      setSelectedBlueprint(null);
-                    }}
-                    className="bg-gray-900 hover:bg-[#035443] text-white py-3 px-6 rounded-2xl font-semibold text-xs  shadow-md transition-all active:scale-95 cursor-pointer"
-                  >
-                    Unlock complete file package
-                  </button>
-                )}
-              </div>
-            </motion.div>
-          </div>
+          <BlueprintPreview
+            blueprint={selectedBlueprint}
+            isUnlocked={purchasedBlueprintIds.includes(selectedBlueprint.id)}
+            onClose={() => setSelectedBlueprint(null)}
+            onUnlock={() => {
+              setCheckoutBlueprint(selectedBlueprint);
+              setIsCheckoutOpen(true);
+            }}
+            isBookmarked={savedBlueprintIds.includes(selectedBlueprint.id)}
+            onToggleBookmark={() => toggleBookmark(selectedBlueprint.id)}
+          />
         )}
       </AnimatePresence>
 
@@ -2045,6 +1971,24 @@ export function SeekerWorkspace({
           </div>
         )}
       </AnimatePresence>
+
+      <CheckoutModal
+        isOpen={isCheckoutOpen}
+        onClose={() => {
+          setIsCheckoutOpen(false);
+          setCheckoutBlueprint(null);
+        }}
+        blueprint={checkoutBlueprint ? {
+          id: checkoutBlueprint.id,
+          title: `${checkoutBlueprint.role} Blueprint`,
+          guide: checkoutBlueprint.guide,
+          tokensCost: checkoutBlueprint.tokensCost,
+          company: checkoutBlueprint.company
+        } : null}
+        onPaymentSuccess={(blueprintId) => {
+          handlePurchaseBlueprint(blueprintId, checkoutBlueprint?.tokensCost || 0, true);
+        }}
+      />
     </div>
   );
 }

@@ -281,19 +281,19 @@ export const VerifiedBadge = ({ size = "sm", className = "", showTooltip = true 
   };
 
   return (
-    <div className={`relative group/verified inline-flex items-center leading-none ${className}`}>
+    <span className={`relative group/verified inline-flex items-center leading-none ${className}`}>
       <span className={`inline-flex items-center  bg-emerald-50 text-gray-900 border border-emerald-500/20 rounded-full transition-all hover:bg-emerald-100/50 hover:border-emerald-500/30 select-none shadow-2xs cursor-help ${sizeClasses[size]}`}>
         <ShieldCheck className={`${iconSizes[size]} text-gray-600 shrink-0`} />
         <span>Vetted</span>
       </span>
 
       {showTooltip && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-3 bg-gray-900 text-white text-[9.5px] rounded-xl opacity-0 pointer-events-none group-hover/verified:opacity-100 group-hover/verified:pointer-events-auto transition-all duration-200 shadow-md z-50 text-left font-sans leading-normal border border-white/10 before:content-[''] before:absolute before:top-full before:left-1/2 before:-translate-x-1/2 before:border-4 before:border-transparent before:border-t-[#0B2530]">
-          <p className="font-extrabold text-gray-600  mb-1">🛡️ HIDI Vetted</p>
-          <p className="text-white/80 font-semibold leading-relaxed">Passed HIDI internal credentials audit, job placement verification, and passport records match screen.</p>
-        </div>
+        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-3 bg-gray-900 text-white text-[9.5px] rounded-xl opacity-0 pointer-events-none group-hover/verified:opacity-100 group-hover/verified:pointer-events-auto transition-all duration-200 shadow-md z-50 text-left font-sans leading-normal border border-white/10 before:content-[''] before:absolute before:top-full before:left-1/2 before:-translate-x-1/2 before:border-4 before:border-transparent before:border-t-[#0B2530]">
+          <span className="block font-extrabold text-gray-600 mb-1">🛡️ HIDI Vetted</span>
+          <span className="block text-white/80 font-semibold leading-relaxed">Passed HIDI internal credentials audit, job placement verification, and passport records match screen.</span>
+        </span>
       )}
-    </div>
+    </span>
   );
 };
 

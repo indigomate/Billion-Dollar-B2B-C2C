@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { Helmet } from "./Helmet";
 import { 
   ShieldCheck, 
   ArrowLeft, 
@@ -676,6 +677,13 @@ export function InfoPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900" id="info-page-container">
+      <Helmet 
+        title={`${currentSection.title} | HIDI Documentations`}
+        description={currentSection.shortDesc}
+        ogTitle={`${currentSection.title} | HIDI Marketplace Documentation`}
+        ogDescription={currentSection.shortDesc}
+        canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
+      />
       <Header />
       
       {/* Immersive Sub-Header Background Banner */}

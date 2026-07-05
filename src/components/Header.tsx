@@ -2,14 +2,7 @@ import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
 import { StaggeredMenu } from "./ui/StaggeredMenu";
-
-const menuItems = [
-  { label: 'How it Works', link: '#how-it-works' },
-  { label: 'Explore Paths', link: '#explore' },
-  { label: 'Pricing', link: '#pricing' },
-  { label: 'Become a Guide', link: '/signup?role=earner' },
-  { label: 'Log In', link: '/login' }
-];
+import { useAuth } from "../hooks/useAuth";
 
 const socialItems = [
   { label: 'Twitter', link: 'https://twitter.com' },
@@ -18,6 +11,25 @@ const socialItems = [
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false);
+  const { user, profile, signOut } = useAuth();
+
+  const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
+  const dashboardLink = hasCompletedOnboarding ? '/dashboard' : '/onboarding';
+  const dashboardLabel = hasCompletedOnboarding ? 'Dashboard' : 'Setup Profile';
+
+  const menuItems = user ? [
+    { label: 'How it Works', link: '#how-it-works' },
+    { label: 'Explore Paths', link: '#explore' },
+    { label: 'Pricing', link: '#pricing' },
+    { label: dashboardLabel, link: dashboardLink },
+    { label: 'Sign Out', link: 'sign_out' }
+  ] : [
+    { label: 'How it Works', link: '#how-it-works' },
+    { label: 'Explore Paths', link: '#explore' },
+    { label: 'Pricing', link: '#pricing' },
+    { label: 'Join Waitlist', link: '/waitlist' },
+    { label: 'Log In', link: '/login' }
+  ];
 
   useEffect(() => {
     const handleScroll = () => {
@@ -51,30 +63,49 @@ export function Header() {
           </button>
 
           {/* Nav Desktop */}
-          <nav className="hidden md:flex items-center gap-10 text-gray-900 font-bold text-[13px] uppercase tracking-widest">
+          <nav className="hidden lg:flex items-center gap-10 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
             <a href="#how-it-works" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">How it Works</a>
             <a href="#explore" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Explore Paths</a>
             <a href="#pricing" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Pricing</a>
           </nav>
 
           {/* CTA Desktop */}
-          <div className="hidden md:flex items-center gap-6">
-            <button 
-              onClick={() => navigate("/login")} 
-              className="text-gray-900 font-bold text-[13px] uppercase tracking-widest hover:text-[#107A65] transition-colors"
-            >
-              Log In
-            </button>
-            <button 
-              onClick={() => navigate("/signup?role=earner")}
-              className="bg-gray-900 text-white px-8 py-3.5 rounded-2xl font-bold text-[13px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
-            >
-              Become a Paid Guide
-            </button>
+          <div className="hidden lg:flex items-center gap-8">
+            {user ? (
+              <>
+                <button 
+                  onClick={() => navigate(dashboardLink)} 
+                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors"
+                >
+                  {dashboardLabel}
+                </button>
+                <button 
+                  onClick={() => signOut()}
+                  className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <button 
+                  onClick={() => navigate("/login")} 
+                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors"
+                >
+                  Log In
+                </button>
+                <button 
+                  onClick={() => navigate("/waitlist")}
+                  className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
+                >
+                  Join the Waitlist
+                </button>
+              </>
+            )}
           </div>
 
           {/* Mobile Staggered Menu */}
-          <div className="md:hidden flex items-center pr-2">
+          <div className="lg:hidden flex items-center pr-2">
             <StaggeredMenu
               position="right"
               items={menuItems}
@@ -87,7 +118,9 @@ export function Header() {
               accentColor="#107A65"
               isFixed={true}
               onItemClick={(link) => {
-                if (link.startsWith('#')) {
+                if (link === 'sign_out') {
+                  signOut();
+                } else if (link.startsWith('#')) {
                   const target = document.querySelector(link);
                   if (target) {
                     target.scrollIntoView({ behavior: 'smooth' });

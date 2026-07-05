@@ -1,5 +1,4 @@
-import { auth } from './firebase';
-import { signInWithPopup, GoogleAuthProvider, signOut, User } from 'firebase/auth';
+import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './supabaseClient';
 
 // Memory/Session cache for active session Google Drive access token
 const DRIVE_TOKEN_KEY = 'hidi_google_drive_token';

@@ -54,10 +54,10 @@ export function Pricing() {
             </ul>
 
             <button 
-              onClick={() => navigate("/signup?role=seeker")}
+              onClick={() => navigate("/waitlist?role=seeker")}
               className="w-full border-2 border-gray-900 text-gray-900 py-5 rounded-2xl font-bold text-xs uppercase tracking-[0.2em] hover:bg-gray-900 hover:text-white transition-all duration-300 pointer-events-auto cursor-pointer"
             >
-              Initialize Profile
+              Get Waitlisted
             </button>
           </motion.div>
 
@@ -98,10 +98,10 @@ export function Pricing() {
             </ul>
             
             <button 
-              onClick={() => navigate("/signup?role=seeker")}
+              onClick={() => navigate("/waitlist?role=seeker")}
               className="w-full bg-emerald-500 text-white py-5 rounded-2xl font-bold text-xs uppercase tracking-[0.2em] shadow-xl shadow-emerald-500/20 hover:bg-emerald-400 hover:shadow-emerald-500/40 transition-all duration-300 transform active:scale-[0.98] cursor-pointer relative z-10"
             >
-              Claim Placement Suite
+              Secure Priority Access
             </button>
           </motion.div>
 
