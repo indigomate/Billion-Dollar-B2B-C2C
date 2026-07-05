@@ -84,8 +84,10 @@ const BlurText = ({
   const totalDuration = stepDuration * (stepCount - 1);
   const times = Array.from({ length: stepCount }, (_, i) => (stepCount === 1 ? 0 : i / (stepCount - 1)));
 
+  let isHighlightActive = false;
+
   return (
-    <p ref={ref} className={className} style={{ display: 'flex', flexWrap: 'wrap' }}>
+    <p ref={ref} className={`flex flex-wrap justify-center lg:justify-start ${className}`} style={{ display: 'flex', flexWrap: 'wrap' }}>
       {elements.map((segment, index) => {
         const animateKeyframes = buildKeyframes(fromSnapshot, toSnapshots);
 
@@ -96,16 +98,40 @@ const BlurText = ({
         };
         spanTransition.ease = easing;
 
+        let cleanSegment = segment;
+        let applyHighlight = false;
+
+        if (animateBy === 'words') {
+          if (segment.startsWith('*') && segment.endsWith('*') && segment.length > 1) {
+            cleanSegment = segment.slice(1, -1);
+            applyHighlight = true;
+          } else if (segment.startsWith('*')) {
+            cleanSegment = segment.slice(1);
+            isHighlightActive = true;
+            applyHighlight = true;
+          } else if (segment.endsWith('*')) {
+            cleanSegment = segment.slice(0, -1);
+            applyHighlight = isHighlightActive;
+            isHighlightActive = false;
+          } else if (isHighlightActive) {
+            applyHighlight = true;
+          }
+        }
+
         return (
           <motion.span
-            className="inline-block will-change-[transform,filter,opacity]"
+            className={`inline-block will-change-[transform,filter,opacity] ${
+              applyHighlight 
+                ? 'text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 font-extrabold drop-shadow-[0_2px_10px_rgba(16,185,129,0.15)]' 
+                : ''
+            }`}
             key={index}
             initial={fromSnapshot}
             animate={inView ? animateKeyframes : fromSnapshot}
             transition={spanTransition}
             onAnimationComplete={index === elements.length - 1 ? onAnimationComplete : undefined}
           >
-            {segment === ' ' ? '\u00A0' : segment}
+            {cleanSegment === ' ' ? '\u00A0' : cleanSegment}
             {animateBy === 'words' && index < elements.length - 1 && '\u00A0'}
           </motion.span>
         );

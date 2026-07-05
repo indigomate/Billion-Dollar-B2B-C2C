@@ -1,11 +1,10 @@
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { navigate } from "../../App";
-import { auth } from "../../lib/firebase";
-import { signOut } from "firebase/auth";
+import { auth, signOut } from "../../lib/supabaseClient";
 import { 
   Search, LayoutGrid, Bookmark, Calendar, Wallet, TrendingUp, Settings,
-  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User
+  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users
 } from "lucide-react";
 
 interface SidebarProps {
@@ -27,6 +26,7 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
     { icon: Calendar, label: "Consultations", id: "consultations" },
     { icon: Wallet, label: "Billing", id: "wallet" },
     { icon: TrendingUp, label: "Progress", id: "progress" },
+    { icon: Users, label: "Waitlist Registry", id: "waitlist" },
     { icon: Settings, label: "Settings", id: "settings" },
   ];
 
@@ -39,6 +39,7 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
     { icon: Award, label: "Success score", id: "success" },
     { icon: DollarSign, label: "Payouts", id: "payouts" },
     { icon: ShieldCheck, label: "Verification", id: "verification" },
+    { icon: Users, label: "Waitlist Registry", id: "waitlist" },
     { icon: Settings, label: "Settings", id: "settings" },
   ];
 

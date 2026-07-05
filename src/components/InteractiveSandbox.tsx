@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useMemo } from 'react';
 import { 
   CheckCircle2, 
   Sparkles, 
@@ -19,15 +18,22 @@ import {
   BarChart2,
   Calculator,
   Truck,
-  Scale
+  Scale,
+  Search,
+  X,
+  Sliders,
+  ArrowUpRight,
+  Info
 } from 'lucide-react';
 import { navigate } from '../App';
 
-interface BlueprintTemplate {
+export interface Blueprint {
+  id: string;
   company: string;
   role: string;
+  category: 'Tech' | 'Finance' | 'Ops' | 'Law' | 'Product';
   tag: string;
-  salary: string;
+  baseSalary: number; // to adjust dynamically based on experience
   timeline: string;
   matchScore: number;
   steps: {
@@ -40,11 +46,12 @@ interface BlueprintTemplate {
 }
 
 export function InteractiveSandbox() {
-  // Simulator state
-  const [selectedTrack, setSelectedTrack] = useState<'Accounting' | 'Logistics' | 'Legal' | 'Engineering'>('Accounting');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [experience, setExperience] = useState<number>(5);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
+  const [selectedBlueprintId, setSelectedBlueprintId] = useState<string>('stripe-staff');
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -52,233 +59,15 @@ export function InteractiveSandbox() {
     setTimeout(() => setCopiedText(null), 2000);
   };
 
-  // Data for the Interactive Timelines per track
-  const tracksData: Record<'Accounting' | 'Logistics' | 'Legal' | 'Engineering', BlueprintTemplate> = {
-    Accounting: {
-      company: 'Deloitte',
-      role: 'Senior Audit & Advisory Lead',
-      tag: 'Finance & Compliance',
-      salary: '$165,000 + Bonus',
-      timeline: '21 Days (Sponsor Approved)',
-      matchScore: 97,
-      steps: [
-        {
-          title: 'The SOX-Compliance CV Alignment',
-          badge: 'AUDIT BLUEPRINT',
-          description: 'A structural revision highlighting Sarbanes-Oxley (SOX) audits and automated ledger reconciliation workflows instead of generic bookkeeping.',
-          interactiveLabel: 'View Audit Keyword Pivot Map',
-          interactiveContent: (
-            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="font-semibold text-gray-400">Standard Bookkeeper Phrase</span>
-                <span className="font-semibold text-[#107A65]">HIDI Audit Pivot</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Did daily bank reconciliation..."</span>
-                <span className="text-[#107A65] font-semibold">"Automated high-frequency ledger controls, reducing period-end close times by 35%..."</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Prepared client tax filings..."</span>
-                <span className="text-[#107A65] font-semibold">"Structured multi-jurisdictional tax advisory templates for 14 enterprise clients..."</span>
-              </div>
-              <div className="text-[10px] text-gray-400 mt-2 italic">* This single audit-rigor alignment increased HR outreach rates by 4.1x.</div>
-            </div>
-          )
-        },
-        {
-          title: 'Partner-Level Outreach Pitch',
-          badge: 'NETWORKING',
-          description: 'The cold message strategy used to connect directly with international tax and audit partners for priority referrals.',
-          interactiveLabel: 'Copy Audit Pitch Template',
-          interactiveContent: (
-            <div className="relative bg-gray-900 text-gray-100 p-4 rounded-xl border border-gray-800 font-mono text-[11px] leading-relaxed">
-              <div className="absolute right-3 top-3">
-                <button 
-                  onClick={() => handleCopy(
-                    "Dear [Partner Name], I followed your recent thought leadership on ESG accounting disclosure hurdles. I recently led an automation project mapping statutory-to-GAAP ledger feeds for a $500M portfolio, cutting disclosure errors to zero. I've prepared a brief comparison outline of statutory compliance discrepancies and would love to share it with your team.",
-                    'pitch_act'
-                  )}
-                  className="p-1.5 rounded-md hover:bg-gray-800 transition-colors text-gray-400 hover:text-white"
-                >
-                  {copiedText === 'pitch_act' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              <p className="text-[#107A65] font-semibold mb-2">// Direct Value Advisory Pitch</p>
-              <p className="text-gray-300">
-                "Dear [Partner Name], I followed your ESG accounting writeup... I recently led statutory-to-GAAP ledger automation... [Click Copy to grab full sequence]"
-              </p>
-            </div>
-          )
-        },
-        {
-          title: 'Corporate Audit Case Review',
-          badge: 'TECHNICAL INTERVIEW',
-          description: 'Anonymized statutory reconciliation model blueprint shared during the final interview rounds.',
-          interactiveLabel: 'Inspect Auditing Model',
-          interactiveContent: (
-            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
-              <span className="text-xs font-bold text-gray-900 block">The Audit Risk Verification Framework</span>
-              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
-                <li><span className="text-gray-900 font-semibold">Rigor:</span> Multi-entity GAAP-to-IFRS ledger consolidation maps.</li>
-                <li><span className="text-gray-900 font-semibold">Control Spotting:</span> Checking segregation of duties (SoD) in high-risk journals.</li>
-                <li><span className="text-gray-900 font-semibold">Variance Check:</span> Analytical procedures for quarterly variances &gt; 5%.</li>
-              </ul>
-            </div>
-          )
-        }
-      ]
-    },
-    Logistics: {
-      company: 'DHL Global',
-      role: 'Supply Chain Operations Director',
-      tag: 'Logistics & Fleet',
-      salary: '$180,000 + Incentive',
-      timeline: '15 Days (Direct Sponsor)',
-      matchScore: 95,
-      steps: [
-        {
-          title: 'The Multi-Modal Route CV Mod',
-          badge: 'LOGISTICS CV',
-          description: 'A resume transformation mapping customs clearance acceleration, terminal container metrics, and hub capacity limits.',
-          interactiveLabel: 'Inspect Logistics Pivot Map',
-          interactiveContent: (
-            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="font-semibold text-gray-400">Standard Fleet Manager</span>
-                <span className="font-semibold text-[#107A65]">HIDI Logistics Pivot</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Managed warehouse deliveries..."</span>
-                <span className="text-[#107A65] font-semibold">"Optimized multi-modal hub throughput by 22%, saving $1.4M in terminal demurrage..."</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Supervised freight dispatch..."</span>
-                <span className="text-[#107A65] font-semibold">"Re-engineered cold-chain tracking SLA compliance from 91% to 99.4%..."</span>
-              </div>
-            </div>
-          )
-        },
-        {
-          title: 'Hub Operations Pitch',
-          badge: 'NETWORKING',
-          description: 'Proven cold pitch utilized to schedule informational calls with Regional Operations Directors.',
-          interactiveLabel: 'Copy Logistics Pitch Template',
-          interactiveContent: (
-            <div className="relative bg-gray-900 text-gray-100 p-4 rounded-xl border border-gray-800 font-mono text-[11px] leading-relaxed">
-              <div className="absolute right-3 top-3">
-                <button 
-                  onClick={() => handleCopy(
-                    "Hi [Name], loved your regional terminal optimization metrics. I recently overhauled a container routing grid facing similar port congestion bottlenecks, reducing transit delay by 18 hours. I put together a brief outline detailing these cross-border customs mitigation protocols and would love to get your thoughts.",
-                    'pitch_log'
-                  )}
-                  className="p-1.5 rounded-md hover:bg-gray-800 transition-colors text-gray-400 hover:text-white"
-                >
-                  {copiedText === 'pitch_log' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              <p className="text-[#107A65] font-semibold mb-2">// High-Efficiency Fleet Pitch</p>
-              <p className="text-gray-300">
-                "Hi [Name], loved your regional terminal optimization metrics... Overhauled container routing under congestion... [Click Copy]"
-              </p>
-            </div>
-          )
-        },
-        {
-          title: 'Hub Capacity Optimization Case',
-          badge: 'OPERATIONS SIM',
-          description: 'Anonymized blueprint and metrics layout used to pass the distribution density case assessment.',
-          interactiveLabel: 'View Capacity Framework',
-          interactiveContent: (
-            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
-              <span className="text-xs font-bold text-gray-900 block">The Demurrage & Bottleneck Strategy</span>
-              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
-                <li><span className="text-gray-900 font-semibold">Line Balancing:</span> Dynamic container staging rules to prevent forklift queuing.</li>
-                <li><span className="text-gray-900 font-semibold">Cross-Docking:</span> Reducing terminal storage dwell times from 48 hours to 4 hours.</li>
-                <li><span className="text-gray-900 font-semibold">Customs Queue:</span> Direct digital customs manifest pre-clearance loops.</li>
-              </ul>
-            </div>
-          )
-        }
-      ]
-    },
-    Legal: {
-      company: 'Clifford Chance',
-      role: 'Senior Corporate Attorney',
-      tag: 'M&A & Regulatory Advisory',
-      salary: '$240,000 + Partner Track',
-      timeline: '30 Days (Exceptional Endorsement)',
-      matchScore: 96,
-      steps: [
-        {
-          title: 'The Transactional Deal Sheet Mod',
-          badge: 'LEGAL CV & PORTFOLIO',
-          description: 'A resume transformation detailing cross-border transaction sizes, regulatory filings, and complex litigation outlines.',
-          interactiveLabel: 'Inspect Deal Sheet Pivot',
-          interactiveContent: (
-            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
-              <div className="flex justify-between border-b border-gray-100 pb-2">
-                <span className="font-semibold text-gray-400">Standard Associate CV</span>
-                <span className="font-semibold text-[#107A65]">HIDI Legal Deal Pivot</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Wrote corporate contracts..."</span>
-                <span className="text-[#107A65] font-semibold">"Drafted prospectus filings and merger clearances for three cross-border transactions exceeding $450M..."</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="line-through text-gray-400">"Conducted legal research..."</span>
-                <span className="text-[#107A65] font-semibold">"Formulated antitrust defense briefs for major SEC investigations, securing zero-penalty compliance..."</span>
-              </div>
-            </div>
-          )
-        },
-        {
-          title: 'Managing Partner Referral Pitch',
-          badge: 'NETWORKING',
-          description: 'The cold outreach sequence sent directly to Senior Partners in target international practice groups.',
-          interactiveLabel: 'Copy Legal Pitch Template',
-          interactiveContent: (
-            <div className="relative bg-gray-900 text-gray-100 p-4 rounded-xl border border-gray-800 font-mono text-[11px] leading-relaxed">
-              <div className="absolute right-3 top-3">
-                <button 
-                  onClick={() => handleCopy(
-                    "Dear [Partner Name], I read your analysis on cross-border merger clearance bottlenecks under recent FTC revisions. I recently compiled the antitrust prospectus guidelines for a $450M chemical merger and ran similar structural modeling. I've prepared a clean, 2-page briefing summarizing antitrust compliance steps and would appreciate sharing it with your team.",
-                    'pitch_law'
-                  )}
-                  className="p-1.5 rounded-md hover:bg-gray-800 transition-colors text-gray-400 hover:text-white"
-                >
-                  {copiedText === 'pitch_law' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              <p className="text-[#107A65] font-semibold mb-2">// Expert Legal Advisory Pitch</p>
-              <p className="text-gray-300">
-                "Dear [Partner Name], read your analysis on M&A clearance bottlenecks... I recently compiled prospectus compliance steps... [Click Copy]"
-              </p>
-            </div>
-          )
-        },
-        {
-          title: 'Antitrust Advisory Advisory Case',
-          badge: 'PARTNER INTERVIEW',
-          description: 'Structural regulatory assessment checklist utilized during Clifford Chance final board reviews.',
-          interactiveLabel: 'View Advisory Framework',
-          interactiveContent: (
-            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
-              <span className="text-xs font-bold text-gray-900 block">The Multi-Jurisdictional Clearance Strategy</span>
-              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
-                <li><span className="text-gray-900 font-semibold">Filings Mapping:</span> Coordination of simultaneous HSR, EU Merger Control, and SAMR filings.</li>
-                <li><span className="text-gray-900 font-semibold">Red-Flag Spotting:</span> Checking vertical integration conflicts and product overlap risks.</li>
-                <li><span className="text-gray-900 font-semibold">Remedy Structuring:</span> Preparing carve-out asset disposal options.</li>
-              </ul>
-            </div>
-          )
-        }
-      ]
-    },
-    Engineering: {
+  // Preloaded rich high-fidelity blueprint profiles
+  const predefinedBlueprints: Blueprint[] = useMemo(() => [
+    {
+      id: 'stripe-staff',
       company: 'Stripe',
       role: 'Staff Systems Architect',
-      tag: 'Scale & Systems',
-      salary: '$385,000 + Equity',
+      category: 'Tech',
+      tag: 'Scale & Databases',
+      baseSalary: 230000,
       timeline: '18 Days (Fast-Tracked)',
       matchScore: 98,
       steps: [
@@ -311,20 +100,20 @@ export function InteractiveSandbox() {
           description: 'The precise cold outreach message sent to senior engineering partners that converted to immediate internal sponsorship.',
           interactiveLabel: 'Copy Proven Pitch Template',
           interactiveContent: (
-            <div className="relative bg-gray-900 text-gray-100 p-4 rounded-xl border border-gray-800 font-mono text-[11px] leading-relaxed">
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
               <div className="absolute right-3 top-3">
                 <button 
                   onClick={() => handleCopy(
                     "Hey [Name], loved your writeup on Stripe's ledger migration. I recently led a zero-downtime Postgres shard splitting project that handled 2.4M peak writes/sec, and observed similar synchronization trade-offs. Would love to share our short slide deck and discuss how your current infrastructure handles event consistency.",
                     'pitch_eng'
                   )}
-                  className="p-1.5 rounded-md hover:bg-gray-800 transition-colors text-gray-400 hover:text-white"
+                  className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
                 >
-                  {copiedText === 'pitch_eng' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedText === 'pitch_eng' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
-              <p className="text-[#107A65] font-semibold mb-2">// Direct Cold Value Loop</p>
-              <p className="text-gray-300">
+              <p className="text-emerald-700 font-semibold mb-1">// Direct Cold Value Loop</p>
+              <p className="text-gray-600">
                 "Hey [Name], loved your writeup on Stripe's ledger migration. I recently led a zero-downtime Postgres shard splitting project... [Click Copy to grab full sequence]"
               </p>
             </div>
@@ -362,21 +151,501 @@ export function InteractiveSandbox() {
           )
         }
       ]
+    },
+    {
+      id: 'deloitte-audit',
+      company: 'Deloitte',
+      role: 'Senior Audit & Advisory Lead',
+      category: 'Finance',
+      tag: 'Finance & Compliance',
+      baseSalary: 110000,
+      timeline: '21 Days (Sponsor Approved)',
+      matchScore: 97,
+      steps: [
+        {
+          title: 'The SOX-Compliance CV Alignment',
+          badge: 'AUDIT BLUEPRINT',
+          description: 'A structural revision highlighting Sarbanes-Oxley (SOX) audits and automated ledger reconciliation workflows instead of generic bookkeeping.',
+          interactiveLabel: 'View Audit Keyword Pivot Map',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Standard Bookkeeper Phrase</span>
+                <span className="font-semibold text-[#107A65]">HIDI Audit Pivot</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Did daily bank reconciliation..."</span>
+                <span className="text-[#107A65] font-semibold">"Automated high-frequency ledger controls, reducing period-end close times by 35%..."</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Prepared client tax filings..."</span>
+                <span className="text-[#107A65] font-semibold">"Structured multi-jurisdictional tax advisory templates for 14 enterprise clients..."</span>
+              </div>
+              <div className="text-[10px] text-gray-400 mt-2 italic">* This single audit-rigor alignment increased HR outreach rates by 4.1x.</div>
+            </div>
+          )
+        },
+        {
+          title: 'Partner-Level Outreach Pitch',
+          badge: 'NETWORKING',
+          description: 'The cold message strategy used to connect directly with international tax and audit partners for priority referrals.',
+          interactiveLabel: 'Copy Audit Pitch Template',
+          interactiveContent: (
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
+              <div className="absolute right-3 top-3">
+                <button 
+                  onClick={() => handleCopy(
+                    "Dear [Partner Name], I followed your recent thought leadership on ESG accounting disclosure hurdles. I recently led an automation project mapping statutory-to-GAAP ledger feeds for a $500M portfolio, cutting disclosure errors to zero. I've prepared a brief comparison outline of statutory compliance discrepancies and would love to share it with your team.",
+                    'pitch_act'
+                  )}
+                  className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
+                >
+                  {copiedText === 'pitch_act' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              <p className="text-emerald-700 font-semibold mb-1">// Direct Value Advisory Pitch</p>
+              <p className="text-gray-600">
+                "Dear [Partner Name], I followed your ESG accounting writeup... I recently led statutory-to-GAAP ledger automation... [Click Copy to grab full sequence]"
+              </p>
+            </div>
+          )
+        },
+        {
+          title: 'Corporate Audit Case Review',
+          badge: 'TECHNICAL INTERVIEW',
+          description: 'Anonymized statutory reconciliation model blueprint shared during the final interview rounds.',
+          interactiveLabel: 'Inspect Auditing Model',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
+              <span className="text-xs font-bold text-gray-900 block">The Audit Risk Verification Framework</span>
+              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
+                <li><span className="text-gray-900 font-semibold">Rigor:</span> Multi-entity GAAP-to-IFRS ledger consolidation maps.</li>
+                <li><span className="text-gray-900 font-semibold">Control Spotting:</span> Checking segregation of duties (SoD) in high-risk journals.</li>
+                <li><span className="text-gray-900 font-semibold">Variance Check:</span> Analytical procedures for quarterly variances &gt; 5%.</li>
+              </ul>
+            </div>
+          )
+        }
+      ]
+    },
+    {
+      id: 'dhl-logistics',
+      company: 'DHL Global',
+      role: 'Supply Chain Operations Director',
+      category: 'Ops',
+      tag: 'Logistics & Fleet',
+      baseSalary: 120000,
+      timeline: '15 Days (Direct Sponsor)',
+      matchScore: 95,
+      steps: [
+        {
+          title: 'The Multi-Modal Route CV Mod',
+          badge: 'LOGISTICS CV',
+          description: 'A resume transformation mapping customs clearance acceleration, terminal container metrics, and hub capacity limits.',
+          interactiveLabel: 'Inspect Logistics Pivot Map',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Standard Fleet Manager</span>
+                <span className="font-semibold text-[#107A65]">HIDI Logistics Pivot</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Managed warehouse deliveries..."</span>
+                <span className="text-[#107A65] font-semibold">"Optimized multi-modal hub throughput by 22%, saving $1.4M in terminal demurrage..."</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Supervised freight dispatch..."</span>
+                <span className="text-[#107A65] font-semibold">"Re-engineered cold-chain tracking SLA compliance from 91% to 99.4%..."</span>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: 'Hub Operations Pitch',
+          badge: 'NETWORKING',
+          description: 'Proven cold pitch utilized to schedule informational calls with Regional Operations Directors.',
+          interactiveLabel: 'Copy Logistics Pitch Template',
+          interactiveContent: (
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
+              <div className="absolute right-3 top-3">
+                <button 
+                  onClick={() => handleCopy(
+                    "Hi [Name], loved your regional terminal optimization metrics. I recently overhauled a container routing grid facing similar port congestion bottlenecks, reducing transit delay by 18 hours. I put together a brief outline detailing these cross-border customs mitigation protocols and would love to get your thoughts.",
+                    'pitch_log'
+                  )}
+                  className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
+                >
+                  {copiedText === 'pitch_log' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              <p className="text-emerald-700 font-semibold mb-1">// High-Efficiency Fleet Pitch</p>
+              <p className="text-gray-600">
+                "Hi [Name], loved your regional terminal optimization metrics... Overhauled container routing under congestion... [Click Copy]"
+              </p>
+            </div>
+          )
+        },
+        {
+          title: 'Hub Capacity Optimization Case',
+          badge: 'OPERATIONS SIM',
+          description: 'Anonymized blueprint and metrics layout used to pass the distribution density case assessment.',
+          interactiveLabel: 'View Capacity Framework',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
+              <span className="text-xs font-bold text-gray-900 block">The Demurrage & Bottleneck Strategy</span>
+              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
+                <li><span className="text-gray-900 font-semibold">Line Balancing:</span> Dynamic container staging rules to prevent forklift queuing.</li>
+                <li><span className="text-gray-900 font-semibold">Cross-Docking:</span> Reducing terminal storage dwell times from 48 hours to 4 hours.</li>
+                <li><span className="text-gray-900 font-semibold">Customs Queue:</span> Direct digital customs manifest pre-clearance loops.</li>
+              </ul>
+            </div>
+          )
+        }
+      ]
+    },
+    {
+      id: 'clifford-legal',
+      company: 'Clifford Chance',
+      role: 'Senior Corporate Attorney',
+      category: 'Law',
+      tag: 'M&A & Regulatory',
+      baseSalary: 160000,
+      timeline: '30 Days (Exceptional Endorsement)',
+      matchScore: 96,
+      steps: [
+        {
+          title: 'The Transactional Deal Sheet Mod',
+          badge: 'LEGAL CV & PORTFOLIO',
+          description: 'A resume transformation detailing cross-border transaction sizes, regulatory filings, and complex litigation outlines.',
+          interactiveLabel: 'Inspect Deal Sheet Pivot',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Standard Associate CV</span>
+                <span className="font-semibold text-[#107A65]">HIDI Legal Deal Pivot</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Wrote corporate contracts..."</span>
+                <span className="text-[#107A65] font-semibold">"Drafted prospectus filings and merger clearances for three cross-border transactions exceeding $450M..."</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Conducted legal research..."</span>
+                <span className="text-[#107A65] font-semibold">"Formulated antitrust defense briefs for major SEC investigations, securing zero-penalty compliance..."</span>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: 'Managing Partner Referral Pitch',
+          badge: 'NETWORKING',
+          description: 'The cold outreach sequence sent directly to Senior Partners in target international practice groups.',
+          interactiveLabel: 'Copy Legal Pitch Template',
+          interactiveContent: (
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
+              <div className="absolute right-3 top-3">
+                <button 
+                  onClick={() => handleCopy(
+                    "Dear [Partner Name], I read your analysis on cross-border merger clearance bottlenecks under recent FTC revisions. I recently compiled the antitrust prospectus guidelines for a $450M chemical merger and ran similar structural modeling. I've prepared a clean, 2-page briefing summarizing antitrust compliance steps and would appreciate sharing it with your team.",
+                    'pitch_law'
+                  )}
+                  className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
+                >
+                  {copiedText === 'pitch_law' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              <p className="text-emerald-700 font-semibold mb-1">// Expert Legal Advisory Pitch</p>
+              <p className="text-gray-600">
+                "Dear [Partner Name], read your analysis on M&A clearance bottlenecks... I recently compiled prospectus compliance steps... [Click Copy]"
+              </p>
+            </div>
+          )
+        },
+        {
+          title: 'Antitrust Advisory Advisory Case',
+          badge: 'PARTNER INTERVIEW',
+          description: 'Structural regulatory assessment checklist utilized during Clifford Chance final board reviews.',
+          interactiveLabel: 'View Advisory Framework',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2">
+              <span className="text-xs font-bold text-gray-900 block">The Multi-Jurisdictional Clearance Strategy</span>
+              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
+                <li><span className="text-gray-900 font-semibold">Filings Mapping:</span> Coordination of simultaneous HSR, EU Merger Control, and SAMR filings.</li>
+                <li><span className="text-gray-900 font-semibold">Red-Flag Spotting:</span> Checking vertical integration conflicts and product overlap risks.</li>
+                <li><span className="text-gray-900 font-semibold">Remedy Structuring:</span> Preparing carve-out asset disposal options.</li>
+              </ul>
+            </div>
+          )
+        }
+      ]
+    },
+    {
+      id: 'google-ai',
+      company: 'Google',
+      role: 'Staff Software Engineer (AI Systems)',
+      category: 'Tech',
+      tag: 'AI TPU Infrastructure',
+      baseSalary: 250000,
+      timeline: '14 Days (Fast-Tracked)',
+      matchScore: 99,
+      steps: [
+        {
+          title: 'The L8 AI Systems Architecture CV',
+          badge: 'AI CV BLUEPRINT',
+          description: 'Structuring experience around TPU pipeline scaling, high-frequency GPU layout optimizations, and parameter-efficient fine-tuning.',
+          interactiveLabel: 'View AI CV Alignment Map',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Traditional ML Phrase</span>
+                <span className="font-semibold text-[#107A65]">HIDI TPU Scale Pivot</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Wrote deep learning code..."</span>
+                <span className="text-[#107A65] font-semibold">"Re-architected distributed training feeds on TPU v5p clusters, accelerating throughput by 2.4x..."</span>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: 'Director-Level Mutual Value Pitch',
+          badge: 'NETWORKING',
+          description: 'Bypassing recruiters by sharing a concise structural breakdown of speculative TPU serving bottlenecks directly with engineering directors.',
+          interactiveLabel: 'Copy Speculative Serving Pitch',
+          interactiveContent: (
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
+              <div className="absolute right-3 top-3">
+                <button 
+                  onClick={() => handleCopy(
+                    "Dear [Director Name], loved your team's analysis on flash-attention memory efficiency. I recently implemented a zero-overhead speculative decoding loop which cut model serving latency by 18% on equivalent H100 hosts. I compiled our operational metrics and memory profiling cards and would love to share them.",
+                    'pitch_google'
+                  )}
+                  className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
+                >
+                  {copiedText === 'pitch_google' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              <p className="text-emerald-700 font-semibold mb-1">// Speculative TPU Serving Pitch</p>
+              <p className="text-gray-600">
+                "Dear [Director Name], loved your flash-attention analysis... speculative decoding loop cut latency by 18%... [Click Copy]"
+              </p>
+            </div>
+          )
+        },
+        {
+          title: 'Model-Parallelism Case Review',
+          badge: 'SYSTEMS PANEL',
+          description: 'Passing the Google systems panel by detailing megatron-style tensor slicing and host-to-device memory pipelines.',
+          interactiveLabel: 'View Model Topology Map',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2 text-gray-700">
+              <span className="text-xs font-bold text-gray-900 block">TPU Ring-AllReduce Pipeline</span>
+              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
+                <li><span className="text-gray-900 font-semibold">Megatron Style:</span> Parallelizing feedforward weights via row-parallel blocks.</li>
+                <li><span className="text-gray-900 font-semibold">Memory:</span> Bypassing PCIe host lanes using direct high-bandwidth memory (HBM3).</li>
+              </ul>
+            </div>
+          )
+        }
+      ]
+    },
+    {
+      id: 'amazon-pm',
+      company: 'Amazon',
+      role: 'Senior Product Manager (Growth)',
+      category: 'Product',
+      tag: 'Growth Funnels',
+      baseSalary: 135000,
+      timeline: '24 Days (Sponsor Approved)',
+      matchScore: 96,
+      steps: [
+        {
+          title: 'The Customer-Centric Resume Mod',
+          badge: 'PRODUCT BLUEPRINT',
+          description: 'Pivoting standard feature lists to highlight ownership metrics, PR/FAQ drafting, and funnel growth models.',
+          interactiveLabel: 'Inspect PM Pivot Map',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Standard PM Phrase</span>
+                <span className="font-semibold text-[#107A65]">HIDI Customer Obsession Pivot</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Wrote product specifications..."</span>
+                <span className="text-[#107A65] font-semibold">"Authored the customer-centric PR/FAQ for the growth engine, generating $14M incremental pipeline..."</span>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: 'STAR Leadership Principles Prep',
+          badge: 'BEHAVIORAL CASE',
+          description: 'Mapping specific metrics accomplishments to ownership, customer obsession, and dive deep guidelines.',
+          interactiveLabel: 'Inspect Amazon Case Map',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl text-xs text-gray-600 space-y-2">
+              <span className="font-bold text-gray-900 block">The Amazon Bar-Raiser Response Matrix</span>
+              <p>Prepare stories strictly reflecting the customer working-backwards framework. Focus on raw data and metrics ownership over team-level credit.</p>
+            </div>
+          )
+        }
+      ]
     }
-  };
+  ], [copiedText]);
 
-  const currentTemplate = tracksData[selectedTrack];
+  // Generative fallback function when user enters a custom query
+  const generatedCustomBlueprint = useMemo(() => {
+    if (!searchQuery) return null;
+    
+    // Check if searchQuery matches any of our preloaded items
+    const query = searchQuery.toLowerCase().trim();
+    const hasMatch = predefinedBlueprints.some(b => 
+      b.role.toLowerCase().includes(query) || 
+      b.company.toLowerCase().includes(query) || 
+      b.category.toLowerCase().includes(query)
+    );
+    if (hasMatch) return null; // Let standard filters handle it
 
-  // Live Match Engine math
-  const calculatedSalary = selectedTrack === 'Engineering' 
-    ? 150000 + experience * 30000 
-    : selectedTrack === 'Accounting' 
-    ? 100000 + experience * 16000 
-    : selectedTrack === 'Logistics' 
-    ? 110000 + experience * 18000 
-    : 130000 + experience * 25000;
+    // Format query nicely
+    const capitalizedRole = query
+      .split(' ')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
 
-  const calculatedRating = Math.min(99, 70 + (experience * 3) + (selectedTrack === 'Engineering' ? 5 : 2));
+    const categories: Array<Blueprint['category']> = ['Tech', 'Finance', 'Ops', 'Law', 'Product'];
+    const chosenCategory = categories[Math.abs(capitalizedRole.charCodeAt(0) || 0) % categories.length];
+    const computedBase = 120000 + (experience * 15000);
+    const score = Math.min(99, 75 + (experience * 2) + (capitalizedRole.length % 5));
+
+    return {
+      id: 'custom-generated',
+      company: 'Top-Tier Venture',
+      role: capitalizedRole,
+      category: chosenCategory,
+      tag: 'AI Custom Match',
+      baseSalary: 120000,
+      timeline: '14-21 Days (Priority)',
+      matchScore: score,
+      steps: [
+        {
+          title: `The ${capitalizedRole} CV Precision Pivot`,
+          badge: 'RESUME BLUEPRINT',
+          description: `A complete structural rewrite mapping your previous records into the exact high-value wording sequences demanded by recruiters hiring ${capitalizedRole} roles.`,
+          interactiveLabel: 'Inspect CV Keyword Shift',
+          interactiveContent: (
+            <div className="space-y-3 font-mono text-[11px] text-gray-500 bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="flex justify-between border-b border-gray-100 pb-2">
+                <span className="font-semibold text-gray-400">Standard Generalist Line</span>
+                <span className="font-semibold text-[#107A65]">HIDI Expert Wording</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
+                <span className="line-through text-gray-400">"Handled daily tasks and team alignment..."</span>
+                <span className="text-[#107A65] font-semibold">"Re-engineered core performance metrics, securing a 34% drop in operational bottlenecks..."</span>
+              </div>
+            </div>
+          )
+        },
+        {
+          title: `Direct Outbound Referral Pitch`,
+          badge: 'NETWORKING',
+          description: `The precise cold outreach and value-proposition templates configured to connect directly with decision makers for senior ${capitalizedRole} openings.`,
+          interactiveLabel: 'Copy Outbound Pitch Template',
+          interactiveContent: (
+            <div className="relative bg-gray-50 text-gray-800 p-3.5 rounded-xl border border-gray-200/60 font-mono text-[11px] leading-relaxed">
+              <p className="text-emerald-700 font-semibold mb-1">// Value-First Partnership Loop</p>
+              <p className="text-gray-600">
+                "Dear [Name], loved your recent article on target sector scaling obstacles. I recently built an optimization blueprint mapping these exact variables for a similar enterprise, cutting failure rates by 24%. I've compiled these steps and would love to share it with your team."
+              </p>
+            </div>
+          )
+        },
+        {
+          title: `The ${capitalizedRole} Case Study Challenge`,
+          badge: 'INTERVIEW PREP',
+          description: 'A structural, high-conviction framework shared during board reviews to prove strategic competency and skip generic checksheets.',
+          interactiveLabel: 'Inspect Case Model',
+          interactiveContent: (
+            <div className="p-4 bg-white border border-gray-100 rounded-xl space-y-2 text-gray-700">
+              <span className="text-xs font-bold text-gray-900 block">The Operational Value Loop</span>
+              <ul className="text-[11px] text-gray-500 list-disc list-inside space-y-1 font-medium">
+                <li><span className="text-gray-900 font-semibold">Rigor:</span> Map complex workflows back to bottom-line profitability.</li>
+                <li><span className="text-gray-900 font-semibold">Evidence:</span> Prove past scale accomplishments through anonymized blueprints.</li>
+              </ul>
+            </div>
+          )
+        }
+      ]
+    } as Blueprint;
+  }, [searchQuery, experience]);
+
+  // Combined list of blueprints including the generative custom fallback
+  const filteredBlueprints = useMemo(() => {
+    let result = [...predefinedBlueprints];
+
+    // Filter by selected category tag
+    if (selectedCategory !== 'All') {
+      result = result.filter(b => b.category === selectedCategory);
+    }
+
+    // Filter by query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase().trim();
+      result = result.filter(b => 
+        b.role.toLowerCase().includes(query) || 
+        b.company.toLowerCase().includes(query) || 
+        b.tag.toLowerCase().includes(query)
+      );
+    }
+
+    // Append custom generated blueprint if available and query is typed
+    if (generatedCustomBlueprint) {
+      result.unshift(generatedCustomBlueprint);
+    }
+
+    return result;
+  }, [predefinedBlueprints, selectedCategory, searchQuery, generatedCustomBlueprint]);
+
+  // Current active blueprint template
+  const currentBlueprint = useMemo(() => {
+    // If we've selected the custom generated one
+    if (selectedBlueprintId === 'custom-generated' && generatedCustomBlueprint) {
+      return generatedCustomBlueprint;
+    }
+    // Find preloaded blueprint
+    const found = predefinedBlueprints.find(b => b.id === selectedBlueprintId);
+    if (found) return found;
+    // Fallback to first filtered or first preloaded
+    return filteredBlueprints[0] || predefinedBlueprints[0];
+  }, [selectedBlueprintId, predefinedBlueprints, filteredBlueprints, generatedCustomBlueprint]);
+
+  // Ensure activeStepIdx is within bounds when switching blueprints
+  React.useEffect(() => {
+    setActiveStepIdx(0);
+  }, [currentBlueprint.id]);
+
+  // Sync selection state to sessionStorage for PLG seamless onboarding
+  React.useEffect(() => {
+    if (currentBlueprint) {
+      sessionStorage.setItem('hidi_sandbox_active_blueprint', JSON.stringify({
+        id: currentBlueprint.id,
+        role: currentBlueprint.role,
+        company: currentBlueprint.company,
+        category: currentBlueprint.category,
+        tag: currentBlueprint.tag,
+        baseSalary: Math.round(currentBlueprint.baseSalary * (1.0 + experience * 0.08)),
+        experience: experience
+      }));
+    }
+  }, [currentBlueprint, experience]);
+
+  // Dynamically calculated financial metrics for the active blueprint
+  const calculatedSalary = useMemo(() => {
+    const scaleFactor = 1.0 + (experience * 0.08); // +8% per year
+    return Math.round(currentBlueprint.baseSalary * scaleFactor);
+  }, [currentBlueprint, experience]);
+
+  const calculatedRating = useMemo(() => {
+    return Math.min(99, currentBlueprint.matchScore + Math.floor(experience * 0.5));
+  }, [currentBlueprint, experience]);
 
   return (
     <section className="py-20 md:py-28 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-100 relative overflow-hidden">
@@ -385,85 +654,152 @@ export function InteractiveSandbox() {
       
       <div className="max-w-7xl mx-auto relative z-10">
         
-        {/* Header section */}
+        {/* Header Section */}
         <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#107A65]/10 border border-[#107A65]/20 mb-4">
             <Sparkles className="w-3.5 h-3.5 text-[#107A65]" />
-            <span className="text-[11px] font-bold tracking-wider text-[#107A65] uppercase">Interactive Blueprint Simulator</span>
+            <span className="text-[11px] font-bold tracking-wider text-[#107A65] uppercase">HIDI INTELLIGENT SEARCH HUB</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-gray-900 font-display mb-5 leading-tight">
-            How Insiders Win. <br /> Test Your Pathway Instantly.
+            Find the Exact Blueprint. <br /> Copy the Insider Pathway.
           </h2>
           <p className="text-base sm:text-lg text-gray-500 font-medium">
-            Unlike static job boards, HIDI connects you directly to the concrete blueprint that secured the placement. Simulate your track below to see live evidence.
+            Stop guessing or applying to cold portals. Use our search tool to isolate the proven pathways, verified materials, and outreach templates that won real offers.
           </p>
         </div>
 
-        {/* Multi-column dashboard-style panel */}
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        {/* Dashboard Bento Board Layout - Static, No Unnecessary Animations, Clean and Minimalist */}
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
           
-          {/* LEFT: Pathway Calculator / Controller (Lg: 4cols) */}
-          <div className="lg:col-span-4 space-y-6">
-            <div className="flex flex-col justify-between bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 hover:shadow-2xl transition-all duration-500 relative group overflow-hidden">
-              {/* Ambient subtle glow on hover */}
-              <div className="absolute -inset-px bg-gradient-to-br from-[#107A65]/10 via-transparent to-emerald-500/5 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
+          {/* LEFT: Pathway search controller (Lg: 5cols) */}
+          <div className="lg:col-span-5 space-y-4">
+            <div 
+              className="bg-white rounded-3xl border border-gray-100 p-5 sm:p-6 shadow-[0_12px_40px_-15px_rgba(0,0,0,0.03)] relative overflow-hidden flex flex-col gap-5"
+            >
               
               <div className="relative z-10">
-                <div className="flex items-center gap-4 mb-10">
-                  <div className="w-11 h-11 rounded-2xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center font-bold shadow-inner">
-                    <Compass className="w-5 h-5" />
+                <div className="flex items-center gap-3.5 mb-5">
+                  <div className="w-9 h-9 rounded-xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center font-bold">
+                    <Compass className="w-4.5 h-4.5" />
                   </div>
                   <div>
-                    <h3 className="text-[10px] font-bold text-[#107A65] uppercase tracking-[0.2em] leading-none mb-1.5">Interactive Match Engine</h3>
-                    <h4 className="text-lg font-bold text-gray-900 tracking-tight">Pathway Configurator</h4>
+                    <h3 className="text-[9px] font-bold text-[#107A65] uppercase tracking-[0.2em] leading-none mb-1 shadow-none">Search Engine</h3>
+                    <h4 className="text-base font-bold text-gray-900 tracking-tight">Pathway Finder</h4>
                   </div>
                 </div>
 
-                {/* Grid of tracks - More character */}
-                <div className="space-y-4 mb-10">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">1. Target Specialization</label>
+                {/* Search input with icons */}
+                <div className="space-y-2 mb-5">
+                  <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block">1. Search Roles or Companies</label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                      <Search className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        // If query changed and custom is selected, fall back
+                        if (e.target.value === '') {
+                          setSelectedBlueprintId('stripe-staff');
+                        } else {
+                          setSelectedBlueprintId('custom-generated');
+                        }
+                      }}
+                      placeholder="Search (e.g., Stripe, Amazon, Deloitte...)"
+                      className="w-full pl-10 pr-9 py-2.5 bg-gray-50 border border-gray-200/80 rounded-xl text-xs font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#107A65]/10 focus:border-[#107A65] transition-all"
+                    />
+                    {searchQuery && (
+                      <button
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSelectedBlueprintId('stripe-staff');
+                        }}
+                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                  
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {([
-                      { id: 'Accounting', label: 'Accounting & Finance', subtitle: 'Audit & Advisory', icon: Calculator },
-                      { id: 'Logistics', label: 'Logistics & Ops', subtitle: 'Supply Chain', icon: Truck },
-                      { id: 'Legal', label: 'Corporate Law', subtitle: 'M&A & Compliance', icon: Scale },
-                      { id: 'Engineering', label: 'Engineering & Tech', subtitle: 'Systems Architect', icon: Code }
-                    ] as const).map((track) => {
-                      const TrackIcon = track.icon;
-                      const isSelected = selectedTrack === track.id;
+                </div>
+
+                {/* Popular / Category tags quick filter */}
+                <div className="space-y-2 mb-5">
+                  <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block">2. Industry Sector</label>
+                  <div className="flex flex-wrap gap-1">
+                    {['All', 'Tech', 'Finance', 'Ops', 'Law', 'Product'].map((cat) => {
+                      const isActive = selectedCategory === cat;
                       return (
                         <button
-                          key={track.id}
+                          key={cat}
                           onClick={() => {
-                            setSelectedTrack(track.id);
-                            setActiveStepIdx(0);
+                            setSelectedCategory(cat);
+                            // Set first item in category as selected
+                            const firstInCat = cat === 'All' 
+                              ? predefinedBlueprints[0] 
+                              : predefinedBlueprints.find(b => b.category === cat);
+                            if (firstInCat) {
+                              setSelectedBlueprintId(firstInCat.id);
+                            }
                           }}
-                          className={`p-4 rounded-2xl text-left transition-all duration-300 border cursor-pointer flex flex-col justify-between relative overflow-hidden group/btn ${
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer ${
+                            isActive 
+                              ? 'bg-gray-900 text-white' 
+                              : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Scrollable live matches selection */}
+                <div className="space-y-2 mb-5">
+                  <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block">3. Select Active Blueprint ({filteredBlueprints.length})</label>
+                  <div className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1">
+                    {filteredBlueprints.map((bp) => {
+                      const isSelected = bp.id === currentBlueprint.id;
+                      const displaySalary = Math.round(bp.baseSalary * (1.0 + experience * 0.08));
+                      return (
+                        <button
+                          key={bp.id}
+                          onClick={() => {
+                            setSelectedBlueprintId(bp.id);
+                            if (bp.id === 'custom-generated') {
+                              setSelectedBlueprintId('custom-generated');
+                            }
+                          }}
+                          className={`w-full p-2.5 rounded-xl text-left border cursor-pointer transition-all flex items-center justify-between gap-2.5 ${
                             isSelected 
-                              ? 'bg-gray-900 border-gray-900 text-white shadow-xl shadow-gray-900/20' 
+                              ? 'bg-gray-900 border-gray-900 text-white shadow-sm' 
                               : 'bg-gray-50 border-transparent hover:border-gray-200 hover:bg-white text-gray-700'
                           }`}
                         >
-                          <div className="flex items-center justify-between w-full mb-3">
-                            <div className={`p-2 rounded-xl transition-colors ${
-                              isSelected ? 'bg-white/10 text-emerald-400' : 'bg-gray-200/50 text-gray-500 group-hover/btn:text-gray-900'
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[9px] shrink-0 ${
+                              isSelected ? 'bg-white/10 text-white' : 'bg-gray-200/50 text-gray-600'
                             }`}>
-                              <TrackIcon className="w-4 h-4" />
+                              {bp.company.substring(0, 2).toUpperCase()}
                             </div>
-                            {isSelected && (
-                              <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_10px_#107A65]" />
-                            )}
+                            <div className="min-w-0">
+                              <h5 className="text-[10px] font-bold group-hover:text-black line-clamp-1 flex items-center gap-1 flex-row">
+                                <span className={isSelected ? 'text-white font-extrabold' : 'text-gray-900'}>{bp.role}</span>
+                              </h5>
+                              <span className={`text-[8px] font-bold tracking-tight block ${isSelected ? 'text-white/80' : 'text-[#107A65]'}`}>
+                                {bp.company} • {bp.tag}
+                              </span>
+                            </div>
                           </div>
                           
-                          <div>
-                            <h5 className="text-xs font-bold tracking-tight block">{track.label}</h5>
-                            <span className={`text-[10px] block mt-0.5 font-medium ${
-                              isSelected ? 'text-gray-400' : 'text-gray-400 group-hover/btn:text-gray-500'
-                            }`}>
-                              {track.subtitle}
+                          <div className="text-right shrink-0">
+                            <span className={`text-[10px] font-mono font-bold block ${isSelected ? 'text-white' : 'text-gray-900'}`}>
+                              ${displaySalary.toLocaleString()}
+                            </span>
+                            <span className={`text-[7px] font-bold tracking-wider block uppercase ${isSelected ? 'text-white/70' : 'text-gray-400'}`}>
+                              {bp.matchScore}% Score
                             </span>
                           </div>
                         </button>
@@ -472,171 +808,172 @@ export function InteractiveSandbox() {
                   </div>
                 </div>
 
-                {/* Experience Slider */}
-                <div className="space-y-5 mb-4">
+                {/* Experience & Seniority Slider */}
+                <div className="space-y-3 pt-3 border-t border-gray-100">
                   <div className="flex justify-between items-center">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">2. Seniority Level</label>
-                    <span className="text-xs font-bold text-white bg-emerald-600 px-3 py-1 rounded-lg shadow-lg shadow-emerald-600/20">
+                    <label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">4. Your Years of Experience</label>
+                    <span className="text-[10px] font-bold text-white bg-[#107A65] px-2 py-0.5 rounded-md shadow-sm">
                       {experience} {experience === 1 ? 'Year' : 'Years'}
                     </span>
                   </div>
                   
-                  <div className="relative pt-2">
+                  <div className="relative">
                     <input 
                       type="range" 
                       min="1" 
                       max="12" 
                       value={experience} 
                       onChange={(e) => setExperience(parseInt(e.target.value))}
-                      className="w-full h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                      className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-[#107A65]"
                     />
-                    <div className="flex justify-between text-[9px] font-bold text-gray-400 mt-3 tracking-widest uppercase opacity-60">
-                      <span>Junior</span>
-                      <span>Mid-Level</span>
-                      <span>Staff+</span>
+                    <div className="flex justify-between text-[7px] font-bold text-gray-400 mt-1 tracking-widest uppercase opacity-70">
+                      <span>Junior (1-3)</span>
+                      <span>Mid-Level (4-7)</span>
+                      <span>Staff+ (8-12)</span>
                     </div>
                   </div>
                 </div>
+
               </div>
             </div>
 
-            {/* Simulated Live Output card - Redesigned to look extremely high-fidelity */}
-            <div className="bg-gray-900 border border-gray-800 rounded-3xl p-6 space-y-6 relative overflow-hidden shadow-2xl">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-              
-              <div className="flex justify-between items-center border-b border-white/5 pb-4">
-                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.2em] flex items-center gap-2">
-                  <BarChart2 className="w-4 h-4 text-emerald-500" />
-                  Live Valuation
+            {/* Valuation / Financial Math Card - Clean Light Theme */}
+            <div 
+              className="bg-gray-50 border border-gray-100 rounded-3xl p-5 space-y-4 relative overflow-hidden"
+            >
+              <div className="flex justify-between items-center border-b border-gray-200/50 pb-2.5">
+                <span className="text-[9px] font-bold text-gray-500 uppercase tracking-[0.2em] flex items-center gap-1.5">
+                  <BarChart2 className="w-3.5 h-3.5 text-[#107A65]" />
+                  Live Estimated Package
                 </span>
-                <span className="inline-flex items-center gap-2 text-[9px] font-bold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 px-2.5 py-1 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  MATCH VERIFIED
+                <span className="inline-flex items-center gap-1.5 text-[8px] font-bold text-[#107A65] bg-[#107A65]/10 border border-[#107A65]/20 px-2 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#107A65]" />
+                  CONFIDENCE: {calculatedRating}%
                 </span>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div className="border-b sm:border-b-0 sm:border-r border-white/5 pb-4 sm:pb-0 sm:pr-4">
-                  <span className="text-[10px] font-bold text-gray-500 block uppercase tracking-widest mb-2">Est. Package</span>
-                  <span className="text-xl lg:text-2xl font-bold text-white font-display flex items-baseline tracking-tight">
-                    <DollarSign className="w-4 lg:w-5 h-4 lg:h-5 text-emerald-500 shrink-0 mr-0.5" />
-                    {calculatedSalary.toLocaleString()}<span className="text-[10px] lg:text-xs text-gray-500 font-normal ml-1">/yr</span>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="border-r border-gray-200/50 pr-2">
+                  <span className="text-[8px] font-bold text-gray-400 block uppercase tracking-widest mb-0.5">Target Package</span>
+                  <span className="text-lg font-bold text-gray-900 flex items-baseline tracking-tight">
+                    <DollarSign className="w-3 h-3 text-[#107A65] shrink-0 mr-0.5" />
+                    {calculatedSalary.toLocaleString()}<span className="text-[9px] text-gray-500 font-normal ml-0.5">/yr</span>
                   </span>
                 </div>
-                <div className="sm:pl-2">
-                  <span className="text-[10px] font-bold text-gray-500 block uppercase tracking-widest mb-2">Confidence</span>
-                  <span className="text-xl lg:text-2xl font-bold text-emerald-500 font-display tracking-tight">
-                    {calculatedRating}%
+                <div className="pl-1">
+                  <span className="text-[8px] font-bold text-gray-400 block uppercase tracking-widest mb-0.5">Unlock Cost</span>
+                  <span className="text-lg font-bold text-[#107A65] tracking-tight flex items-center">
+                    FREE<span className="text-[8px] text-gray-500 font-normal ml-1">Beta Access</span>
                   </span>
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-0.5">
                 <button 
-                  onClick={() => navigate(`/signup?role=seeker&track=${selectedTrack.toLowerCase()}&exp=${experience}`)}
-                  className="w-full bg-white text-gray-900 py-4 px-6 rounded-2xl text-xs font-bold uppercase tracking-widest hover:bg-emerald-400 hover:text-white transition-all duration-300 flex items-center justify-center gap-3 shadow-xl group cursor-pointer"
+                  onClick={() => navigate(`/signup?role=seeker&track=${currentBlueprint.category.toLowerCase()}&exp=${experience}&role_title=${encodeURIComponent(currentBlueprint.role)}`)}
+                  className="w-full bg-[#107A65] text-white py-2.5 px-4 rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-[#0c5d4d] transition-all flex items-center justify-center gap-1.5 shadow-sm group cursor-pointer"
                 >
-                  Acquire Matching Blueprints
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  Acquire Blueprint Bundle
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </button>
               </div>
             </div>
           </div>
 
-          {/* RIGHT: Live Timeline & Blueprint Inspector (Lg: 8cols) */}
-          <div className="lg:col-span-8 bg-gray-900 text-white rounded-3xl border border-gray-800 p-6 sm:p-10 flex flex-col justify-between hover:shadow-2xl transition-all duration-500 relative group/blueprint">
-            {/* Background design accents for desktop character */}
-            <div className="absolute top-0 right-0 p-10 opacity-5 pointer-events-none hidden lg:block">
-              <Layers className="w-64 h-64 rotate-12" />
-            </div>
-
+          {/* RIGHT: Live Timeline & Blueprint Inspector (Lg: 7cols) - NEW minimalistic light theme, not too long, mobile-first */}
+          <div 
+            className="lg:col-span-7 bg-white text-gray-900 rounded-3xl border border-gray-100 p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden shadow-sm"
+          >
             <div className="relative z-10">
               {/* Header */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-white/5 pb-8 mb-8 gap-6">
-                <div className="flex items-center gap-5">
-                  <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shadow-inner">
-                    <Layers className="w-5 h-5 text-emerald-400" />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-100 pb-4 mb-4 gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#107A65]/10 border border-[#107A65]/15 flex items-center justify-center text-[#107A65] shrink-0">
+                    <Layers className="w-4.5 h-4.5" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="text-[10px] font-bold text-emerald-400 uppercase tracking-[0.2em]">{currentTemplate.company} Blueprint</h4>
-                      <span className="text-[10px] font-mono text-gray-500 bg-white/5 px-2 py-0.5 rounded border border-white/5">BP-{selectedTrack.substring(0,3).toUpperCase()}-{(experience * 100).toString().padStart(4, '0')}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <h4 className="text-[8px] font-bold text-emerald-700 uppercase tracking-[0.2em] truncate">Verified {currentBlueprint.company} Blueprint</h4>
+                      <span className="text-[7px] font-mono text-gray-400 bg-gray-50 px-1 py-0.5 rounded border border-gray-100 shrink-0">
+                        BP-{currentBlueprint.category.substring(0,3).toUpperCase()}-{(experience * 100).toString().padStart(4, '0')}
+                      </span>
                     </div>
-                    <p className="text-xl font-bold text-white tracking-tight">{currentTemplate.role}</p>
+                    <p className="text-base font-extrabold text-gray-900 tracking-tight truncate">{currentBlueprint.role}</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
-                  <div className="bg-white/5 border border-white/10 p-3 rounded-2xl min-w-[120px]">
-                    <span className="text-[9px] font-bold text-gray-500 block uppercase tracking-widest mb-1">Total Result</span>
-                    <span className="text-sm font-bold text-white block">
-                      {currentTemplate.salary}
-                    </span>
-                  </div>
-                  <div className="hidden sm:block bg-white/5 border border-white/10 p-3 rounded-2xl min-w-[120px]">
-                    <span className="text-[9px] font-bold text-gray-500 block uppercase tracking-widest mb-1">Timeline</span>
-                    <span className="text-sm font-bold text-white block">
-                      {currentTemplate.timeline}
+                <div className="flex items-center shrink-0">
+                  <div className="bg-gray-50 border border-gray-100 px-3 py-1.5 rounded-xl text-center">
+                    <span className="text-[7px] font-bold text-gray-400 block uppercase tracking-widest leading-none mb-0.5">Timeline</span>
+                    <span className="text-[11px] font-bold text-gray-800 block leading-none">
+                      {currentBlueprint.timeline}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <p className="text-xs text-gray-400 font-medium leading-relaxed mb-6">
-                Click on the chronological nodes below to inspect the exact materials, pitches, and frameworks used during this placement.
-              </p>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <p className="text-[11px] text-gray-500 font-medium leading-relaxed">
+                  Select a step below to inspect verified materials and cold templates proven to win offers.
+                </p>
+                {currentBlueprint.id === 'custom-generated' && (
+                  <span className="bg-[#107A65]/10 border border-[#107A65]/20 text-[#107A65] text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 flex items-center gap-0.5">
+                    <Sparkles className="w-2.5 h-2.5" /> AI Custom
+                  </span>
+                )}
+              </div>
 
-              {/* Horizontal / Vertical Timeline Nodes */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-                {currentTemplate.steps.map((step, idx) => {
+              {/* Chronological Step Buttons - Minimalist & Compact */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+                {currentBlueprint.steps.map((step, idx) => {
                   const isActive = activeStepIdx === idx;
                   return (
                     <button
                       key={idx}
                       onClick={() => setActiveStepIdx(idx)}
-                      className={`relative py-3.5 px-4 rounded-xl border text-left cursor-pointer transition-all duration-200 group flex sm:flex-col justify-between items-center sm:items-start gap-3 sm:gap-2 ${
+                      className={`relative py-2 px-3 rounded-xl border text-left cursor-pointer transition-all duration-150 group flex sm:flex-col justify-between items-center sm:items-start gap-2 ${
                         isActive 
-                          ? 'bg-white/[0.08] border-[#1ABC9C] text-white shadow-md' 
-                          : 'bg-white/[0.02] border-white/5 hover:bg-white/5 text-gray-400 hover:text-gray-100 hover:border-white/10'
+                          ? 'bg-[#107A65]/5 border-[#107A65] text-[#107A65] shadow-sm' 
+                          : 'bg-gray-50/50 border-gray-100 hover:bg-gray-50 text-gray-600 hover:text-gray-900 hover:border-gray-200'
                       }`}
                     >
-                      {/* Left side / Top side info */}
-                      <div className="flex flex-row sm:items-center sm:justify-between w-full gap-1.5 justify-between">
-                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                      {/* Left / Top Badge */}
+                      <div className="flex flex-row sm:items-center sm:justify-between w-full justify-between items-center">
+                        <span className={`text-[7px] font-bold uppercase tracking-wider px-1 py-0.5 rounded ${
                           isActive 
-                            ? 'bg-[#1ABC9C]/10 text-[#1ABC9C]' 
-                            : 'bg-white/5 text-gray-400'
+                            ? 'bg-[#107A65]/10 text-[#107A65]' 
+                            : 'bg-gray-200/50 text-gray-400'
                         }`}>
                           {step.badge}
                         </span>
                         
-                        {/* Interactive Dot or Check */}
+                        {/* Interactive Node Dot */}
                         <div className="hidden sm:flex items-center justify-center">
                           {isActive ? (
-                            <div className="w-4 h-4 rounded-full bg-[#1ABC9C]/10 flex items-center justify-center">
-                              <div className="w-1.5 h-1.5 rounded-full bg-[#1ABC9C]" />
+                            <div className="w-2.5 h-2.5 rounded-full bg-[#107A65]/20 flex items-center justify-center">
+                              <div className="w-1.5 h-1.5 rounded-full bg-[#107A65]" />
                             </div>
                           ) : (
-                            <div className="w-1.5 h-1.5 rounded-full bg-white/20 group-hover:bg-white/40 transition-colors" />
+                            <div className="w-1.5 h-1.5 rounded-full bg-gray-200 group-hover:bg-gray-300 transition-colors" />
                           )}
                         </div>
                       </div>
 
                       {/* Title */}
                       <div className="flex-1 w-full text-left">
-                        <h5 className="text-[12px] sm:text-[11px] font-bold tracking-tight leading-snug sm:truncate text-white">
+                        <h5 className="text-[10px] font-bold tracking-tight leading-snug sm:truncate text-gray-900">
                           {step.title}
                         </h5>
                       </div>
 
-                      {/* Active Indicator Arrow on mobile only */}
+                      {/* Active Indicator Arrow for mobile */}
                       <div className="sm:hidden shrink-0">
                         {isActive ? (
-                          <div className="w-5 h-5 rounded-full bg-[#1ABC9C]/10 flex items-center justify-center text-[#1ABC9C]">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          <div className="w-4.5 h-4.5 rounded-full bg-[#107A65]/10 flex items-center justify-center text-[#107A65]">
+                            <CheckCircle2 className="w-2.5 h-2.5" />
                           </div>
                         ) : (
-                          <div className="w-5 h-5 rounded-full bg-white/5 flex items-center justify-center text-gray-500">
-                            <ArrowRight className="w-3 h-3" />
+                          <div className="w-4.5 h-4.5 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
+                            <ArrowRight className="w-2.5 h-2.5" />
                           </div>
                         )}
                       </div>
@@ -645,51 +982,42 @@ export function InteractiveSandbox() {
                 })}
               </div>
 
-              {/* Dynamic step content details */}
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mb-6">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeStepIdx}
-                    initial={{ opacity: 0, y: 5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -5 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-4"
-                  >
-                    <div>
-                      <span className="text-[9px] font-bold text-[#1ABC9C] uppercase tracking-widest">{currentTemplate.steps[activeStepIdx].badge} Details</span>
-                      <h4 className="text-sm font-bold text-white mt-1">{currentTemplate.steps[activeStepIdx].title}</h4>
-                      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed font-medium">
-                        {currentTemplate.steps[activeStepIdx].description}
-                      </p>
-                    </div>
+              {/* Dynamic step content details - Minimalist, static rendering */}
+              <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 mb-4">
+                <div className="space-y-3">
+                  <div>
+                    <span className="text-[8px] font-bold text-[#107A65] uppercase tracking-widest">{currentBlueprint.steps[activeStepIdx]?.badge} Node Details</span>
+                    <h4 className="text-xs font-bold text-gray-900 mt-0.5">{currentBlueprint.steps[activeStepIdx]?.title}</h4>
+                    <p className="text-[11px] text-gray-500 mt-1 leading-relaxed font-medium">
+                      {currentBlueprint.steps[activeStepIdx]?.description}
+                    </p>
+                  </div>
 
-                    <div className="border-t border-white/5 pt-3">
-                      {currentTemplate.steps[activeStepIdx].interactiveContent}
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
+                  <div className="border-t border-gray-200/50 pt-3">
+                    {currentBlueprint.steps[activeStepIdx]?.interactiveContent}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Simulated Live Rating */}
-            <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 rounded-xl px-4 py-3 text-xs text-gray-400">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#1ABC9C]" />
-                <span>Success Rating: <strong className="text-white">{currentTemplate.matchScore}% Perfect Score</strong></span>
+            {/* Bottom metadata verification details */}
+            <div className="flex items-center justify-between bg-gray-50/50 border border-gray-100 rounded-xl px-3.5 py-2.5 text-[11px] text-gray-500">
+              <div className="flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#107A65]" />
+                <span>Success Rating: <strong className="text-gray-900">{calculatedRating}% Perfect Match</strong></span>
               </div>
               <button 
                 onClick={() => navigate('/signup?role=seeker')}
-                className="text-[#1ABC9C] hover:text-white font-semibold flex items-center gap-1 hover:translate-x-1 transition-all"
+                className="text-[#107A65] hover:text-[#0b5d4c] font-bold flex items-center gap-0.5 hover:translate-x-0.5 transition-all cursor-pointer text-[11px]"
               >
-                Inspect Full Pathway <ArrowRight className="w-3.5 h-3.5" />
+                Inspect Full Pathway <ArrowRight className="w-3 h-3" />
               </button>
             </div>
           </div>
 
         </div>
 
-        {/* Feature Highlights beneath Sandbox */}
+        {/* Highlight icons beneath Sandbox */}
         <div className="grid md:grid-cols-3 gap-10 mt-20 pt-20 border-t border-gray-100">
           <div className="flex gap-6 items-start group">
             <div className="w-14 h-14 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0 group-hover:bg-white group-hover:shadow-lg group-hover:shadow-gray-900/5 transition-all duration-300">

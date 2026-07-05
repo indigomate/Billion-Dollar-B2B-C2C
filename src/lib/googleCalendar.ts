@@ -1,16 +1,26 @@
-import { auth } from './firebase';
-import { signInWithPopup, GoogleAuthProvider, signOut, User } from 'firebase/auth';
+import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './supabaseClient';
 
 // Memory cache for active session Google access token
+const CALENDAR_TOKEN_KEY = 'hidi_google_calendar_token';
 let cachedAccessToken: string | null = null;
 let isLoggingIn = false;
 
 export const getGoogleAccessToken = (): string | null => {
+  if (!cachedAccessToken && typeof window !== 'undefined') {
+    cachedAccessToken = sessionStorage.getItem(CALENDAR_TOKEN_KEY);
+  }
   return cachedAccessToken;
 };
 
 export const setGoogleAccessToken = (token: string | null) => {
   cachedAccessToken = token;
+  if (typeof window !== 'undefined') {
+    if (token) {
+      sessionStorage.setItem(CALENDAR_TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(CALENDAR_TOKEN_KEY);
+    }
+  }
 };
 
 export const signInWithGoogleCalendar = async (): Promise<{ user: User; accessToken: string } | null> => {
@@ -28,8 +38,8 @@ export const signInWithGoogleCalendar = async (): Promise<{ user: User; accessTo
       throw new Error('Failed to retrieve Google OAuth Access Token.');
     }
     
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
+    setGoogleAccessToken(credential.accessToken);
+    return { user: result.user, accessToken: credential.accessToken };
   } catch (error: any) {
     if (error && (error.code === 'auth/popup-closed-by-user' || String(error).includes('popup-closed-by-user'))) {
       console.warn('Google Calendar Sign In notice: The authentication popup was either closed or blocked by browser policy.');

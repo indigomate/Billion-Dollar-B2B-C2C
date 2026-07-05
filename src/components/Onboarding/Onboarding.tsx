@@ -1,15 +1,20 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { navigate } from '../../App';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { 
+  auth, 
+  db, 
+  handleFirestoreError, 
+  OperationType,
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
   sendPasswordResetEmail,
   signInWithPopup,
-  GoogleAuthProvider
-} from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+  GoogleAuthProvider,
+  doc, 
+  setDoc, 
+  getDoc
+} from '../../lib/supabaseClient';
 import { sanitizeString } from '../../lib/utils';
 import { 
   Check, 
@@ -282,6 +287,15 @@ const SignupView = ({
                       setErrorMessage("Please fill in all credentials fields.");
                       return;
                     }
+
+                    const isSandboxUser = email.toLowerCase() === 'judymissi@gmail.com' || email.toLowerCase() === 'sandbox@hidi.io';
+                    if (!isSandboxUser) {
+                      setErrorMessage("Public signup is currently closed. Please join our waitlist.");
+                      triggerToast("❌ Restricted: Only Sandbox user authorized.");
+                      setTimeout(() => navigate('/waitlist'), 1500);
+                      return;
+                    }
+
                     setIsProcessing(true);
                     setErrorMessage('');
                     try {
@@ -1293,6 +1307,36 @@ export function Onboarding() {
   };
 
   useEffect(() => {
+    const sandboxStr = sessionStorage.getItem('hidi_sandbox_active_blueprint');
+    if (sandboxStr) {
+      try {
+        const sandbox = JSON.parse(sandboxStr);
+        if (sandbox && sandbox.role) {
+          if (!role) {
+            setRole('seeker');
+          }
+          setFormData((prev: any) => ({
+            ...prev,
+            career_target: {
+              job_role: prev.career_target?.job_role || sandbox.role,
+              industry: prev.career_target?.industry || (sandbox.category === 'Tech' ? 'Technology & IT' : sandbox.category === 'Finance' ? 'Accounting & Audit' : sandbox.category === 'Law' ? 'Legal & Compliance' : 'Ops & Supply Chain'),
+              experience_level: prev.career_target?.experience_level || (sandbox.experience <= 2 ? 'Junior' : sandbox.experience <= 6 ? 'Mid-Level' : 'Senior'),
+              target_companies: prev.career_target?.target_companies || [sandbox.company]
+            },
+            role: prev.role || sandbox.role,
+            employer: prev.employer || sandbox.company,
+            experienceLevel: prev.experienceLevel || (sandbox.experience <= 2 ? 'Junior (1-2 yrs)' : sandbox.experience <= 6 ? 'Mid-Level (3-6 yrs)' : 'Senior (7-12 yrs)'),
+            hasSandboxPrepopulate: true,
+            sandboxBlueprintName: `${sandbox.role} @ ${sandbox.company}`
+          }));
+        }
+      } catch (e) {
+        console.warn("Failed to pre-populate onboarding form with sandbox blueprint details:", e);
+      }
+    }
+  }, [role]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlRole = params.get('role') as 'seeker' | 'earner';
     
@@ -1554,9 +1598,58 @@ export function Onboarding() {
           <div className="absolute top-0 left-0 w-full h-1 bg-gray-50 overflow-hidden">
             <div 
               style={{ width: `${progressPercent}%` }}
-              className="h-full bg-gray-200 relative z-10 transition-all duration-300"
+              className="h-full bg-emerald-500 relative z-10 transition-all duration-300 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
             />
           </div>
+
+          {/* Supabase Live Sync Header */}
+          <div className="px-7 sm:px-12 pt-6 pb-2 border-b border-gray-50 flex items-center justify-between">
+            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Step {step} of {maxSteps}</span>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50/50 border border-emerald-100/50">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-[9px] font-bold text-emerald-800 uppercase tracking-wider">Supabase Live Sync</span>
+            </div>
+          </div>
+
+          {formData.hasSandboxPrepopulate && (
+            <div className="bg-emerald-50 border-b border-emerald-100 px-7 sm:px-12 py-2.5 flex items-center justify-between text-[11px] text-[#107A65] font-semibold">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#107A65] shrink-0" />
+                <span>Pre-configured profile with Sandbox search: <strong className="font-extrabold text-[#0E5B4C]">{formData.sandboxBlueprintName}</strong></span>
+              </span>
+              <button 
+                onClick={() => {
+                  setFormData((prev: any) => ({ ...prev, hasSandboxPrepopulate: false }));
+                  sessionStorage.removeItem('hidi_sandbox_active_blueprint');
+                }}
+                className="text-[#107A65] hover:text-[#0E5B4C] transition-colors cursor-pointer text-xs"
+              >
+                Reset
+              </button>
+            </div>
+          )}
+
+          <AnimatePresence>
+            {isLoading && (
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 bg-white/95 backdrop-blur-xs z-50 flex flex-col items-center justify-center gap-4 text-center p-6"
+              >
+                <div className="relative">
+                  <div className="w-10 h-10 rounded-full border-2 border-gray-100 border-t-emerald-500 animate-spin" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest">Saving choices to Supabase</h4>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Synchronizing secure user collection...</p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div className="p-7 sm:p-12">
             <div className="transition-all duration-300">

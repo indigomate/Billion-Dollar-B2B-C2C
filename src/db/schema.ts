@@ -45,3 +45,13 @@ export const engagements = pgTable('engagements', {
   platformTakeRate: numeric('platform_take_rate', { precision: 10, scale: 2 }).default('0.00'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 });
+
+export const waitlist = pgTable('waitlist', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: text('email').notNull().unique(),
+  fullName: text('full_name'),
+  role: text('role').notNull(), // 'seeker' | 'earner'
+  targetRole: text('target_role'),
+  targetCompany: text('target_company'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+});

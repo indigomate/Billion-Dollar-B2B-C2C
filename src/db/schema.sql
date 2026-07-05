@@ -48,29 +48,32 @@ CREATE TABLE IF NOT EXISTS engagements (
 );
 
 -- Financial Calculations Trigger
-CREATE OR REPLACE FUNCTION set_engagement_fees()
-RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION public.set_engagement_fees()
+RETURNS TRIGGER 
+SECURITY DEFINER
+SET search_path = ''
+LANGUAGE plpgsql AS $$
 DECLARE
-    earner_sub_status sub_status;
+    earner_sub_status public.sub_status;
 BEGIN
-    SELECT subscription_status INTO earner_sub_status FROM profiles WHERE id = NEW.earner_id;
+    SELECT subscription_status INTO earner_sub_status FROM public.profiles WHERE id = NEW.earner_id;
     
-    IF earner_sub_status = 'free' THEN
+    IF earner_sub_status = 'free'::public.sub_status THEN
         NEW.platform_take_rate := 0.30;
         NEW.transaction_fee := (NEW.gross_booking * 0.03) + 0.30;
-    ELSIF earner_sub_status = 'plus_subscriber' THEN
+    ELSIF earner_sub_status = 'plus_subscriber'::public.sub_status THEN
         NEW.platform_take_rate := 0.20;
         NEW.transaction_fee := 0;
     END IF;
     
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER calculate_transaction_fee_trigger
-BEFORE INSERT OR UPDATE OF gross_booking ON engagements
+BEFORE INSERT OR UPDATE OF gross_booking ON public.engagements
 FOR EACH ROW
-EXECUTE FUNCTION set_engagement_fees();
+EXECUTE FUNCTION public.set_engagement_fees();
 
 -- 4. SECURITY ROW LEVEL POLICIES (RLS) FOR POSTGRESQL (CRITICAL MAPPING)
 -- Turn on Row Level Security.

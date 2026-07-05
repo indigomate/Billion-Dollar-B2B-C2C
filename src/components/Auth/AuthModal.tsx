@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, ArrowRight, User, Briefcase, CheckCircle2 } from 'lucide-react';
+import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
-import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db, doc, getDoc, setDoc } from '../../lib/supabaseClient';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -28,76 +26,23 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
     setRole(initialRole);
   }, [initialRole]);
 
-  const handleGoogleSubmit = async () => {
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      
-      const profileDoc = await getDoc(doc(db, 'users', user.uid));
-      if (profileDoc.exists()) {
-        const profile = profileDoc.data();
-        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-        onClose();
-        navigate(`/dashboard?role=${profile.role}`);
-      } else {
-        // Sync minimal profile to server now, onboarding will fill the rest
-        await setDoc(doc(db, 'users', user.uid), {
-          uid: user.uid,
-          email: user.email,
-          fullName: user.displayName || 'New User',
-          role: role,
-          accountType: role,
-          isFirstTimeOnboarding: true,
-          created_at: new Date().toISOString()
-        }, { merge: true });
-
-        // Navigation will handle onboarding flow which creates the profile
-        navigate(`/onboarding?role=${role}&step=1&email=${encodeURIComponent(user.email || '')}`);
-      }
-    } catch (err: any) {
-      console.error(err);
-      // Fallback for network-request-failed or offline mode: do a mock session
-      const isOffline = err.message?.includes('network-request-failed') || err.message?.includes('offline') || err.code?.includes('network-request-failed');
-      if (isOffline) {
-        const mockUid = 'mock_google_user';
-        const mockUser = {
-          uid: mockUid,
-          email: 'sandbox@hidi.io',
-          displayName: 'Sandbox User'
-        };
-        localStorage.setItem('hidi_mock_user', JSON.stringify(mockUser));
-        
-        const profile = {
-          uid: mockUid,
-          email: mockUser.email,
-          fullName: mockUser.displayName,
-          role: role,
-          accountType: role,
-          isFirstTimeOnboarding: true,
-          created_at: new Date().toISOString()
-        };
-        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-        onClose();
-        navigate(`/onboarding?role=${role}&step=1&email=sandbox%40hidi.io`);
-      } else {
-        try {
-          // Wrap with standard FirestoreErrorInfo
-          handleFirestoreError(err, OperationType.WRITE, `users/${auth.currentUser?.uid || 'unknown'}`);
-        } catch (thrownErr) {
-          console.error("Google authentication wrapped firestore error", thrownErr);
-        }
-        alert(err.message || "Authentication failed");
-      }
-    }
-  };
-
   const handleCredentialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
       alert("Please enter both email and password.");
       return;
     }
+
+    // Restriction: Only allow sandbox login as requested
+    const isSandboxUser = email.toLowerCase() === 'judymissi@gmail.com' || email.toLowerCase() === 'sandbox@hidi.io';
+    
+    if (!isSandboxUser) {
+      alert("Public signup is currently closed. Please join our waitlist on the homepage.");
+      onClose();
+      navigate('/waitlist');
+      return;
+    }
+
     try {
       const mockUid = 'mock_' + btoa(email).slice(0, 10);
       const mockUser = {
@@ -166,7 +111,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
 
   const modalVariants = {
     hidden: { opacity: 0, scale: 0.95, y: 20 },
-    visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', damping: 25, stiffness: 300 } },
+    visible: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring' as const, damping: 25, stiffness: 300 } },
     exit: { opacity: 0, scale: 0.95, y: 20, transition: { duration: 0.2 } }
   };
 
@@ -209,125 +154,88 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                 </div>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">
-                  {mode === 'login' ? 'Welcome back' : 'Create an account'}
+                  {mode === 'login' ? 'Admin Access' : 'Private Beta'}
                 </h2>
                 <p className="text-sm font-medium text-gray-500">
                   {mode === 'login' 
-                    ? 'Enter your details to access your workspace.' 
-                    : 'Start accelerating your job allocation journey.'}
+                    ? 'Authorized access only. Public login is currently restricted.' 
+                    : 'Waitlist active. Please join the queue to get early access.'}
                 </p>
               </div>
 
-              {mode === 'signup' && (
-                <div className="flex p-1 bg-gray-100/50 rounded-xl mb-8">
-                  <button
-                    type="button"
-                    onClick={() => setRole('seeker')}
-                    className={`flex-1 py-2.5 px-4 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${
-                      role === 'seeker' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-                    }`}
-                  >
-                    Job Seeker
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole('earner')}
-                    className={`flex-1 py-2.5 px-4 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${
-                      role === 'earner' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-                    }`}
-                  >
-                    Paid Guide
-                  </button>
-                </div>
-              )}
-
-              <form onSubmit={handleCredentialSubmit} className="space-y-4">
-                {mode === 'signup' && (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. John Doe"
-                      className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                    />
+              {mode === 'signup' ? (
+                <div className="space-y-6">
+                  <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-100 flex flex-col items-center text-center gap-4">
+                    <CheckCircle2 className="w-10 h-10 text-emerald-600" />
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs">Join the Waitlist</h4>
+                      <p className="text-xs text-emerald-700 leading-relaxed">
+                        We are currently in a 14-day wait period. New seeker and earner accounts are restricted to waitlist priority.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => { onClose(); navigate('/waitlist'); }}
+                      className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-sm"
+                    >
+                      Go to Waitlist
+                    </button>
                   </div>
-                )}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. candidate@hidi.io"
-                    className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                  />
+                  <div className="text-center">
+                    <button 
+                      onClick={() => setMode('login')}
+                      className="text-xs font-bold text-gray-400 uppercase tracking-widest hover:text-gray-900 transition-colors"
+                    >
+                      Back to Login
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-gray-900 text-white hover:bg-gray-800 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors"
-                >
-                  {mode === 'login' ? 'Sign In' : 'Create Account'}
-                </button>
-              </form>
+              ) : (
+                <>
+                  <form onSubmit={handleCredentialSubmit} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email Address</label>
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Authorized Email"
+                        className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+                      <input
+                        type="password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full bg-gray-900 text-white hover:bg-gray-800 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Lock className="w-4 h-4" />
+                      Secure Entry
+                    </button>
+                  </form>
 
-              <div className="relative flex py-4 items-center">
-                <div className="flex-grow border-t border-gray-100"></div>
-                <span className="flex-shrink mx-4 text-gray-400 text-xs font-medium uppercase tracking-widest">or</span>
-                <div className="flex-grow border-t border-gray-100"></div>
-              </div>
-
-              <button 
-                type="button"
-                onClick={handleGoogleSubmit}
-                className="w-full bg-white border border-gray-200 text-gray-900 font-semibold flex items-center justify-center gap-3 py-3 px-6 rounded-xl hover:bg-gray-50 transition-colors shadow-xs text-xs uppercase tracking-wider"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    fill="#4285F4"
-                  />
-                  <path
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    fill="#34A853"
-                  />
-                  <path
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                    fill="#FBBC05"
-                  />
-                  <path
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    fill="#EA4335"
-                  />
-                </svg>
-                {mode === 'login' ? 'Sign In with Google' : 'Sign Up with Google'}
-              </button>
-
-              <div className="mt-8 text-center">
-                <p className="text-sm font-medium text-gray-500">
-                  {mode === 'login' ? "Don't have an account?" : "Already have an account?"}{' '}
-                  <button 
-                    onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
-                    className="text-gray-900 font-bold hover:text-[#107A65] transition-colors"
-                  >
-                    {mode === 'login' ? "Sign up" : "Log in"}
-                  </button>
-                </p>
-              </div>
+                  <div className="mt-8 text-center">
+                    <p className="text-sm font-medium text-gray-500">
+                      Not authorized?{' '}
+                      <button 
+                        onClick={() => { onClose(); navigate('/waitlist'); }}
+                        className="text-gray-900 font-bold hover:text-[#107A65] transition-colors"
+                      >
+                        Join Waitlist
+                      </button>
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Visual Side */}

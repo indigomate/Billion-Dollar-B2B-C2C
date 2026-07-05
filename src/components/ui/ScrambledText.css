@@ -1,0 +1,11 @@
+.text-block {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: inherit;
+  color: inherit;
+  cursor: default;
+}
+
+.char {
+  will-change: transform;
+  display: inline-block;
+}
