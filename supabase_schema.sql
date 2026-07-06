@@ -249,9 +249,10 @@ CREATE POLICY "Allow landing page visitors to join waitlist" ON public.waitlist
     );
 
 DROP POLICY IF EXISTS "Allow authenticated users to view waitlist" ON public.waitlist;
-CREATE POLICY "Allow authenticated users to view waitlist" ON public.waitlist
+DROP POLICY IF EXISTS "Allow visitors and users to view waitlist" ON public.waitlist;
+CREATE POLICY "Allow visitors and users to view waitlist" ON public.waitlist
     FOR SELECT 
-    TO authenticated 
+    TO anon, authenticated 
     USING (TRUE);
 
 

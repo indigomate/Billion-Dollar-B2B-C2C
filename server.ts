@@ -13,6 +13,9 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+// Enable CORS globally so frontend can communicate with backend across domains (e.g. AI Studio preview to Railway)
+app.use(cors());
+
 // Initialize Paddle (Optimized for Europe/Poland as a student)
 const paddle = new Paddle(process.env.PADDLE_API_KEY || "dummy_key", {
   environment: (process.env.PADDLE_ENVIRONMENT as Environment) || Environment.sandbox,
@@ -67,9 +70,6 @@ if (process.env.NODE_ENV === "production") {
     message: "Too many requests from this IP, please try again after 15 minutes",
   });
   app.use("/api/", limiter);
-} else {
-  // Relaxed for development
-  app.use(cors());
 }
 
 app.use(express.json({ limit: "10kb" })); // Limit body size to prevent DoS

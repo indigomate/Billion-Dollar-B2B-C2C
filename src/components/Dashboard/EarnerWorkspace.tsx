@@ -47,6 +47,7 @@ import { auth, onAuthStateChanged, User } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { WaitlistManager } from "./WaitlistManager";
+import { getApiUrl } from "../../lib/api-config";
 
 interface WorkspaceProps {
   onMenuClick: () => void;
@@ -106,7 +107,7 @@ export function EarnerWorkspace({
     script.onload = async () => {
       if (window.Paddle) {
         try {
-          const configRes = await fetch('/api/subscription/paddle-config');
+          const configRes = await fetch(getApiUrl('/api/subscription/paddle-config'));
           const config = await configRes.json();
           window.Paddle.Setup({ 
             token: config.clientToken,
@@ -130,7 +131,7 @@ export function EarnerWorkspace({
     triggerToast("🟢 Simulating successful payment...");
     setTimeout(async () => {
       try {
-        const res = await fetch('/api/subscription/mock-upgrade', { method: 'POST' });
+        const res = await fetch(getApiUrl('/api/subscription/mock-upgrade'), { method: 'POST' });
         const data = await res.json();
         if (data.success) {
            const profileStr = localStorage.getItem('hidi_user_profile');
