@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
-import { db, doc, getDoc, setDoc } from '../../lib/supabaseClient';
+import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../lib/supabaseClient';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -43,20 +43,52 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       return;
     }
 
+    if (email.toLowerCase() === 'judymissi@gmail.com' && password !== 'Ju5td0it<judy05>') {
+      alert("Invalid password for sandbox user.");
+      return;
+    }
+
     try {
-      const mockUid = 'mock_' + btoa(email).slice(0, 10);
-      const mockUser = {
-        uid: mockUid,
+      // 1. Try real Firebase authentication first
+      let activeUid = 'mock_' + btoa(email).slice(0, 10);
+      let firebaseUser = null;
+      try {
+        const userCreds = await signInWithEmailAndPassword(auth, email, password);
+        firebaseUser = userCreds.user;
+        activeUid = firebaseUser.uid;
+      } catch (signInErr: any) {
+        // If user not found, try to register them
+        if (signInErr.code === 'auth/user-not-found' || signInErr.code === 'auth/invalid-credential' || signInErr.code === 'auth/wrong-password') {
+          try {
+            const userCreds = await createUserWithEmailAndPassword(auth, email, password);
+            firebaseUser = userCreds.user;
+            activeUid = firebaseUser.uid;
+          } catch (signUpErr: any) {
+            console.warn("Firebase Auth signup failed, falling back to mock user:", signUpErr);
+          }
+        } else {
+          console.warn("Firebase Auth signin failed, falling back to mock user:", signInErr);
+        }
+      }
+
+      const userObject = firebaseUser ? {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName || name || email.split('@')[0],
+      } : {
+        uid: activeUid,
         email: email,
         displayName: name || email.split('@')[0],
       };
-      
-      localStorage.setItem('hidi_mock_user', JSON.stringify(mockUser));
+
+      // Set user locally and ALWAYS dispatch the auth change event to notify useAuth immediately
+      localStorage.setItem('hidi_mock_user', JSON.stringify(userObject));
+      window.dispatchEvent(new Event("hidi_auth_change"));
       
       // Check if a profile already exists locally or in Firestore
       let existingProfile: any = null;
       try {
-        const profileDoc = await getDoc(doc(db, 'users', mockUid));
+        const profileDoc = await getDoc(doc(db, 'users', activeUid));
         if (profileDoc.exists()) {
           existingProfile = profileDoc.data();
         }
@@ -69,7 +101,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         if (localProfileStr) {
           try {
             const localProfile = JSON.parse(localProfileStr);
-            if (localProfile && localProfile.uid === mockUid) {
+            if (localProfile && localProfile.uid === activeUid) {
               existingProfile = localProfile;
             }
           } catch (e) {
@@ -84,7 +116,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         navigate(`/dashboard?role=${existingProfile.role || existingProfile.account_type || 'seeker'}`);
       } else {
         const profile = {
-          uid: mockUid,
+          uid: activeUid,
           email: email,
           fullName: name || email.split('@')[0],
           role: role,
@@ -94,7 +126,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         };
         
         try {
-          await setDoc(doc(db, 'users', mockUid), profile, { merge: true });
+          await setDoc(doc(db, 'users', activeUid), profile, { merge: true });
         } catch (err) {
           console.warn("Failed to save user profile to firestore, continuing locally", err);
         }

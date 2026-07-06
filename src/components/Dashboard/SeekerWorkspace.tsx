@@ -757,7 +757,7 @@ export function SeekerWorkspace({
             />
           )}
 
-          {activeTab === "waitlist" && (
+          {activeTab === "waitlist" && userProfile?.email?.toLowerCase() === 'judymissi@gmail.com' && (
             <WaitlistManager />
           )}
 

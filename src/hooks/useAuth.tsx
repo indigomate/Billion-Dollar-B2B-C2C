@@ -10,7 +10,8 @@ import {
   handleFirestoreError, 
   OperationType,
   signOut as supabaseSignOut,
-  auth
+  auth,
+  onAuthStateChanged
 } from "../lib/supabaseClient";
 
 export interface UserProfile {
@@ -59,7 +60,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(profileData);
         localStorage.setItem("hidi_user_profile", JSON.stringify(profileData));
       } else {
-        throw new Error("Profile does not exist in db");
+        // If the profile does not exist in the database, automatically initialize a default profile
+        const defaultProfile: UserProfile = {
+          uid: userObj.uid,
+          email: userObj.email || "user@example.com",
+          role: "seeker",
+          fullName: userObj.displayName || "HIDI User",
+          isFirstTimeOnboarding: true
+        };
+        await setDoc(doc(db, "users", userObj.uid), defaultProfile);
+        setProfile(defaultProfile);
+        localStorage.setItem("hidi_user_profile", JSON.stringify(defaultProfile));
       }
     } catch (err: any) {
       const isOffline = 
@@ -135,12 +146,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    if (isSupabaseConfigured) {
-      try {
-        await supabaseSignOut(auth);
-      } catch (e) {
-        console.error("Failed to sign out from Supabase", e);
-      }
+    try {
+      await supabaseSignOut(auth);
+    } catch (e) {
+      console.error("Failed to sign out from Firebase", e);
     }
     // Clean up local mock user and cache
     localStorage.removeItem("hidi_mock_user");
@@ -156,76 +165,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubscribeFn = () => {};
 
     const initializeAuth = async () => {
-      let activeUser: any = null;
-
-      if (isSupabaseConfigured) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (session?.user) {
-            activeUser = mapSupabaseUser(session.user);
-          }
-        } catch (e) {
-          console.error("Failed to fetch Supabase session", e);
-        }
-      }
-
-      // Fallback to local mock user
-      if (!activeUser) {
-        const localMockUserStr = localStorage.getItem("hidi_mock_user");
-        if (localMockUserStr) {
-          try {
-            activeUser = JSON.parse(localMockUserStr);
-          } catch (e) {
-            console.error("Failed to parse local mock user", e);
-          }
-        }
-      }
-
-      await syncProfile(activeUser);
-      setIsReady(false); // Ensure ready is only set after we initialized
-      setLoading(false);
-      setIsReady(true);
-
-      // Listen to auth state changes
-      if (isSupabaseConfigured) {
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-          let updatedUser: any = null;
-          if (session?.user) {
-            updatedUser = mapSupabaseUser(session.user);
-          } else {
-            const localMockUserStr = localStorage.getItem("hidi_mock_user");
-            if (localMockUserStr) {
-              try {
-                updatedUser = JSON.parse(localMockUserStr);
-              } catch (e) {}
+      // 1. Listen to real Firebase Auth changes
+      const unsubscribeFirebase = onAuthStateChanged(auth, async (fbUser) => {
+        let activeUser: any = null;
+        if (fbUser) {
+          activeUser = mapSupabaseUser(fbUser);
+        } else {
+          // Fallback to local mock user if no real Firebase user
+          const localMockUserStr = localStorage.getItem("hidi_mock_user");
+          if (localMockUserStr) {
+            try {
+              activeUser = JSON.parse(localMockUserStr);
+            } catch (e) {
+              console.error("Failed to parse local mock user", e);
             }
           }
-          await syncProfile(updatedUser);
-        });
+        }
 
-        unsubscribeFn = () => {
-          subscription.unsubscribe();
-        };
-      } else {
-        const handleMockAuthChange = async () => {
-          let updatedUser: any = null;
+        await syncProfile(activeUser);
+        setLoading(false);
+        setIsReady(true);
+      });
+
+      // 2. Also listen to mock auth events for manual/offline logins or state syncing
+      const handleMockAuthChange = async () => {
+        let updatedUser: any = null;
+        if (auth.currentUser) {
+          updatedUser = mapSupabaseUser(auth.currentUser);
+        } else {
           const localMockUserStr = localStorage.getItem("hidi_mock_user");
           if (localMockUserStr) {
             try {
               updatedUser = JSON.parse(localMockUserStr);
             } catch (e) {}
           }
-          await syncProfile(updatedUser);
-        };
+        }
+        await syncProfile(updatedUser);
+      };
 
-        window.addEventListener("hidi_auth_change", handleMockAuthChange);
-        window.addEventListener("storage", handleMockAuthChange);
+      window.addEventListener("hidi_auth_change", handleMockAuthChange);
+      window.addEventListener("storage", handleMockAuthChange);
 
-        unsubscribeFn = () => {
-          window.removeEventListener("hidi_auth_change", handleMockAuthChange);
-          window.removeEventListener("storage", handleMockAuthChange);
-        };
-      }
+      unsubscribeFn = () => {
+        unsubscribeFirebase();
+        window.removeEventListener("hidi_auth_change", handleMockAuthChange);
+        window.removeEventListener("storage", handleMockAuthChange);
+      };
     };
 
     initializeAuth();

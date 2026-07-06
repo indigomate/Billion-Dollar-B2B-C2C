@@ -18,6 +18,8 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActiveTab }: SidebarProps) {
   
+  const isAuthorizedUser = userProfile?.email?.toLowerCase() === 'judymissi@gmail.com';
+
   const seekerItems = [
     { icon: LayoutGrid, label: "Overview", id: "dashboard" },
     { icon: User, label: "Profile", id: "profile" },
@@ -26,7 +28,7 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
     { icon: Calendar, label: "Consultations", id: "consultations" },
     { icon: Wallet, label: "Billing", id: "wallet" },
     { icon: TrendingUp, label: "Progress", id: "progress" },
-    { icon: Users, label: "Waitlist Registry", id: "waitlist" },
+    ...(isAuthorizedUser ? [{ icon: Users, label: "Waitlist Registry", id: "waitlist" }] : []),
     { icon: Settings, label: "Settings", id: "settings" },
   ];
 
@@ -39,7 +41,7 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
     { icon: Award, label: "Success score", id: "success" },
     { icon: DollarSign, label: "Payouts", id: "payouts" },
     { icon: ShieldCheck, label: "Verification", id: "verification" },
-    { icon: Users, label: "Waitlist Registry", id: "waitlist" },
+    ...(isAuthorizedUser ? [{ icon: Users, label: "Waitlist Registry", id: "waitlist" }] : []),
     { icon: Settings, label: "Settings", id: "settings" },
   ];
 

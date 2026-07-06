@@ -40,7 +40,7 @@ export function WaitlistManager() {
   }, []);
 
   const handleClearLocalStorage = () => {
-    if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Supabase cloud database if any exist.")) {
+    if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
       alert("Local offline waitlist cache cleared successfully.");
       fetchEntries();
@@ -236,12 +236,12 @@ export function WaitlistManager() {
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                 </span>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                  <span className="font-bold text-slate-200">Live Supabase Cloud Connection Active</span>
-                  <span className="text-[10px] text-slate-400 font-mono">(Direct writes to waitlist table)</span>
+                  <span className="font-bold text-slate-200">Live Firebase Firestore Connection Active</span>
+                  <span className="text-[10px] text-slate-400 font-mono">(Direct writes to waitlist collection)</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono text-slate-500">public.waitlist</span>
+                <span className="text-[10px] font-mono text-slate-500">firestore.waitlist</span>
                 <button
                   onClick={handleClearLocalStorage}
                   className="text-[10px] text-slate-400 hover:text-slate-200 flex items-center gap-1 bg-slate-800 px-2.5 py-1 rounded-lg transition-colors"

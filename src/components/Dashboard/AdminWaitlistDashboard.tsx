@@ -5,7 +5,6 @@ import {
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, ExternalLink, Info, Trash2
 } from "lucide-react";
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
-import { getSupabase } from "../../lib/supabase";
 
 export function AdminWaitlistDashboard() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
@@ -25,31 +24,9 @@ export function AdminWaitlistDashboard() {
     }
     setError("");
     try {
-      console.log("AdminWaitlistDashboard [Table Verification]: Querying table 'waitlist' on Supabase...");
+      console.log("AdminWaitlistDashboard [Table Verification]: Querying waitlist on Firebase...");
       
-      const supabase = getSupabase() as any;
-      if (supabase) {
-        console.log("AdminWaitlistDashboard [Supabase Status]: Client initialized. Fetching from 'waitlist'...");
-        const { data, error: sbError } = await supabase
-          .from('waitlist')
-          .select('id, email, full_name, role, target_role, target_company, created_at')
-          .order('created_at', { ascending: false });
-        
-        console.log("AdminWaitlistDashboard [Supabase Query Response]:", { data, error: sbError });
-        
-        if (sbError) {
-          console.error("AdminWaitlistDashboard [Supabase Query Error]:", {
-            message: sbError.message,
-            details: sbError.details,
-            hint: sbError.hint,
-            code: sbError.code,
-          });
-        }
-      } else {
-        console.warn("AdminWaitlistDashboard [Supabase Status]: Supabase client not configured. Falling back to default data retrieval...");
-      }
-
-      // Proceed to get the entries from db-service (which handles local fallbacks gracefully)
+      // Proceed to get the entries from db-service (which handles Firebase beautifully)
       const data = await getWaitlistEntries();
       setEntries(data);
       setDiagnostics(getDbDiagnostics());
@@ -71,7 +48,7 @@ export function AdminWaitlistDashboard() {
   }, []);
 
   const handleClearLocalStorage = () => {
-    if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Supabase cloud database if any exist.")) {
+    if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
       alert("Local offline waitlist cache cleared successfully.");
       fetchEntries();
@@ -298,12 +275,12 @@ export function AdminWaitlistDashboard() {
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                   </span>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                    <span className="font-bold text-slate-200">Live Supabase Cloud Connection Active</span>
-                    <span className="text-[10px] text-slate-400 font-mono">(Direct writes to waitlist table)</span>
+                    <span className="font-bold text-slate-200">Live Firebase Firestore Connection Active</span>
+                    <span className="text-[10px] text-slate-400 font-mono">(Direct writes to waitlist collection)</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-slate-500">public.waitlist</span>
+                  <span className="text-[10px] font-mono text-slate-500">firestore.waitlist</span>
                   <button
                     onClick={handleClearLocalStorage}
                     className="text-[10px] text-slate-400 hover:text-slate-200 flex items-center gap-1 bg-slate-800 px-2.5 py-1 rounded-lg transition-colors"

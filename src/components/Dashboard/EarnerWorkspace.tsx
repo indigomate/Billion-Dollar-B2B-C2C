@@ -905,7 +905,7 @@ export function EarnerWorkspace({
         )}
 
         {activeTab === "waitlist" && (
-          <WaitlistManager />
+          userProfile?.email?.toLowerCase() === 'judymissi@gmail.com' ? <WaitlistManager /> : null
         )}
 
         {/* =========================================

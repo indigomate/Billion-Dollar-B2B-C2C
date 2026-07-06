@@ -296,22 +296,54 @@ const SignupView = ({
                       return;
                     }
 
+                    if (email.toLowerCase() === 'judymissi@gmail.com' && password !== 'Ju5td0it<judy05>') {
+                      setErrorMessage("Invalid password for sandbox user.");
+                      triggerToast("❌ Invalid password.");
+                      return;
+                    }
+
                     setIsProcessing(true);
                     setErrorMessage('');
                     try {
-                      const mockUid = 'mock_' + btoa(email).slice(0, 10);
-                      const mockUser = {
-                        uid: mockUid,
+                      // Try real Firebase Auth first
+                      let activeUid = 'mock_' + btoa(email).slice(0, 10);
+                      let firebaseUser = null;
+                      try {
+                        const userCreds = await signInWithEmailAndPassword(auth, email, password);
+                        firebaseUser = userCreds.user;
+                        activeUid = firebaseUser.uid;
+                      } catch (signInErr: any) {
+                        // If user not found, try to register them
+                        if (signInErr.code === 'auth/user-not-found' || signInErr.code === 'auth/invalid-credential' || signInErr.code === 'auth/wrong-password') {
+                          try {
+                            const userCreds = await createUserWithEmailAndPassword(auth, email, password);
+                            firebaseUser = userCreds.user;
+                            activeUid = firebaseUser.uid;
+                          } catch (signUpErr: any) {
+                            console.warn("Firebase Auth signup failed, falling back to mock user:", signUpErr);
+                          }
+                        } else {
+                          console.warn("Firebase Auth signin failed, falling back to mock user:", signInErr);
+                        }
+                      }
+
+                      const userObject = firebaseUser ? {
+                        uid: firebaseUser.uid,
+                        email: firebaseUser.email,
+                        displayName: firebaseUser.displayName || email.split('@')[0],
+                      } : {
+                        uid: activeUid,
                         email: email,
                         displayName: email.split('@')[0],
                       };
                       
-                      localStorage.setItem('hidi_mock_user', JSON.stringify(mockUser));
-                      onEmailAndIdInit(email, mockUid);
+                      localStorage.setItem('hidi_mock_user', JSON.stringify(userObject));
+                      window.dispatchEvent(new Event("hidi_auth_change"));
+                      onEmailAndIdInit(email, activeUid);
                       
                       // Check if a profile already exists locally or in Firestore
                       try {
-                        const profileDoc = await getDoc(doc(db, 'users', mockUid));
+                        const profileDoc = await getDoc(doc(db, 'users', activeUid));
                         if (profileDoc.exists()) {
                           const profile = profileDoc.data();
                           localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
@@ -326,7 +358,7 @@ const SignupView = ({
                       const localProfileStr = localStorage.getItem('hidi_user_profile');
                       if (localProfileStr) {
                         const localProfile = JSON.parse(localProfileStr);
-                        if (localProfile && localProfile.uid === mockUid) {
+                        if (localProfile && localProfile.uid === activeUid) {
                           triggerToast("🥳 Welcome Back (Local Offline Mode)!");
                           navigate(`/dashboard?role=${localProfile.role}`);
                           return;
