@@ -15,6 +15,7 @@ import {
   setDoc, 
   getDoc
 } from '../../lib/supabaseClient';
+import { useAuth } from '../../hooks/useAuth';
 import { sanitizeString } from '../../lib/utils';
 import { 
   Check, 
@@ -83,6 +84,7 @@ const SignupView = ({
   onEmailAndIdInit: (email: string, id: string) => void;
   triggerToast: (msg: string) => void;
 }) => {
+  const { setAuthPending } = useAuth();
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState('');
@@ -105,6 +107,7 @@ const SignupView = ({
   // Google Login Method
   const handleGoogleSignIn = async () => {
     setIsProcessing(true);
+    setAuthPending(true);
     setErrorMessage('');
     try {
       const provider = new GoogleAuthProvider();
@@ -147,6 +150,7 @@ const SignupView = ({
       }
     } finally {
       setIsProcessing(false);
+      setAuthPending(false);
     }
   };
 
@@ -172,6 +176,7 @@ const SignupView = ({
 
   const handleNext = async () => {
     setIsProcessing(true);
+    setAuthPending(true);
     setErrorMessage('');
 
     try {
@@ -209,6 +214,7 @@ const SignupView = ({
       }
     } finally {
       setIsProcessing(false);
+      setAuthPending(false);
     }
   };
 
@@ -303,6 +309,7 @@ const SignupView = ({
                     }
 
                     setIsProcessing(true);
+                    setAuthPending(true);
                     setErrorMessage('');
                     try {
                       // Try real Firebase Auth first
@@ -346,7 +353,7 @@ const SignupView = ({
                         const profileDoc = await getDoc(doc(db, 'users', activeUid));
                         if (profileDoc.exists()) {
                           const profile = profileDoc.data();
-                          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+                           localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
                           triggerToast("🥳 Welcome Back (Sandbox Mode)!");
                           navigate(`/dashboard?role=${profile.role}`);
                           return;
@@ -371,6 +378,7 @@ const SignupView = ({
                       setErrorMessage(err.message || "Credential authentication failed.");
                     } finally {
                       setIsProcessing(false);
+                      setAuthPending(false);
                     }
                   }} className="space-y-4">
                     <div className="space-y-1.5">

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
 import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../lib/supabaseClient';
+import { useAuth } from '../../hooks/useAuth';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
+  const { setAuthPending } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [role, setRole] = useState<'seeker' | 'earner'>(initialRole);
   const [email, setEmail] = useState('');
@@ -48,6 +50,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       return;
     }
 
+    setAuthPending(true);
     try {
       // 1. Try real Firebase authentication first
       let activeUid = 'mock_' + btoa(email).slice(0, 10);
@@ -113,6 +116,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       if (existingProfile) {
         localStorage.setItem('hidi_user_profile', JSON.stringify(existingProfile));
         onClose();
+        setAuthPending(false);
         navigate(`/dashboard?role=${existingProfile.role || existingProfile.account_type || 'seeker'}`);
       } else {
         const profile = {
@@ -133,9 +137,11 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         
         localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
         onClose();
+        setAuthPending(false);
         navigate(`/onboarding?role=${role}&step=1&email=${encodeURIComponent(email)}`);
       }
     } catch (err: any) {
+      setAuthPending(false);
       console.error(err);
       alert(err.message || "Credential authentication failed");
     }

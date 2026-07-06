@@ -99,7 +99,7 @@ export function Footer() {
                 onClick={(e) => handleLinkClick(e, "/support/knowledge-base")}
                 className="text-[12px] font-medium text-gray-600 hover:text-gray-900 hover:underline underline-offset-4 decoration-[#046A55]/30 transition-all duration-200 leading-relaxed block"
               >
-                Knowledge Base: Quick documentation on setting up your Calendly webhook or pulling your Stripe Connect payout ledger.
+                Knowledge Base: Quick documentation on setting up your Calendly webhook or pulling your verified career earning payout ledger.
               </a>
             </div>
           </div>
@@ -118,11 +118,11 @@ export function Footer() {
                 Verified Insider Credentials: Our rigorous background gatekeep checks LinkedIn OAuth and enterprise email records.
               </a>
               <a 
-                href="/security/stripe-connect-compliance" 
-                onClick={(e) => handleLinkClick(e, "/security/stripe-connect-compliance")}
+                href="/security/pci-compliance" 
+                onClick={(e) => handleLinkClick(e, "/security/pci-compliance")}
                 className="text-[12px] font-medium text-gray-600 hover:text-gray-900 hover:underline underline-offset-4 decoration-[#046A55]/30 transition-all duration-200 leading-relaxed block"
               >
-                Stripe Connect Compliance: All billing, card processing, and bank payouts adhere to strict PCI-DSS Level 1 compliance standards.
+                Secure Ledger Compliance: All billing, card processing, and bank payouts adhere to strict PCI-DSS Level 1 compliance standards.
               </a>
               <a 
                 href="/security/accomplishment-loop-audit" 

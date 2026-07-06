@@ -16,6 +16,8 @@ import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
 import { useEffect, useState } from "react";
 import { useAuth } from "./hooks/useAuth";
+import { motion, AnimatePresence } from "motion/react";
+import { Loader2 } from "lucide-react";
 
 export const navigate = (url: string) => {
   window.history.pushState({}, '', url);
@@ -23,7 +25,7 @@ export const navigate = (url: string) => {
 };
 
 export default function App() {
-  const { user, profile, isReady } = useAuth();
+  const { user, profile, isReady, isAuthPending } = useAuth();
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
 
   useEffect(() => {
@@ -101,64 +103,88 @@ export default function App() {
     return null;
   }
 
+  let content;
+
   if (path === '/dashboard' || path === '/seeker/dashboard') {
-    return <Dashboard />;
-  }
-
-  if (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding') {
-    return <Onboarding />;
-  }
-
-  if (path === '/waitlist') {
-    return <Waitlist />;
-  }
-
-  if (path === '/admin' || path === '/admin/waitlist') {
-    return <AdminWaitlistDashboard />;
-  }
-
-  if (
+    content = <Dashboard />;
+  } else if (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding') {
+    content = <Onboarding />;
+  } else if (path === '/waitlist') {
+    content = <Waitlist />;
+  } else if (path === '/admin' || path === '/admin/waitlist') {
+    content = <AdminWaitlistDashboard />;
+  } else if (
     path === '/info' || path.startsWith('/info/') ||
     path === '/privacy' || path.startsWith('/privacy/') ||
     path === '/terms' || path.startsWith('/terms/') ||
     path === '/support' || path.startsWith('/support/') ||
     path === '/security' || path.startsWith('/security/')
   ) {
-    return <InfoPage />;
+    content = <InfoPage />;
+  } else {
+    const isAuthModalOpen = path === '/auth' || path === '/signup' || path === '/login';
+    const initialAuthMode = path === '/signup' ? 'signup' : 'login';
+    const searchParams = new URLSearchParams(window.location.search);
+    const initialRole = searchParams.get('role') === 'earner' ? 'earner' : 'seeker';
+
+    content = (
+      <SmoothScroll>
+        <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
+          <Helmet 
+            title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+            description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
+            ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+            ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
+            canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
+          />
+          <Header />
+          <main className="flex-1 flex flex-col pt-16">
+            <Hero />
+            <PartnerLogos />
+            <InteractiveSandbox />
+            <Features />
+            <Stats />
+            <Pricing />
+          </main>
+          <Footer />
+          <AuthModal 
+            isOpen={isAuthModalOpen} 
+            onClose={() => navigate("/")} 
+            initialMode={initialAuthMode}
+            initialRole={initialRole}
+          />
+        </div>
+      </SmoothScroll>
+    );
   }
 
-  const isAuthModalOpen = path === '/auth' || path === '/signup' || path === '/login';
-  const initialAuthMode = path === '/signup' ? 'signup' : 'login';
-  const searchParams = new URLSearchParams(window.location.search);
-  const initialRole = searchParams.get('role') === 'earner' ? 'earner' : 'seeker';
-
   return (
-    <SmoothScroll>
-      <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
-        <Helmet 
-          title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-          description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
-          ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-          ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
-          canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
-        />
-        <Header />
-        <main className="flex-1 flex flex-col pt-16">
-          <Hero />
-          <PartnerLogos />
-          <InteractiveSandbox />
-          <Features />
-          <Stats />
-          <Pricing />
-        </main>
-        <Footer />
-        <AuthModal 
-          isOpen={isAuthModalOpen} 
-          onClose={() => navigate("/")} 
-          initialMode={initialAuthMode}
-          initialRole={initialRole}
-        />
-      </div>
-    </SmoothScroll>
+    <>
+      {content}
+      <AnimatePresence>
+        {isAuthPending && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-gray-950/60 backdrop-blur-md z-[999] flex flex-col items-center justify-center p-6"
+            id="global-auth-loader"
+          >
+            <div className="flex flex-col items-center space-y-6 text-center max-w-sm animate-fade-in">
+              <div className="relative flex items-center justify-center">
+                <div className="w-16 h-16 rounded-full border-4 border-gray-800 border-t-[#1ABC9C] animate-spin" />
+                <Loader2 className="absolute w-6 h-6 text-white animate-pulse" />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-white font-bold tracking-wider text-sm uppercase">Securing Connection</h3>
+                <p className="text-gray-400 text-xs font-medium leading-relaxed">
+                  Verifying credentials and establishing a secure session with Firebase Auth...
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

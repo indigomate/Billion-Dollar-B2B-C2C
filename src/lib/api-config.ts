@@ -10,7 +10,7 @@ export const API_BASE_URL =
 /**
  * Returns the fully qualified URL for a given API endpoint path.
  * 
- * @param path The endpoint path (e.g., '/api/subscription/paddle-config')
+ * @param path The endpoint path (e.g., '/api/health')
  */
 export function getApiUrl(path: string): string {
   // Ensure the path starts with a single leading slash

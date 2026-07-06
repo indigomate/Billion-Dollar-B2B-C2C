@@ -113,38 +113,8 @@ app.post("/api/gemini/analyze", async (req, res) => {
   }
 });
 
-// --- SUBSCRIPTION & GATING API (Paddle Merchant of Record - EU Optimized) ---
-app.get("/api/subscription/paddle-config", (req, res) => {
-  res.json({
-    clientToken: process.env.PADDLE_CLIENT_TOKEN || "test_token",
-    environment: process.env.PADDLE_ENVIRONMENT || "sandbox",
-  });
-});
-
-app.post("/api/subscription/paddle-checkout", async (req, res) => {
-  try {
-    const { userId, email } = req.body;
-    
-    // In Paddle v2, for a simple checkout you can often just provide the Price ID 
-    // to the frontend, but we can also initialize a transaction server-side.
-    // For this simple build, we'll return the Price ID and custom data.
-    
-    res.json({
-      priceId: "pri_01gszme9asbeabc123", // Example Price ID for HIDI Plus
-      userId: userId,
-      email: email,
-      customerName: "HIDI Creator"
-    });
-  } catch (error) {
-    console.error("Paddle Error:", error);
-    res.status(500).json({ error: "Failed to initialize Paddle checkout" });
-  }
-});
-
-// Mock endpoint to simulate successful upgrade locally (using Paddle webhook logic mock)
-app.post("/api/subscription/mock-upgrade", (req, res) => {
-  res.json({ success: true, newStatus: "plus_subscriber" });
-});
+// --- BILLING ARCHITECTURE CLEAN CANVAS (Stripe/Paddle Removed - Ready for Rebuild) ---
+// All billing endpoints cleared out to establish a pristine foundation from the start.
 
 // --- DYNAMIC SITEMAP.XML GENERATION FOR ENTERPRISE SEO INDEXABILITY ---
 app.get("/sitemap.xml", (req, res) => {

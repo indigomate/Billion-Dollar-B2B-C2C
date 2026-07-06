@@ -99,51 +99,23 @@ export function EarnerWorkspace({
   const maxVideoBytes = isPlusSubscriber ? 1073741824 : 52428800; // 1GB or 50MB
   const videoLimitLabel = isPlusSubscriber ? "1GB Max" : "50MB Max";
 
-  // --- PADDLE INITIALIZATION ---
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
-    script.async = true;
-    script.onload = async () => {
-      if (window.Paddle) {
-        try {
-          const configRes = await fetch(getApiUrl('/api/subscription/paddle-config'));
-          const config = await configRes.json();
-          window.Paddle.Setup({ 
-            token: config.clientToken,
-            environment: config.environment 
-          });
-          console.log("🟢 Paddle initialized in", config.environment, "mode");
-        } catch (err) {
-          console.error("❌ Failed to fetch Paddle config", err);
-        }
-      }
-    };
-    document.body.appendChild(script);
-    return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
-    };
-  }, []);
-
-  const handleUpgradeWithPaddle = async () => {
-    triggerToast("🟢 Simulating successful payment...");
-    setTimeout(async () => {
+  // --- LOCAL ACCOUNT UPGRADE (Billing API Cleared for Rebuild) ---
+  const handleUpgrade = async () => {
+    triggerToast("🟢 Upgrading account locally...");
+    setTimeout(() => {
       try {
-        const res = await fetch(getApiUrl('/api/subscription/mock-upgrade'), { method: 'POST' });
-        const data = await res.json();
-        if (data.success) {
-           const profileStr = localStorage.getItem('hidi_user_profile');
-           if (profileStr) {
-             const profile = JSON.parse(profileStr);
-             profile.subscription_status = 'plus_subscriber';
-             profile.subscriptionStatus = 'plus_subscriber';
-             localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-             window.location.reload();
-           }
+        const profileStr = localStorage.getItem('hidi_user_profile');
+        if (profileStr) {
+          const profile = JSON.parse(profileStr);
+          profile.subscription_status = 'plus_subscriber';
+          profile.subscriptionStatus = 'plus_subscriber';
+          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+          triggerToast("🎉 Account successfully upgraded to HIDI Plus!");
+          window.location.reload();
+        } else {
+          triggerToast("❌ Profile not found in local storage.");
         }
-      } catch(e) {
+      } catch (e) {
         console.error(e);
         triggerToast("❌ Failed to process mock upgrade");
       }
@@ -882,7 +854,7 @@ export function EarnerWorkspace({
             Unlock Your Creator Independence: Upgrade to HIDI Plus for $49/mo to cut your platform commission from 30% to 20%, verify your profile badge, upload long-form video pitches, and pin your profile to the top of the seeker feed.
           </p>
           <button 
-            onClick={handleUpgradeWithPaddle}
+            onClick={handleUpgrade}
             className="bg-[#046A55] hover:bg-[#035443] text-white px-6 py-2.5 rounded font-bold text-sm transition-colors whitespace-nowrap shadow-sm shrink-0 shadow-[#046A55]/30"
           >
             Unlock Plus Features

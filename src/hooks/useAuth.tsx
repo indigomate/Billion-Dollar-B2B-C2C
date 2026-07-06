@@ -29,6 +29,8 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   isReady: boolean;
+  isAuthPending: boolean;
+  setAuthPending: (pending: boolean) => void;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [isReady, setIsReady] = useState(false);
+  const [isAuthPending, setAuthPending] = useState(false);
 
   // Sync profile logic
   const syncProfile = async (userObj: any) => {
@@ -227,6 +230,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         loading,
         isReady,
+        isAuthPending,
+        setAuthPending,
         signOut,
         updateProfile,
         refreshProfile

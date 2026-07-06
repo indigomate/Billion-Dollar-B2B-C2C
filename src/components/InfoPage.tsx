@@ -64,7 +64,7 @@ export function InfoPage() {
       "anonymized-asset-protocol", "enterprise-leak-guarantee", "data-retention-limits",
       "token-non-expiration", "escrow-release-rules", "marketplace-take-rate",
       "escrow-dispute-resolution", "guide-match-assistance", "knowledge-base",
-      "verified-insider-credentials", "paddle-billing-compliance", "accomplishment-loop-audit"
+      "verified-insider-credentials", "pci-compliance", "accomplishment-loop-audit"
     ];
     
     if (validIds.includes(lastPart)) {
@@ -172,8 +172,8 @@ export function InfoPage() {
           shortDesc: "LinkedIn OAuth & corporate domain validation.",
         },
         {
-          id: "stripe-connect-compliance",
-          title: "Stripe Connect Compliance",
+          id: "pci-compliance",
+          title: "Secure Ledger Compliance",
           icon: CreditCard,
           category: "Security",
           shortDesc: "PCI-DSS compliance and multi-country payouts.",
@@ -567,30 +567,30 @@ export function InfoPage() {
           )
         };
 
-      case "stripe-connect-compliance":
+      case "pci-compliance":
         return {
-          id: "stripe-connect-compliance",
+          id: "pci-compliance",
           category: "Vetting & Security Integrity",
-          title: "Stripe Connect & PCI-DSS Compliance",
+          title: "Secure Ledger & PCI-DSS Compliance",
           shortDesc: "Secure Payments, Bank Escrows, and Card Handling",
           icon: CreditCard,
           content: (
             <div className="space-y-6">
               <p className="text-gray-900/80 leading-relaxed font-medium">
-                Payment security and compliant tokenized ledger logistics represent the backbone of the HIDI ecosystem. We partner with **Stripe Connect** to deliver zero-friction, incredibly safe financial architectures.
+                Payment security and compliant tokenized ledger logistics represent the backbone of the HIDI ecosystem. We use secure escrow gateways to deliver zero-friction, incredibly safe financial architectures.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-5 border border-gray-200 rounded-2xl bg-white space-y-2">
                   <h5 className="text-xs font-semibold text-gray-900 uppercase">💳 PCI-DSS LEVEL 1</h5>
                   <p className="text-xs text-gray-900/70 font-semibold leading-relaxed">
-                    HIDI never accesses or retains raw card numbers, routing paths, or stripe keys on local servers. All billing is proxy handled directly inside Stripe's sandboxed environment.
+                    HIDI never accesses or retains raw card numbers, routing paths, or merchant keys on local servers. All billing is proxy handled directly inside PCI-compliant sandboxed environments.
                   </p>
                 </div>
                 <div className="p-5 border border-gray-200 rounded-2xl bg-white space-y-2">
                   <h5 className="text-xs font-semibold text-gray-900 uppercase">🌍 Global Payout Network</h5>
                   <p className="text-xs text-gray-900/70 font-semibold leading-relaxed">
-                    With Stripe Connect integrated, independent verified experts can collect payout settlements directly in over 30 countries and local currencies effortlessly.
+                    With standard secure payout integration, independent verified experts can collect payout settlements directly in over 30 countries and local currencies effortlessly.
                   </p>
                 </div>
               </div>
