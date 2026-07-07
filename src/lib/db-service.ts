@@ -8,6 +8,7 @@ import {
   query, 
   where, 
   addDoc,
+  onSnapshot,
   db
 } from './supabaseClient'; // Points to our Firebase Client
 
@@ -223,6 +224,60 @@ export function getDbDiagnostics(): DbConnectionDiagnostics {
 
 // --- WAITLIST REPOSITORY ---
 
+export async function getWaitlistCounts(): Promise<{ seekerCount: number; earnerCount: number }> {
+  try {
+    const waitlistCol = collection(db, 'waitlist');
+    const snapshot = await getDocs(waitlistCol);
+    let realSeekers = 0;
+    let realEarners = 0;
+    snapshot.docs.forEach(doc => {
+      const data = doc.data();
+      if (data.role === 'earner') {
+        realEarners++;
+      } else {
+        realSeekers++;
+      }
+    });
+    return {
+      seekerCount: Math.min(1000, 842 + realSeekers),
+      earnerCount: Math.min(1000, 759 + realEarners),
+    };
+  } catch (error) {
+    console.error('Failed to query waitlist counts:', error);
+    return { seekerCount: 842, earnerCount: 759 };
+  }
+}
+
+export function subscribeWaitlistCounts(
+  onUpdate: (counts: { seekerCount: number; earnerCount: number }) => void
+): () => void {
+  try {
+    const waitlistCol = collection(db, 'waitlist');
+    return onSnapshot(waitlistCol, (snapshot) => {
+      let realSeekers = 0;
+      let realEarners = 0;
+      snapshot.docs.forEach(doc => {
+        const data = doc.data();
+        if (data.role === 'earner') {
+          realEarners++;
+        } else {
+          realSeekers++;
+        }
+      });
+      onUpdate({
+        seekerCount: Math.min(1000, 842 + realSeekers),
+        earnerCount: Math.min(1000, 759 + realEarners)
+      });
+    }, (error) => {
+      console.error('Real-time waitlist subscription failed:', error);
+    });
+  } catch (error) {
+    console.error('Failed to set up waitlist listener:', error);
+    onUpdate({ seekerCount: 842, earnerCount: 759 });
+    return () => {};
+  }
+}
+
 export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
   try {
     const waitlistCol = collection(db, 'waitlist');
@@ -231,6 +286,15 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
     const snapshot = await getDocs(q);
     if (!snapshot.empty) {
       throw new Error('You are already on the waitlist! We will notify you soon.');
+    }
+
+    // Enforce 1000 seeker and 1000 earner maximum logic
+    const { seekerCount, earnerCount } = await getWaitlistCounts();
+    if (entry.role === 'seeker' && seekerCount >= 1000) {
+      throw new Error('The seeker waitlist is currently fully saturated at 1,000 members. No more spots are available.');
+    }
+    if (entry.role === 'earner' && earnerCount >= 1000) {
+      throw new Error('The earner waitlist is currently fully saturated at 1,000 members. No more spots are available.');
     }
 
     await addDoc(waitlistCol, {

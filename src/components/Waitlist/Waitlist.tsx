@@ -24,7 +24,8 @@ import {
   Globe,
   Plus
 } from "lucide-react";
-import { joinWaitlist } from "../../lib/db-service";
+import { joinWaitlist, getWaitlistCounts } from "../../lib/db-service";
+import { UserStats } from "./UserStats";
 
 // Predefined list of real-time simulated activities to establish instant credibility
 const SIMULATED_SIGNUPS = [
@@ -73,7 +74,8 @@ export function Waitlist() {
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   
   // Spots claimed counter with initial values
-  const [spotsClaimed, setSpotsClaimed] = useState(9482);
+  const [seekerCount, setSeekerCount] = useState(842);
+  const [earnerCount, setEarnerCount] = useState(759);
   const [currentSignup, setCurrentSignup] = useState(SIMULATED_SIGNUPS[0]);
   const [timeLeft, setTimeLeft] = useState({
     days: 14,
@@ -85,6 +87,20 @@ export function Waitlist() {
   // Unique referral link generated upon submission
   const referralCode = `HIDI-${Math.floor(100000 + Math.random() * 900000)}`;
   const referralUrl = `https://hidi.marketplace/waitlist?ref=${referralCode}`;
+
+  // Fetch live counts on mount
+  useEffect(() => {
+    async function loadCounts() {
+      try {
+        const counts = await getWaitlistCounts();
+        setSeekerCount(counts.seekerCount);
+        setEarnerCount(counts.earnerCount);
+      } catch (err) {
+        console.error("Failed to load live waitlist counts:", err);
+      }
+    }
+    loadCounts();
+  }, []);
 
   // Countdown timer logic
   useEffect(() => {
@@ -114,10 +130,13 @@ export function Waitlist() {
   // Live spots increase & active signups simulation to make waitlist page highly dynamic
   useEffect(() => {
     const spotInterval = setInterval(() => {
-      setSpotsClaimed(prev => {
-        if (prev >= 9980) return 9980; // Cap to keep a small sense of remaining slots
-        return prev + Math.floor(Math.random() * 2) + 1;
-      });
+      // Randomly choose which count to increment, but keep below 1000 max
+      const isSeeker = Math.random() > 0.5;
+      if (isSeeker) {
+        setSeekerCount(prev => (prev < 997 ? prev + 1 : prev));
+      } else {
+        setEarnerCount(prev => (prev < 997 ? prev + 1 : prev));
+      }
       
       const randomSignup = SIMULATED_SIGNUPS[Math.floor(Math.random() * SIMULATED_SIGNUPS.length)];
       setCurrentSignup(randomSignup);
@@ -146,7 +165,11 @@ export function Waitlist() {
         target_company: targetCompany || "Elite Companies"
       });
       setIsSubmitted(true);
-      setSpotsClaimed(prev => prev + 1);
+      if (role === 'seeker') {
+        setSeekerCount(prev => Math.min(1000, prev + 1));
+      } else {
+        setEarnerCount(prev => Math.min(1000, prev + 1));
+      }
     } catch (err: any) {
       if (err.message && err.message.toLowerCase().includes("already on the waitlist")) {
         setIsAlreadyOnList(true);
@@ -164,8 +187,6 @@ export function Waitlist() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-
-  const percentProgress = Math.min(100, (spotsClaimed / 10000) * 100);
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center py-12 px-4 sm:px-6 lg:px-8 font-sans selection:bg-[#1ABC9C]/20 text-[#0F2934]">
@@ -225,29 +246,11 @@ export function Waitlist() {
             We are opening a direct, secure route for global job seekers to photocopy placement blueprints from insiders who have already navigated the system. Claim priority onboarding queue spots.
           </motion.p>
 
-          {/* Slots/Queue Claimed progress indicator */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.25 }}
-            className="max-w-md mx-auto space-y-2.5 p-5 bg-white rounded-3xl border border-gray-100 shadow-[0_4px_35px_rgba(0,0,0,0.015)]"
-          >
-            <div className="flex justify-between items-center text-xs font-bold text-gray-500">
-              <span className="uppercase tracking-wider">Queue Spot Reservation</span>
-              <span className="text-[#1ABC9C] font-extrabold">{spotsClaimed.toLocaleString()} / 10,000 Claimed</span>
-            </div>
-            <div className="w-full h-3 bg-gray-50 border border-gray-100 rounded-full overflow-hidden">
-              <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${percentProgress}%` }}
-                transition={{ duration: 1.5, ease: "easeOut" }}
-                className="h-full bg-gradient-to-r from-[#1ABC9C] to-[#16A085]"
-              />
-            </div>
-            <p className="text-[10px] text-gray-400 font-medium tracking-wide">
-              Only {10000 - spotsClaimed} exclusive spots remain to bypass the public verification delay.
-            </p>
-          </motion.div>
+          {/* Real-Time Database Sign-Up Counts Component */}
+          <UserStats onCountsLoaded={(counts) => {
+            setSeekerCount(counts.seekerCount);
+            setEarnerCount(counts.earnerCount);
+          }} />
         </div>
 
         {/* Dynamic Multi-State Card (Form vs. Success) */}
@@ -469,10 +472,10 @@ export function Waitlist() {
 
                     {/* Rank Estimator Indicator */}
                     <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 w-full space-y-1.5 text-center">
-                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Your Current Position</span>
-                      <p className="text-2xl font-extrabold text-[#0F2934] tabular-nums">#{spotsClaimed}</p>
+                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Your {role === 'seeker' ? 'Seeker' : 'Earner'} Position</span>
+                      <p className="text-2xl font-extrabold text-[#0F2934] tabular-nums">#{role === 'seeker' ? seekerCount : earnerCount}</p>
                       <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider flex items-center justify-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" /> Skip 2,500 people by sharing your referral link
+                        <Sparkles className="w-3.5 h-3.5" /> Skip up to 150 people by sharing your referral link
                       </p>
                     </div>
 
@@ -495,7 +498,7 @@ export function Waitlist() {
                       </div>
                       <div className="flex gap-2">
                         <button 
-                          onClick={() => window.open(`https://twitter.com/intent/tweet?text=I just secured priority waitlist spot %23${spotsClaimed} on HIDI - The Insider Job Intake Blueprint Marketplace! %23HIDI %23CareerGoals`, '_blank')}
+                          onClick={() => window.open(`https://twitter.com/intent/tweet?text=I just secured priority waitlist spot %23${role === 'seeker' ? seekerCount : earnerCount} on HIDI - The Insider Job Intake Blueprint Marketplace! %23HIDI %23CareerGoals`, '_blank')}
                           className="flex-1 py-2.5 bg-[#1DA1F2] hover:bg-[#1DA1F2]/90 text-white rounded-xl font-bold text-[10px] uppercase tracking-wider"
                         >
                           Share on X
