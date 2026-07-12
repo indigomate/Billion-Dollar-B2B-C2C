@@ -74,8 +74,8 @@ export function Waitlist() {
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   
   // Spots claimed counter with initial values
-  const [seekerCount, setSeekerCount] = useState(842);
-  const [earnerCount, setEarnerCount] = useState(759);
+  const [seekerCount, setSeekerCount] = useState(0);
+  const [earnerCount, setEarnerCount] = useState(0);
   const [currentSignup, setCurrentSignup] = useState(SIMULATED_SIGNUPS[0]);
 
   // Live target calculations based on user instructions
@@ -151,17 +151,9 @@ export function Waitlist() {
     return () => clearInterval(timer);
   }, []);
 
-  // Live spots increase & active signups simulation to make waitlist page highly dynamic
+  // Active signups simulation to make waitlist page highly dynamic
   useEffect(() => {
     const spotInterval = setInterval(() => {
-      // Randomly choose which count to increment, but keep below 1000 max
-      const isSeeker = Math.random() > 0.5;
-      if (isSeeker) {
-        setSeekerCount(prev => (prev < 997 ? prev + 1 : prev));
-      } else {
-        setEarnerCount(prev => (prev < 997 ? prev + 1 : prev));
-      }
-      
       const randomSignup = SIMULATED_SIGNUPS[Math.floor(Math.random() * SIMULATED_SIGNUPS.length)];
       setCurrentSignup(randomSignup);
     }, 8000);

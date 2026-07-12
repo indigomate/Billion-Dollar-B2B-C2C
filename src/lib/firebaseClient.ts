@@ -30,8 +30,8 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize the real Firebase App and services
 const app = initializeApp(firebaseConfig);
-const dbId = (firebaseConfig as any).firestoreDatabaseId;
-export const db = dbId ? getFirestore(app, dbId) : getFirestore(app);
+// Force connection to the default/standard database as requested by the user
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 
 // Re-export standard Firestore functions
