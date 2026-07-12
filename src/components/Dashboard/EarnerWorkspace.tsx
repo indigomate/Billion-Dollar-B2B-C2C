@@ -43,6 +43,11 @@ import {
   getGmailToken,
   GmailMessage
 } from "../../lib/googleGmail";
+import { 
+  getGoogleMeetToken, 
+  createGoogleMeetSpace 
+} from "../../lib/googleMeet";
+import { GoogleMeetManager } from "./GoogleMeetManager";
 import { auth, onAuthStateChanged, User } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
@@ -164,6 +169,8 @@ export function EarnerWorkspace({
   // --- GOOGLE CALENDAR ACTIONS & STATE ---
   const [googleUser, setGoogleUser] = useState<User | null>(auth.currentUser);
   const [googleToken, setGoogleToken] = useState<string | null>(getGoogleAccessToken());
+  const [googleMeetToken, setGoogleMeetToken] = useState<string | null>(getGoogleMeetToken());
+  const [autoMeetLink, setAutoMeetLink] = useState<boolean>(true);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [showConfirmSchedule, setShowConfirmSchedule] = useState(false);
@@ -234,9 +241,24 @@ export function EarnerWorkspace({
       const startIso = `${scheduleDate}T${scheduleStartTime}:00`;
       const endIso = `${scheduleDate}T${scheduleEndTime}:00`;
       
+      let updatedDesc = scheduleDesc;
+      let computedLocation = "HIDI Placement Consultation Session";
+
+      if (googleMeetToken && autoMeetLink) {
+        try {
+          const meetSpace = await createGoogleMeetSpace(googleMeetToken);
+          updatedDesc += `\n\n💻 Join Google Meet: ${meetSpace.meetingUri}\nMeeting Code: ${meetSpace.meetingCode}`;
+          computedLocation = meetSpace.meetingUri;
+          triggerToast("✨ Dynamic Google Meet Workspace generated!");
+        } catch (meetErr) {
+          console.error("Auto Meet Space creation failed:", meetErr);
+        }
+      }
+
       const newEvent = await createCalendarEvent(googleToken, {
         summary: scheduleSummary,
-        description: scheduleDesc,
+        description: updatedDesc,
+        location: computedLocation,
         startTime: new Date(startIso).toISOString(),
         endTime: new Date(endIso).toISOString(),
         attendeeEmail: scheduleAttendee || undefined
@@ -516,6 +538,8 @@ export function EarnerWorkspace({
       if (user && activeGmailToken) {
         loadEmails(activeGmailToken);
       }
+
+      setGoogleMeetToken(getGoogleMeetToken());
     });
     
     const existingToken = getGoogleAccessToken();
@@ -535,6 +559,8 @@ export function EarnerWorkspace({
       setGoogleGmailTokenState(existingGmailToken);
       loadEmails(existingGmailToken);
     }
+
+    setGoogleMeetToken(getGoogleMeetToken());
     
     return () => unsubscribe();
   }, []);
@@ -1882,6 +1908,15 @@ export function EarnerWorkspace({
                 </div>
               </div>
 
+            </div>
+
+            {/* Google Meet Manager Integration Panel */}
+            <div className="mt-8 max-w-3xl">
+              <GoogleMeetManager 
+                onMeetTokenUpdate={setGoogleMeetToken}
+                autoAttachToCalendar={autoMeetLink}
+                onToggleAutoAttach={setAutoMeetLink}
+              />
             </div>
           </motion.div>
         )}

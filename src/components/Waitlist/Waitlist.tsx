@@ -77,11 +77,44 @@ export function Waitlist() {
   const [seekerCount, setSeekerCount] = useState(842);
   const [earnerCount, setEarnerCount] = useState(759);
   const [currentSignup, setCurrentSignup] = useState(SIMULATED_SIGNUPS[0]);
+
+  // Live target calculations based on user instructions
+  const getTimerData = () => {
+    const now = new Date();
+    const START_DATE = new Date("2026-07-13T00:00:00");
+    const END_DATE = new Date("2026-07-27T00:00:00"); // End of the 14 days
+
+    let targetDate = START_DATE;
+    let state: 'upcoming' | 'live' | 'ended' = 'upcoming';
+
+    if (now.getTime() < START_DATE.getTime()) {
+      targetDate = START_DATE;
+      state = 'upcoming';
+    } else if (now.getTime() < END_DATE.getTime()) {
+      targetDate = END_DATE;
+      state = 'live';
+    } else {
+      state = 'ended';
+    }
+
+    const distance = state === 'ended' ? 0 : targetDate.getTime() - now.getTime();
+
+    return {
+      state,
+      days: Math.floor(distance / (1000 * 60 * 60 * 24)),
+      hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+      minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
+      seconds: Math.floor((distance % (1000 * 60)) / 1000)
+    };
+  };
+
+  const initialTimer = getTimerData();
+  const [campaignState, setCampaignState] = useState<'upcoming' | 'live' | 'ended'>(initialTimer.state);
   const [timeLeft, setTimeLeft] = useState({
-    days: 14,
-    hours: 8,
-    minutes: 42,
-    seconds: 19
+    days: initialTimer.days,
+    hours: initialTimer.hours,
+    minutes: initialTimer.minutes,
+    seconds: initialTimer.seconds
   });
 
   // Unique referral link generated upon submission
@@ -104,24 +137,15 @@ export function Waitlist() {
 
   // Countdown timer logic
   useEffect(() => {
-    const launchDate = new Date();
-    launchDate.setDate(launchDate.getDate() + 14);
-    
     const timer = setInterval(() => {
-      const now = new Date().getTime();
-      const distance = launchDate.getTime() - now;
-
-      if (distance < 0) {
-        clearInterval(timer);
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-      } else {
-        setTimeLeft({
-          days: Math.floor(distance / (1000 * 60 * 60 * 24)),
-          hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-          minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-          seconds: Math.floor((distance % (1000 * 60)) / 1000)
-        });
-      }
+      const data = getTimerData();
+      setCampaignState(data.state);
+      setTimeLeft({
+        days: data.days,
+        hours: data.hours,
+        minutes: data.minutes,
+        seconds: data.seconds
+      });
     }, 1000);
 
     return () => clearInterval(timer);
@@ -222,7 +246,9 @@ export function Waitlist() {
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1ABC9C]/10 border border-[#1ABC9C]/20 text-[#1ABC9C] text-xs font-bold uppercase tracking-wider"
           >
             <Timer className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '6s' }} />
-            Phase 1 Countdown - Closed Network Access
+            {campaignState === 'upcoming' && "Rollout Starts Monday July 13th (12:00 AM)"}
+            {campaignState === 'live' && "Phase 1 Countdown - Live Network Access"}
+            {campaignState === 'ended' && "Rollout Closed"}
           </motion.div>
           
           <motion.h1 
@@ -231,10 +257,19 @@ export function Waitlist() {
             transition={{ delay: 0.1 }}
             className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[#0F2934] leading-[1.1] font-display"
           >
-            HIDI Network Rollout in <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1ABC9C] to-[#0A6B56] font-extrabold">
-              {timeLeft.days} Days : {timeLeft.hours.toString().padStart(2, '0')}h : {timeLeft.minutes.toString().padStart(2, '0')}m
-            </span>
+            {campaignState === 'upcoming' && "HIDI Campaign Launches in"}
+            {campaignState === 'live' && "HIDI Priority Access Ends in"}
+            {campaignState === 'ended' && "HIDI Priority Access Rollout concluded"}
+            <br />
+            {campaignState !== 'ended' ? (
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1ABC9C] to-[#0A6B56] font-extrabold tabular-nums">
+                {timeLeft.days}d : {timeLeft.hours.toString().padStart(2, '0')}h : {timeLeft.minutes.toString().padStart(2, '0')}m : {timeLeft.seconds.toString().padStart(2, '0')}s
+              </span>
+            ) : (
+              <span className="text-gray-400 font-extrabold">
+                Closed to new registrations
+              </span>
+            )}
           </motion.h1>
           
           <motion.p 

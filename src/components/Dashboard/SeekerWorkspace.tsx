@@ -19,6 +19,11 @@ import {
   getGoogleDriveToken 
 } from "../../lib/googleDrive";
 import { signInWithGmail, signOutGmail, sendGmailMessage, getGmailToken } from "../../lib/googleGmail";
+import { 
+  getGoogleMeetToken, 
+  createGoogleMeetSpace 
+} from "../../lib/googleMeet";
+import { GoogleMeetManager } from "./GoogleMeetManager";
 import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
@@ -381,6 +386,8 @@ export function SeekerWorkspace({
   const [googleToken, setGoogleToken] = useState<string | null>(getGoogleAccessToken());
   const [googleDriveToken, setGoogleDriveTokenState] = useState<string | null>(getGoogleDriveToken());
   const [googleGmailToken, setGoogleGmailTokenState] = useState<string | null>(getGmailToken());
+  const [googleMeetToken, setGoogleMeetToken] = useState<string | null>(getGoogleMeetToken());
+  const [autoMeetLink, setAutoMeetLink] = useState<boolean>(true);
 
   // Consultation hold dates
   const [selectedGuideItem, setSelectedGuideItem] = useState<Blueprint | null>(null);
@@ -411,6 +418,7 @@ export function SeekerWorkspace({
       setGoogleToken(getGoogleAccessToken());
       setGoogleDriveTokenState(getGoogleDriveToken());
       setGoogleGmailTokenState(getGmailToken());
+      setGoogleMeetToken(getGoogleMeetToken());
     });
     return () => unsubscribe();
   }, []);
@@ -491,9 +499,24 @@ export function SeekerWorkspace({
         const startIso = `${bookingDate}T${bookingTime}:00`;
         const endIso = `${bookingDate}T${bookingEndTime}:00`;
         
+        let updatedDesc = bookingDesc;
+        let computedLocation = "HIDI Placement Consultation Session";
+
+        if (googleMeetToken && autoMeetLink) {
+          try {
+            const meetSpace = await createGoogleMeetSpace(googleMeetToken);
+            updatedDesc += `\n\n💻 Join Google Meet: ${meetSpace.meetingUri}\nMeeting Code: ${meetSpace.meetingCode}`;
+            computedLocation = meetSpace.meetingUri;
+            triggerToast("✨ Dynamic Google Meet Workspace generated!");
+          } catch (meetErr) {
+            console.error("Auto Meet Space creation failed:", meetErr);
+          }
+        }
+
         await createCalendarEvent(googleToken, {
           summary: bookingSummary,
-          description: bookingDesc,
+          description: updatedDesc,
+          location: computedLocation,
           startTime: new Date(startIso).toISOString(),
           endTime: new Date(endIso).toISOString(),
           attendeeEmail: selectedGuideItem.guide.toLowerCase().replace(" ", "") + "@hidi.io"
@@ -1787,6 +1810,15 @@ export function SeekerWorkspace({
                       </button>
                     )}
                   </div>
+                </div>
+
+                {/* Google Meet Manager Control Panel */}
+                <div className="pt-4 border-t border-gray-100">
+                  <GoogleMeetManager 
+                    onMeetTokenUpdate={setGoogleMeetToken}
+                    autoAttachToCalendar={autoMeetLink}
+                    onToggleAutoAttach={setAutoMeetLink}
+                  />
                 </div>
 
                 <div className="space-y-3 pt-6 border-t border-gray-100">

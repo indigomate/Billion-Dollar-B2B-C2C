@@ -1,9 +1,11 @@
 {
+  "projectId": "hidi-career-market",
+  "appId": "1:1009614307224:web:ba0db997b4c149c1b4b5ed",
   "apiKey": "AIzaSyAoVg3Wfd0qtFx6WPsHKUH3uozYiCvbE8I",
   "authDomain": "hidi-career-market.firebaseapp.com",
-  "projectId": "hidi-career-market",
+  "firestoreDatabaseId": "ai-studio-hidicareermarket-42bbb1e0-9ee2-4c3b-9c6e-d95580b69a79",
   "storageBucket": "hidi-career-market.firebasestorage.app",
   "messagingSenderId": "1009614307224",
-  "appId": "1:1009614307224:web:3218028758758242b4b5ed",
-  "measurementId": "G-L9NNLB59R9"
+  "measurementId": "",
+  "oAuthClientId": "1009614307224-lsf8vq8nfsjpnla8q94tv0jsddgcmsre.apps.googleusercontent.com"
 }
