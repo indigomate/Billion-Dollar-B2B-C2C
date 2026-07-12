@@ -4,6 +4,7 @@ import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
 import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
+import { enforceRateLimit } from '../../lib/rateLimiter';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -35,60 +36,36 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       return;
     }
 
-    // Restriction: Only allow sandbox login as requested
-    const isSandboxUser = email.toLowerCase() === 'judymissi@gmail.com' || email.toLowerCase() === 'sandbox@hidi.io';
-    
-    if (!isSandboxUser) {
-      alert("Public signup is currently closed. Please join our waitlist on the homepage.");
-      onClose();
-      navigate('/waitlist');
-      return;
-    }
-
-    if (email.toLowerCase() === 'judymissi@gmail.com' && password !== 'Ju5td0it<judy05>') {
-      alert("Invalid password for sandbox user.");
+    // Rate Limiting Enforcement
+    try {
+      enforceRateLimit('auth_attempt', 5, 60 * 1000); // 5 attempts per minute max
+    } catch (limitErr: any) {
+      alert(limitErr.message);
       return;
     }
 
     setAuthPending(true);
     try {
-      // 1. Try real Firebase authentication first
-      let activeUid = 'mock_' + btoa(email).slice(0, 10);
+      // Direct Firebase Authentication Settings
       let firebaseUser = null;
-      try {
+      if (mode === 'signup') {
+        const userCreds = await createUserWithEmailAndPassword(auth, email, password);
+        firebaseUser = userCreds.user;
+      } else {
         const userCreds = await signInWithEmailAndPassword(auth, email, password);
         firebaseUser = userCreds.user;
-        activeUid = firebaseUser.uid;
-      } catch (signInErr: any) {
-        // If user not found, try to register them
-        if (signInErr.code === 'auth/user-not-found' || signInErr.code === 'auth/invalid-credential' || signInErr.code === 'auth/wrong-password') {
-          try {
-            const userCreds = await createUserWithEmailAndPassword(auth, email, password);
-            firebaseUser = userCreds.user;
-            activeUid = firebaseUser.uid;
-          } catch (signUpErr: any) {
-            console.warn("Firebase Auth signup failed, falling back to mock user:", signUpErr);
-          }
-        } else {
-          console.warn("Firebase Auth signin failed, falling back to mock user:", signInErr);
-        }
       }
 
-      const userObject = firebaseUser ? {
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        displayName: firebaseUser.displayName || name || email.split('@')[0],
-      } : {
-        uid: activeUid,
-        email: email,
-        displayName: name || email.split('@')[0],
-      };
+      if (!firebaseUser) {
+        throw new Error("Unable to establish a secure Firebase session.");
+      }
 
-      // Set user locally and ALWAYS dispatch the auth change event to notify useAuth immediately
-      localStorage.setItem('hidi_mock_user', JSON.stringify(userObject));
+      const activeUid = firebaseUser.uid;
+      
+      // Dispatch auth change event for global sync
       window.dispatchEvent(new Event("hidi_auth_change"));
       
-      // Check if a profile already exists locally or in Firestore
+      // Check if a profile already exists in Firestore
       let existingProfile: any = null;
       try {
         const profileDoc = await getDoc(doc(db, 'users', activeUid));
@@ -132,7 +109,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         try {
           await setDoc(doc(db, 'users', activeUid), profile, { merge: true });
         } catch (err) {
-          console.warn("Failed to save user profile to firestore, continuing locally", err);
+          console.error("Failed to save user profile to firestore", err);
+          throw new Error("Failed to create secure user profile.");
         }
         
         localStorage.setItem('hidi_user_profile', JSON.stringify(profile));

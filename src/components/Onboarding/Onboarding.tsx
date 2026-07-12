@@ -17,6 +17,7 @@ import {
 } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { sanitizeString } from '../../lib/utils';
+import { enforceRateLimit } from '../../lib/rateLimiter';
 import { 
   Check, 
   ChevronRight, 
@@ -106,6 +107,14 @@ const SignupView = ({
 
   // Google Login Method
   const handleGoogleSignIn = async () => {
+    try {
+      enforceRateLimit('auth_attempt', 5, 60 * 1000); // Max 5 attempts per minute
+    } catch (limitErr: any) {
+      setErrorMessage(limitErr.message);
+      triggerToast(`❌ ${limitErr.message}`);
+      return;
+    }
+
     setIsProcessing(true);
     setAuthPending(true);
     setErrorMessage('');
@@ -128,26 +137,8 @@ const SignupView = ({
         setStep(2);
       }
     } catch (err: any) {
-      const isOffline = err.message?.includes('network-request-failed') || err.message?.includes('offline') || err.code?.includes('network-request-failed');
-      if (isOffline) {
-        const mockUid = 'mock_google_user';
-        const mockUser = {
-          uid: mockUid,
-          email: 'sandbox@hidi.io',
-          displayName: 'Sandbox User'
-        };
-        localStorage.setItem('hidi_mock_user', JSON.stringify(mockUser));
-        onEmailAndIdInit(mockUser.email, mockUid);
-        triggerToast("🟢 Entered Offline Sandbox Mode!");
-        setStep(2);
-      } else {
-        try {
-          handleFirestoreError(err, OperationType.GET, `users/${auth.currentUser?.uid || 'unknown'}`);
-        } catch (thrownErr) {
-          console.error("Google login fetch profile failed", thrownErr);
-        }
-        setErrorMessage(err.message || 'Google sign in failed.');
-      }
+      console.error("Google login failed:", err);
+      setErrorMessage(err.message || 'Google sign in failed.');
     } finally {
       setIsProcessing(false);
       setAuthPending(false);
@@ -160,6 +151,15 @@ const SignupView = ({
       setErrorMessage("Please enter your email address to request restoral.");
       return;
     }
+
+    try {
+      enforceRateLimit('auth_attempt', 5, 60 * 1000);
+    } catch (limitErr: any) {
+      setErrorMessage(limitErr.message);
+      triggerToast(`❌ ${limitErr.message}`);
+      return;
+    }
+
     setIsProcessing(true);
     setErrorMessage('');
     try {
@@ -175,6 +175,14 @@ const SignupView = ({
   };
 
   const handleNext = async () => {
+    try {
+      enforceRateLimit('auth_attempt', 5, 60 * 1000);
+    } catch (limitErr: any) {
+      setErrorMessage(limitErr.message);
+      triggerToast(`❌ ${limitErr.message}`);
+      return;
+    }
+
     setIsProcessing(true);
     setAuthPending(true);
     setErrorMessage('');
@@ -197,21 +205,8 @@ const SignupView = ({
         setStep(2);
       }
     } catch (err: any) {
-      console.error(err);
-      if (err.message?.includes('network-request-failed') || err.message?.includes('offline') || err.code?.includes('network-request-failed')) {
-        const mockUid = 'mock_google_user';
-        const mockUser = {
-          uid: mockUid,
-          email: 'sandbox@hidi.io',
-          displayName: 'Sandbox User'
-        };
-        localStorage.setItem('hidi_mock_user', JSON.stringify(mockUser));
-        onEmailAndIdInit(mockUser.email, mockUid);
-        triggerToast("🟢 Entered Offline Sandbox Mode!");
-        setStep(2);
-      } else {
-        setErrorMessage(err.message || 'Authentication issue. Try again.');
-      }
+      console.error("Google authentication failed:", err);
+      setErrorMessage(err.message || 'Authentication issue. Try again.');
     } finally {
       setIsProcessing(false);
       setAuthPending(false);
@@ -250,13 +245,13 @@ const SignupView = ({
                   </p>
                 </div>
 
-                {/* PLACEHOLDER SANDBOX BANNER */}
-                <div className="p-4 bg-emerald-500/5 border border-emerald-500/10 rounded-2xl flex items-start gap-3.5 text-left">
-                  <Sparkles className="w-5 h-5 text-gray-600 shrink-0 mt-0.5" />
+                {/* SECURE FIREBASE SYSTEM ACCESS BANNER */}
+                <div className="p-4 bg-[#1ABC9C]/5 border border-[#1ABC9C]/10 rounded-2xl flex items-start gap-3.5 text-left">
+                  <ShieldCheck className="w-5 h-5 text-[#1ABC9C] shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
-                    <h4 className="text-xs font-medium text-gray-500 text-gray-900 tracking-normal">Pre-Launch Sandbox Active</h4>
-                    <p className="text-xs font-medium text-gray-500 leading-relaxed uppercase tracking-wide">
-                      Authentication bypassed for evaluation. Log in/Register with any mock credentials or choose the Google option to explore.
+                    <h4 className="text-xs font-medium text-[#0F2934] tracking-normal">Secured by Firebase</h4>
+                    <p className="text-[10px] font-medium text-gray-500 leading-relaxed uppercase tracking-wider">
+                      Authorized network credentials only. Dynamic real-time rate limiting and Row Level Security are active.
                     </p>
                   </div>
                 </div>
@@ -294,17 +289,11 @@ const SignupView = ({
                       return;
                     }
 
-                    const isSandboxUser = email.toLowerCase() === 'judymissi@gmail.com' || email.toLowerCase() === 'sandbox@hidi.io';
-                    if (!isSandboxUser) {
-                      setErrorMessage("Public signup is currently closed. Please join our waitlist.");
-                      triggerToast("❌ Restricted: Only Sandbox user authorized.");
-                      setTimeout(() => navigate('/waitlist'), 1500);
-                      return;
-                    }
-
-                    if (email.toLowerCase() === 'judymissi@gmail.com' && password !== 'Ju5td0it<judy05>') {
-                      setErrorMessage("Invalid password for sandbox user.");
-                      triggerToast("❌ Invalid password.");
+                    try {
+                      enforceRateLimit('auth_attempt', 5, 60 * 1000);
+                    } catch (limitErr: any) {
+                      setErrorMessage(limitErr.message);
+                      triggerToast(`❌ ${limitErr.message}`);
                       return;
                     }
 
@@ -312,61 +301,43 @@ const SignupView = ({
                     setAuthPending(true);
                     setErrorMessage('');
                     try {
-                      // Try real Firebase Auth first
-                      let activeUid = 'mock_' + btoa(email).slice(0, 10);
                       let firebaseUser = null;
-                      try {
+                      if (authMode === 'register') {
+                        const userCreds = await createUserWithEmailAndPassword(auth, email, password);
+                        firebaseUser = userCreds.user;
+                      } else {
                         const userCreds = await signInWithEmailAndPassword(auth, email, password);
                         firebaseUser = userCreds.user;
-                        activeUid = firebaseUser.uid;
-                      } catch (signInErr: any) {
-                        // If user not found, try to register them
-                        if (signInErr.code === 'auth/user-not-found' || signInErr.code === 'auth/invalid-credential' || signInErr.code === 'auth/wrong-password') {
-                          try {
-                            const userCreds = await createUserWithEmailAndPassword(auth, email, password);
-                            firebaseUser = userCreds.user;
-                            activeUid = firebaseUser.uid;
-                          } catch (signUpErr: any) {
-                            console.warn("Firebase Auth signup failed, falling back to mock user:", signUpErr);
-                          }
-                        } else {
-                          console.warn("Firebase Auth signin failed, falling back to mock user:", signInErr);
-                        }
                       }
 
-                      const userObject = firebaseUser ? {
-                        uid: firebaseUser.uid,
-                        email: firebaseUser.email,
-                        displayName: firebaseUser.displayName || email.split('@')[0],
-                      } : {
-                        uid: activeUid,
-                        email: email,
-                        displayName: email.split('@')[0],
-                      };
+                      if (!firebaseUser) {
+                        throw new Error("Unable to establish a secure Firebase session.");
+                      }
+
+                      const activeUid = firebaseUser.uid;
                       
-                      localStorage.setItem('hidi_mock_user', JSON.stringify(userObject));
                       window.dispatchEvent(new Event("hidi_auth_change"));
                       onEmailAndIdInit(email, activeUid);
                       
-                      // Check if a profile already exists locally or in Firestore
+                      // Check if a profile already exists in Firestore
                       try {
                         const profileDoc = await getDoc(doc(db, 'users', activeUid));
                         if (profileDoc.exists()) {
                           const profile = profileDoc.data();
-                           localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-                          triggerToast("🥳 Welcome Back (Sandbox Mode)!");
+                          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+                          triggerToast("🥳 Welcome Back!");
                           navigate(`/dashboard?role=${profile.role}`);
                           return;
                         }
                       } catch (err) {
-                        console.warn("Firestore check failed in sandbox, trying local storage", err);
+                        console.warn("Firestore profile fetch failed", err);
                       }
                       
                       const localProfileStr = localStorage.getItem('hidi_user_profile');
                       if (localProfileStr) {
                         const localProfile = JSON.parse(localProfileStr);
                         if (localProfile && localProfile.uid === activeUid) {
-                          triggerToast("🥳 Welcome Back (Local Offline Mode)!");
+                          triggerToast("🥳 Welcome Back (Cached)!");
                           navigate(`/dashboard?role=${localProfile.role}`);
                           return;
                         }
@@ -1393,47 +1364,7 @@ export function Onboarding() {
     }
 
     const checkInitialAuth = async () => {
-      // 1. First check if a mock user exists
-      const localMockUserStr = localStorage.getItem('hidi_mock_user');
-      if (localMockUserStr) {
-        try {
-          const mockUser = JSON.parse(localMockUserStr);
-          if (mockUser && mockUser.uid) {
-            setFormData((prev: any) => ({ ...prev, email: mockUser.email, uid: mockUser.uid }));
-            
-            // Check if profile exists locally
-            const localProfileStr = localStorage.getItem('hidi_user_profile');
-            if (localProfileStr) {
-              const localProfile = JSON.parse(localProfileStr);
-              if (localProfile && localProfile.uid === mockUser.uid) {
-                setRole(localProfile.role || localProfile.account_type || 'seeker');
-                setView('onboarding');
-                return;
-              }
-            }
-            
-            // Or from Firestore
-            try {
-              const profileDoc = await getDoc(doc(db, 'users', mockUser.uid));
-              if (profileDoc.exists()) {
-                const profile = profileDoc.data();
-                setRole(profile.role);
-                navigate(`/dashboard?role=${profile.role}`);
-                return;
-              }
-            } catch (err) {
-              console.warn("Firestore fetch failed, staying on onboarding", err);
-            }
-            
-            setView('onboarding');
-            return;
-          }
-        } catch (e) {
-          console.error("Local mock user parse failed", e);
-        }
-      }
-
-      // 2. Otherwise use Firebase onAuthStateChanged
+      // Use Firebase onAuthStateChanged directly
       const unsubscribe = auth.onAuthStateChanged(async (user) => {
         if (user) {
           const currentUrlRole = new URLSearchParams(window.location.search).get('role') as 'seeker' | 'earner';

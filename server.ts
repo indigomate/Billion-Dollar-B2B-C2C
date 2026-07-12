@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import helmet from "helmet";
 import cors from "cors";
@@ -180,6 +181,24 @@ async function startServer() {
       appType: "spa",
     });
     app.use(vite.middlewares);
+
+    // Development SPA Fallback
+    app.use("*", async (req, res, next) => {
+      const url = req.originalUrl;
+      // Skip API routes and sitemap
+      if (url.startsWith("/api") || url === "/sitemap.xml") {
+        return next();
+      }
+      try {
+        const templatePath = path.resolve(process.cwd(), "index.html");
+        let template = await fs.promises.readFile(templatePath, "utf-8");
+        // Inject Vite dev-server HMR client & process script tags
+        template = await vite.transformIndexHtml(url, template);
+        res.status(200).set({ "Content-Type": "text/html" }).send(template);
+      } catch (e) {
+        next(e);
+      }
+    });
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));

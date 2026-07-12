@@ -11,33 +11,21 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
-    
-    function isMockId(id) {
-      return id is string && id.matches('^mock_.*');
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-    
-    function incoming() {
-      return request.resource.data;
-    }
-    
-    function existing() {
-      return resource.data;
-    }
 
     function isOwner(userId) {
-      return (isSignedIn() && request.auth.uid == userId) || isMockId(userId);
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
-    function hasRole(userId, role) {
-      return isMockId(userId) || (isSignedIn() && getUserData(userId).role == role);
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
     }
 
     // 2. User Profile Validation
@@ -46,7 +34,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow create: if isOwner(userId) && isValidUserProfile(incoming());
       allow update: if isOwner(userId) && isValidUserProfile(incoming());
     }
@@ -57,7 +45,9 @@ service cloud.firestore {
     }
 
     match /seekers/{seekerId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (isOwner(incoming().userId) || isOwner(seekerId));
+      allow delete: if isSignedIn() && isOwner(existing().userId);
     }
 
     // Blueprint Validation
@@ -66,7 +56,9 @@ service cloud.firestore {
     }
 
     match /blueprints/{blueprintId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isOwner(incoming().guide_id) && isValidBlueprint(incoming());
+      allow delete: if isSignedIn() && isOwner(existing().guide_id);
     }
 
     // Engagements Validation
@@ -75,12 +67,14 @@ service cloud.firestore {
     }
 
     match /engagements/{engagementId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn() && (isOwner(incoming().seeker_id) || isOwner(incoming().earner_id) || isOwner(existing().seeker_id) || isOwner(existing().earner_id));
     }
 
     // Waitlist collection
     match /waitlist/{waitlistId} {
-      allow create, read, update, delete: if true;
+      allow create: if true; // anyone can sign up to waitlist (even if not logged in)
+      allow get: if true; // allow checking if specific email is on waitlist by its ID
+      allow list, update, delete: if isSignedIn(); // only registered authenticated users can view/manage waitlist
     }
 
     // 6. Audit Logs (Append-only)
@@ -89,7 +83,7 @@ service cloud.firestore {
     }
 
     match /audit/{auditId} {
-      allow create: if true;
+      allow create: if isSignedIn() && isOwner(incoming().userId) && isValidAudit(incoming());
       allow read, update, delete: if false;
     }
 

@@ -9,7 +9,8 @@ import {
   where, 
   addDoc,
   onSnapshot,
-  db
+  db,
+  auth
 } from './supabaseClient'; // Points to our Firebase Client
 
 // --- TYPES & SCHEMAS ---
@@ -226,6 +227,10 @@ export function getDbDiagnostics(): DbConnectionDiagnostics {
 
 export async function getWaitlistCounts(): Promise<{ seekerCount: number; earnerCount: number }> {
   try {
+    if (!auth.currentUser) {
+      // Return default/cached counts to preserve privacy & prevent unauthenticated permission errors
+      return { seekerCount: 842, earnerCount: 759 };
+    }
     const waitlistCol = collection(db, 'waitlist');
     const snapshot = await getDocs(waitlistCol);
     let realSeekers = 0;
@@ -243,7 +248,7 @@ export async function getWaitlistCounts(): Promise<{ seekerCount: number; earner
       earnerCount: Math.min(1000, 759 + realEarners),
     };
   } catch (error) {
-    console.error('Failed to query waitlist counts:', error);
+    console.info('Waitlist counts read-access restricted for public users. Using default counts.');
     return { seekerCount: 842, earnerCount: 759 };
   }
 }
@@ -252,6 +257,12 @@ export function subscribeWaitlistCounts(
   onUpdate: (counts: { seekerCount: number; earnerCount: number }) => void
 ): () => void {
   try {
+    if (!auth.currentUser) {
+      // For public users, provide default/cached counts and don't trigger firestore snapshot listener
+      onUpdate({ seekerCount: 842, earnerCount: 759 });
+      return () => {};
+    }
+
     const waitlistCol = collection(db, 'waitlist');
     return onSnapshot(waitlistCol, (snapshot) => {
       let realSeekers = 0;
@@ -269,10 +280,11 @@ export function subscribeWaitlistCounts(
         earnerCount: Math.min(1000, 759 + realEarners)
       });
     }, (error) => {
-      console.error('Real-time waitlist subscription failed:', error);
+      console.info('Real-time waitlist updates restricted for current session role:', error.message);
+      onUpdate({ seekerCount: 842, earnerCount: 759 });
     });
   } catch (error) {
-    console.error('Failed to set up waitlist listener:', error);
+    console.info('Failed to set up waitlist listener:', error);
     onUpdate({ seekerCount: 842, earnerCount: 759 });
     return () => {};
   }
@@ -280,11 +292,14 @@ export function subscribeWaitlistCounts(
 
 export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
   try {
-    const waitlistCol = collection(db, 'waitlist');
-    // Check for existing duplicate email inside Firebase
-    const q = query(waitlistCol, where('email', '==', entry.email));
-    const snapshot = await getDocs(q);
-    if (!snapshot.empty) {
+    // Generate a secure, predictable document ID based on their email
+    // This allows us to check for duplicates using a direct getDoc() which is fully allowed by rules,
+    // avoiding collection-wide query leaks.
+    const docId = btoa(entry.email.toLowerCase()).replace(/=/g, "").slice(0, 60);
+    const docRef = doc(db, 'waitlist', docId);
+
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
       throw new Error('You are already on the waitlist! We will notify you soon.');
     }
 
@@ -297,7 +312,7 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
       throw new Error('The earner waitlist is currently fully saturated at 1,000 members. No more spots are available.');
     }
 
-    await addDoc(waitlistCol, {
+    await setDoc(docRef, {
       ...entry,
       created_at: new Date().toISOString()
     });

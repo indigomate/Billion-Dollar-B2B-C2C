@@ -173,16 +173,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let activeUser: any = null;
         if (fbUser) {
           activeUser = mapSupabaseUser(fbUser);
-        } else {
-          // Fallback to local mock user if no real Firebase user
-          const localMockUserStr = localStorage.getItem("hidi_mock_user");
-          if (localMockUserStr) {
-            try {
-              activeUser = JSON.parse(localMockUserStr);
-            } catch (e) {
-              console.error("Failed to parse local mock user", e);
-            }
-          }
         }
 
         await syncProfile(activeUser);
@@ -190,18 +180,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsReady(true);
       });
 
-      // 2. Also listen to mock auth events for manual/offline logins or state syncing
+      // 2. Also listen to auth events for manual/offline logins or state syncing
       const handleMockAuthChange = async () => {
         let updatedUser: any = null;
         if (auth.currentUser) {
           updatedUser = mapSupabaseUser(auth.currentUser);
-        } else {
-          const localMockUserStr = localStorage.getItem("hidi_mock_user");
-          if (localMockUserStr) {
-            try {
-              updatedUser = JSON.parse(localMockUserStr);
-            } catch (e) {}
-          }
         }
         await syncProfile(updatedUser);
       };
