@@ -2,12 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // 1. Global safety net
+    // 1. Global safety net - reject all reads and writes unless explicitly allowed
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Common helpers
+    // Common helper functions
     function isSignedIn() {
       return request.auth != null;
     }
@@ -28,61 +28,159 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // 2. User Profile Validation
-    function isValidUserProfile(data) {
-      return data.email is string && data.uid is string;
+    // 2. User Profile Validation & Rules
+    // P1: Identity Spoofing (UserProfile) & P2: Role Spoofing
+    function isValidUserProfile(data, userId) {
+      return data.email is string && 
+             data.uid is string && 
+             data.uid == userId && 
+             (data.role == "seeker" || data.role == "earner") && 
+             (data.account_type == "seeker" || data.account_type == "earner");
     }
 
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner(userId) && isValidUserProfile(incoming());
-      allow update: if isOwner(userId) && isValidUserProfile(incoming());
+      // P10: ID string validation & P5: ID size validation
+      allow get: if isSignedIn() && userId.size() <= 64 && userId.matches('^[a-zA-Z0-9_-]+$');
+      
+      // P12: Database Privilege Escalation (No blanket queries allowed)
+      allow list: if false;
+
+      allow create: if isOwner(userId) && 
+                       userId.size() <= 64 && 
+                       userId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) && 
+                       userId.size() <= 64 && 
+                       userId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isValidUserProfile(incoming(), userId) &&
+                       // Immutable fields enforcement
+                       (!('email' in existing()) || incoming().email == existing().email) &&
+                       (!('uid' in existing()) || incoming().uid == existing().uid) &&
+                       (!('role' in existing()) || incoming().role == existing().role) &&
+                       (!('account_type' in existing()) || incoming().account_type == existing().account_type);
     }
 
-    // Seeker Trace Track Validation
+    // 3. Seeker Trace Track Validation & Rules
+    // P3: Self-Assigned Seeker Trace Owner, P4: Value Poisoning, P9: Missing Fields, P11: Timestamp Forgery
     function isValidSeeker(data) {
-      return data.id is string && data.userId is string;
+      return data.id is string && 
+             data.userId is string && 
+             data.name is string && 
+             data.bookingType is string && 
+             data.origin is string && 
+             data.destination is string && 
+             (!('reviewScore' in data) || (data.reviewScore is int && data.reviewScore >= 1 && data.reviewScore <= 5)) &&
+             // P11: Prevent client-forged timestamp fields in the future/past if specified
+             (!('createdAt' in data) || data.createdAt == request.time);
     }
 
     match /seekers/{seekerId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && (isOwner(incoming().userId) || isOwner(seekerId));
-      allow delete: if isSignedIn() && isOwner(existing().userId);
+      allow read: if isSignedIn() && seekerId.size() <= 64 && seekerId.matches('^[a-zA-Z0-9_-]+$');
+      
+      allow create: if isSignedIn() && 
+                       seekerId.size() <= 64 && 
+                       seekerId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isOwner(incoming().userId) && 
+                       isValidSeeker(incoming());
+                       
+      allow update: if isSignedIn() && 
+                       seekerId.size() <= 64 && 
+                       seekerId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isOwner(existing().userId) && 
+                       isOwner(incoming().userId) && 
+                       isValidSeeker(incoming());
+
+      allow delete: if isSignedIn() && 
+                       seekerId.size() <= 64 && 
+                       seekerId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isOwner(existing().userId);
     }
 
-    // Blueprint Validation
+    // 4. Blueprint Validation & Rules
+    // P6: Unauthorized Blueprint Creation (No seekers acting as earners), P7: Ghost Fields, P8: Rating/Download Manipulation
     function isValidBlueprint(data) {
-      return data.role_title is string && data.company_name is string && data.guide_id is string;
+      return (data.role_title is string || data.name is string) && 
+             (data.company_name is string || data.name is string) && 
+             (data.guide_id is string || data.userId is string) &&
+             // P7: Strict key whitelist to prevent arbitrary ghost fields like isVerifiedByGoogle
+             data.keys().hasOnly(['id', 'blueprint_id', 'guide_id', 'userId', 'role_title', 'name', 'company_name', 'destination_country', 'blueprint_document_url', 'blueprint_status', 'downloads', 'quality', 'category']) &&
+             (!('downloads' in data) || (data.downloads is int && data.downloads >= 0));
     }
 
     match /blueprints/{blueprintId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isOwner(incoming().guide_id) && isValidBlueprint(incoming());
-      allow delete: if isSignedIn() && isOwner(existing().guide_id);
+      allow read: if isSignedIn() && blueprintId.size() <= 64 && blueprintId.matches('^[a-zA-Z0-9_-]+$');
+      
+      allow create: if isSignedIn() && 
+                       blueprintId.size() <= 64 && 
+                       blueprintId.matches('^[a-zA-Z0-9_-]+$') && 
+                       // Ensure the guide/user ID inside matches the creator
+                       (isOwner(incoming().guide_id) || ('userId' in incoming() && isOwner(incoming().userId))) &&
+                       // P6: Only verified experts (role of earner) can publish blueprints
+                       (getUserData(request.auth.uid).role == "earner" || getUserData(request.auth.uid).account_type == "earner") &&
+                       isValidBlueprint(incoming());
+
+      allow update: if isSignedIn() && 
+                       blueprintId.size() <= 64 && 
+                       blueprintId.matches('^[a-zA-Z0-9_-]+$') && 
+                       // P8: Only the owner of the blueprint can update it, preventing rating manipulation on other's blueprints
+                       (isOwner(existing().guide_id) || ('userId' in existing() && isOwner(existing().userId))) &&
+                       (isOwner(incoming().guide_id) || ('userId' in incoming() && isOwner(incoming().userId))) &&
+                       isValidBlueprint(incoming()) &&
+                       // P8: Prevent decrementing download count
+                       (!('downloads' in incoming()) || !('downloads' in existing()) || incoming().downloads >= existing().downloads);
+
+      allow delete: if isSignedIn() && 
+                       blueprintId.size() <= 64 && 
+                       blueprintId.matches('^[a-zA-Z0-9_-]+$') && 
+                       (isOwner(existing().guide_id) || ('userId' in existing() && isOwner(existing().userId)));
     }
 
-    // Engagements Validation
+    // 5. Engagements Validation & Rules
     function isValidEngagement(data) {
       return data.seeker_id is string && data.earner_id is string;
     }
 
     match /engagements/{engagementId} {
-      allow read, write: if isSignedIn() && (isOwner(incoming().seeker_id) || isOwner(incoming().earner_id) || isOwner(existing().seeker_id) || isOwner(existing().earner_id));
+      allow read: if isSignedIn() && 
+                     engagementId.size() <= 64 && 
+                     engagementId.matches('^[a-zA-Z0-9_-]+$') && 
+                     (isOwner(existing().seeker_id) || isOwner(existing().earner_id));
+
+      allow create: if isSignedIn() && 
+                       engagementId.size() <= 64 && 
+                       engagementId.matches('^[a-zA-Z0-9_-]+$') && 
+                       (isOwner(incoming().seeker_id) || isOwner(incoming().earner_id)) && 
+                       isValidEngagement(incoming());
+
+      allow update: if isSignedIn() && 
+                       engagementId.size() <= 64 && 
+                       engagementId.matches('^[a-zA-Z0-9_-]+$') && 
+                       (isOwner(existing().seeker_id) || isOwner(existing().earner_id)) && 
+                       (isOwner(incoming().seeker_id) || isOwner(incoming().earner_id)) && 
+                       isValidEngagement(incoming());
+
+      allow delete: if false; // Engagements cannot be deleted
     }
 
-    // Waitlist collection
+    // 6. Waitlist Validation & Rules
     match /waitlist/{waitlistId} {
-      allow create, read: if true; // anyone can sign up to waitlist and read counts
-      allow update, delete: if isSignedIn(); // only registered authenticated users can manage/delete
+      allow create, read: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
+      allow update, delete: if isSignedIn() && waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
     }
 
-    // 6. Audit Logs (Append-only)
+    // 7. Audit Logs Validation & Rules (Append-only)
     function isValidAudit(data) {
       return data.userId is string;
     }
 
     match /audit/{auditId} {
-      allow create: if isSignedIn() && isOwner(incoming().userId) && isValidAudit(incoming());
+      allow create: if isSignedIn() && 
+                       auditId.size() <= 64 && 
+                       auditId.matches('^[a-zA-Z0-9_-]+$') && 
+                       isOwner(incoming().userId) && 
+                       isValidAudit(incoming());
+                       
       allow read, update, delete: if false;
     }
 

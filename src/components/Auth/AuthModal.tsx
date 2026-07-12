@@ -24,6 +24,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [resetError, setResetError] = useState('');
   const [isResetLoading, setIsResetLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   useEffect(() => {
     setMode(initialMode);
@@ -54,8 +55,9 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
 
   const handleCredentialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError('');
     if (!email || !password) {
-      alert("Please enter both email and password.");
+      setLoginError("Please enter both email and password.");
       return;
     }
 
@@ -63,7 +65,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
     try {
       enforceRateLimit('auth_attempt', 5, 60 * 1000); // 5 attempts per minute max
     } catch (limitErr: any) {
-      alert(limitErr.message);
+      setLoginError(limitErr.message);
       return;
     }
 
@@ -144,7 +146,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
     } catch (err: any) {
       setAuthPending(false);
       console.error(err);
-      alert(err.message || "Credential authentication failed");
+      setLoginError(err.message || "Credential authentication failed");
     }
   };
 
@@ -331,6 +333,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                         className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
                       />
                     </div>
+
+                    {loginError && (
+                      <div className="p-4 bg-red-50 rounded-2xl border border-red-100 space-y-2 text-left">
+                        <p className="text-xs font-semibold text-red-600 uppercase tracking-wider">
+                          Authentication Error
+                        </p>
+                        <p className="text-[11px] text-red-700 leading-normal">
+                          {loginError}
+                        </p>
+                      </div>
+                    )}
+
                     <button
                       type="submit"
                       className="w-full bg-gray-900 text-white hover:bg-gray-800 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2"

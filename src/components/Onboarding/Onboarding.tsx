@@ -167,7 +167,6 @@ const SignupView = ({
       await sendPasswordResetEmail(auth, email);
       setResetSent(true);
       triggerToast(`📨 Recovery link successfully dispatched to ${email}!`);
-      setShowResetForm(false);
     } catch (err: any) {
       setErrorMessage(err.message || "Failed to trigger password recovery request.");
     } finally {
