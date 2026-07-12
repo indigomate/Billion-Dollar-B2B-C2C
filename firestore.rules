@@ -72,9 +72,8 @@ service cloud.firestore {
 
     // Waitlist collection
     match /waitlist/{waitlistId} {
-      allow create: if true; // anyone can sign up to waitlist (even if not logged in)
-      allow get: if true; // allow checking if specific email is on waitlist by its ID
-      allow list, update, delete: if isSignedIn(); // only registered authenticated users can view/manage waitlist
+      allow create, read: if true; // anyone can sign up to waitlist and read counts
+      allow update, delete: if isSignedIn(); // only registered authenticated users can manage/delete
     }
 
     // 6. Audit Logs (Append-only)

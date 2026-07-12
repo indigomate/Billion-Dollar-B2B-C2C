@@ -8,8 +8,8 @@ interface UserStatsProps {
 }
 
 export function UserStats({ onCountsLoaded }: UserStatsProps) {
-  const [seekerCount, setSeekerCount] = useState<number>(842);
-  const [earnerCount, setEarnerCount] = useState<number>(759);
+  const [seekerCount, setSeekerCount] = useState<number>(0);
+  const [earnerCount, setEarnerCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {

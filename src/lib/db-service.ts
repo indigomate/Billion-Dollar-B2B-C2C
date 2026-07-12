@@ -227,10 +227,6 @@ export function getDbDiagnostics(): DbConnectionDiagnostics {
 
 export async function getWaitlistCounts(): Promise<{ seekerCount: number; earnerCount: number }> {
   try {
-    if (!auth.currentUser) {
-      // Return default/cached counts to preserve privacy & prevent unauthenticated permission errors
-      return { seekerCount: 842, earnerCount: 759 };
-    }
     const waitlistCol = collection(db, 'waitlist');
     const snapshot = await getDocs(waitlistCol);
     let realSeekers = 0;
@@ -244,12 +240,12 @@ export async function getWaitlistCounts(): Promise<{ seekerCount: number; earner
       }
     });
     return {
-      seekerCount: Math.min(1000, 842 + realSeekers),
-      earnerCount: Math.min(1000, 759 + realEarners),
+      seekerCount: realSeekers,
+      earnerCount: realEarners,
     };
   } catch (error) {
-    console.info('Waitlist counts read-access restricted for public users. Using default counts.');
-    return { seekerCount: 842, earnerCount: 759 };
+    console.error('Failed to query waitlist counts:', error);
+    return { seekerCount: 0, earnerCount: 0 };
   }
 }
 
@@ -257,12 +253,6 @@ export function subscribeWaitlistCounts(
   onUpdate: (counts: { seekerCount: number; earnerCount: number }) => void
 ): () => void {
   try {
-    if (!auth.currentUser) {
-      // For public users, provide default/cached counts and don't trigger firestore snapshot listener
-      onUpdate({ seekerCount: 842, earnerCount: 759 });
-      return () => {};
-    }
-
     const waitlistCol = collection(db, 'waitlist');
     return onSnapshot(waitlistCol, (snapshot) => {
       let realSeekers = 0;
@@ -276,16 +266,15 @@ export function subscribeWaitlistCounts(
         }
       });
       onUpdate({
-        seekerCount: Math.min(1000, 842 + realSeekers),
-        earnerCount: Math.min(1000, 759 + realEarners)
+        seekerCount: realSeekers,
+        earnerCount: realEarners
       });
     }, (error) => {
-      console.info('Real-time waitlist updates restricted for current session role:', error.message);
-      onUpdate({ seekerCount: 842, earnerCount: 759 });
+      console.error('Real-time waitlist subscription failed:', error);
     });
   } catch (error) {
-    console.info('Failed to set up waitlist listener:', error);
-    onUpdate({ seekerCount: 842, earnerCount: 759 });
+    console.error('Failed to set up waitlist listener:', error);
+    onUpdate({ seekerCount: 0, earnerCount: 0 });
     return () => {};
   }
 }
