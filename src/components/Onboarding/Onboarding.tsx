@@ -42,7 +42,8 @@ import {
   Compass,
   AlertCircle,
   Twitter,
-  Github
+  Github,
+  CheckCircle2
 } from 'lucide-react';
 
 // --- STYLED CUSTOM TOAST ---
@@ -364,7 +365,21 @@ const SignupView = ({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block text-left">Password</label>
+                      <div className="flex justify-between items-center">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block text-left">Password</label>
+                        {authMode === 'login' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowResetForm(true);
+                              setErrorMessage('');
+                            }}
+                            className="text-[10px] font-bold text-[#1ABC9C] hover:text-[#107A65] uppercase tracking-wider transition-colors"
+                          >
+                            Forgot Password?
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="password"
                         required
@@ -381,6 +396,71 @@ const SignupView = ({
                     >
                       {authMode === 'login' ? 'Sign In' : 'Create Account'}
                     </button>
+                  </form>
+                )}
+
+                {showResetForm && (
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    await handleForgotPassword();
+                  }} className="space-y-4 animate-fade-in">
+                    {resetSent ? (
+                      <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-100 flex flex-col items-center text-center gap-4">
+                        <CheckCircle2 className="w-10 h-10 text-emerald-600" />
+                        <div className="space-y-1">
+                          <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs">Reset Link Sent</h4>
+                          <p className="text-xs text-emerald-700 leading-relaxed text-center">
+                            A password reset link has been successfully dispatched to <strong>{email}</strong>. Please check your inbox (and spam folder) to complete your restoral.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowResetForm(false);
+                            setResetSent(false);
+                          }}
+                          className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-sm"
+                        >
+                          Back to Sign In
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block text-left">Email Address</label>
+                          <input
+                            type="email"
+                            required
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="e.g. candidate@hidi.io"
+                            className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                          />
+                        </div>
+                        {errorMessage && (
+                          <p className="text-xs font-semibold text-red-600 uppercase tracking-wider bg-red-50 p-3 rounded-xl border border-red-100">
+                            {errorMessage}
+                          </p>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={isProcessing}
+                          className="w-full bg-gray-900 text-white hover:bg-gray-800 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors disabled:bg-gray-400"
+                        >
+                          {isProcessing ? "Processing..." : "Send Reset Link"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowResetForm(false);
+                            setErrorMessage('');
+                          }}
+                          className="w-full text-center text-xs font-bold text-gray-400 hover:text-gray-900 uppercase tracking-widest transition-colors pt-2"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    )}
                   </form>
                 )}
 

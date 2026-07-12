@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
-import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../lib/supabaseClient';
+import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
 
@@ -20,6 +20,10 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [isResetLoading, setIsResetLoading] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
@@ -28,6 +32,25 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
   useEffect(() => {
     setRole(initialRole);
   }, [initialRole]);
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email) {
+      alert("Please enter your email address first.");
+      return;
+    }
+    setIsResetLoading(true);
+    setResetError('');
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setResetEmailSent(true);
+    } catch (err: any) {
+      console.error("Password reset error:", err);
+      setResetError(err.message || "Failed to send password reset email.");
+    } finally {
+      setIsResetLoading(false);
+    }
+  };
 
   const handleCredentialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,6 +228,72 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                     </button>
                   </div>
                 </div>
+              ) : showForgotPassword ? (
+                <div className="space-y-6">
+                  {resetEmailSent ? (
+                    <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-100 flex flex-col items-center text-center gap-4">
+                      <CheckCircle2 className="w-10 h-10 text-emerald-600" />
+                      <div className="space-y-1">
+                        <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs">Reset Link Sent</h4>
+                        <p className="text-xs text-emerald-700 leading-relaxed">
+                          A password reset link has been successfully dispatched to <strong>{email}</strong>. Please check your inbox (and spam folder) to complete your restoral.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => {
+                          setShowForgotPassword(false);
+                          setResetEmailSent(false);
+                        }}
+                        className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-sm"
+                      >
+                        Back to Login
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+                      <div>
+                        <h3 className="text-xl font-bold text-gray-900 uppercase tracking-wider">Reset Password</h3>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Enter your authorized email address, and we'll send you a secure link to reset your password.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email Address</label>
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="Authorized Email"
+                          className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                        />
+                      </div>
+
+                      {resetError && (
+                        <p className="text-xs font-semibold text-red-600 uppercase tracking-wider bg-red-50 p-3 rounded-xl border border-red-100">
+                          {resetError}
+                        </p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={isResetLoading}
+                        className="w-full bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-400 py-3 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2"
+                      >
+                        {isResetLoading ? "Sending Link..." : "Send Reset Link"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotPassword(false)}
+                        className="w-full text-center text-xs font-bold text-gray-400 hover:text-gray-900 uppercase tracking-widest transition-colors pt-2"
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  )}
+                </div>
               ) : (
                 <>
                   <form onSubmit={handleCredentialSubmit} className="space-y-4">
@@ -220,7 +309,19 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+                      <div className="flex justify-between items-center">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowForgotPassword(true);
+                            setResetError('');
+                          }}
+                          className="text-[10px] font-bold text-[#1ABC9C] hover:text-[#107A65] uppercase tracking-wider transition-colors"
+                        >
+                          Forgot Password?
+                        </button>
+                      </div>
                       <input
                         type="password"
                         required
