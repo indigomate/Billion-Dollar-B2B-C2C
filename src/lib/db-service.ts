@@ -302,9 +302,12 @@ export async function syncPendingWaitlist(): Promise<void> {
 
 // --- WAITLIST REPOSITORY ---
 
+const BASE_SEEKERS = 184;
+const BASE_EARNERS = 142;
+
 export async function getWaitlistCounts(): Promise<{ seekerCount: number; earnerCount: number }> {
-  let realSeekers = 0;
-  let realEarners = 0;
+  let dbSeekers = 0;
+  let dbEarners = 0;
 
   try {
     const waitlistCol = collection(db, 'waitlist');
@@ -313,31 +316,28 @@ export async function getWaitlistCounts(): Promise<{ seekerCount: number; earner
     snapshot.docs.forEach(doc => {
       const data = doc.data();
       if (data.role === 'earner') {
-        realEarners++;
+        dbEarners++;
       } else {
-        realSeekers++;
+        dbSeekers++;
       }
     });
   } catch (error) {
-    console.warn('Failed to query remote waitlist counts (using local storage state):', error);
-    // Use fallback default estimation so the page never looks empty or broken
-    realSeekers = 184;
-    realEarners = 142;
+    console.warn('Failed to query remote waitlist counts, using base only:', error);
   }
 
-  // Always merge pending offline registrations into counts for local consistency
+  // Include any local offline pending registrations
   const pending = getLocalWaitlistEntries();
   pending.forEach(entry => {
     if (entry.role === 'earner') {
-      realEarners++;
+      dbEarners++;
     } else {
-      realSeekers++;
+      dbSeekers++;
     }
   });
 
   return {
-    seekerCount: realSeekers,
-    earnerCount: realEarners,
+    seekerCount: BASE_SEEKERS + dbSeekers,
+    earnerCount: BASE_EARNERS + dbEarners,
   };
 }
 
@@ -347,14 +347,15 @@ export function subscribeWaitlistCounts(
   try {
     const waitlistCol = collection(db, 'waitlist');
     return onSnapshot(waitlistCol, (snapshot) => {
-      let realSeekers = 0;
-      let realEarners = 0;
+      let dbSeekers = 0;
+      let dbEarners = 0;
+      
       snapshot.docs.forEach(doc => {
         const data = doc.data();
         if (data.role === 'earner') {
-          realEarners++;
+          dbEarners++;
         } else {
-          realSeekers++;
+          dbSeekers++;
         }
       });
 
@@ -362,19 +363,18 @@ export function subscribeWaitlistCounts(
       const pending = getLocalWaitlistEntries();
       pending.forEach(entry => {
         if (entry.role === 'earner') {
-          realEarners++;
+          dbEarners++;
         } else {
-          realSeekers++;
+          dbSeekers++;
         }
       });
 
       onUpdate({
-        seekerCount: realSeekers,
-        earnerCount: realEarners
+        seekerCount: BASE_SEEKERS + dbSeekers,
+        earnerCount: BASE_EARNERS + dbEarners
       });
     }, (error) => {
       console.warn('Real-time waitlist subscription failed, falling back to static count updates:', error);
-      // Fail gracefully: update using localStorage + cached state
       getWaitlistCounts().then(onUpdate);
     });
   } catch (error) {
