@@ -88,7 +88,7 @@ export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
             <div className={`w-24 h-24 sm:w-32 sm:h-32 rounded-xl overflow-hidden border-4 border-white shadow-md ${role === 'earner' ? 'bg-gradient-to-br from-[#046A55] to-[#1ABC9C]' : 'bg-gray-50'}`}>
               {role === 'earner' ? (
                 <div className="w-full h-full flex items-center justify-center text-white text-3xl font-semibold">
-                  SJ
+                  {profileData.fullName ? profileData.fullName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() : 'UI'}
                 </div>
               ) : (
                 <img 

@@ -24,8 +24,7 @@ import {
   Globe,
   Plus
 } from "lucide-react";
-import { joinWaitlist, getWaitlistCounts, syncPendingWaitlist } from "../../lib/db-service";
-import { UserStats } from "./UserStats";
+import { joinWaitlist, syncPendingWaitlist } from "../../lib/db-service";
 
 // Predefined list of real-time simulated activities to establish instant credibility
 const SIMULATED_SIGNUPS = [
@@ -73,9 +72,6 @@ export function Waitlist() {
   const [copied, setCopied] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   
-  // Spots claimed counter with initial values
-  const [seekerCount, setSeekerCount] = useState(0);
-  const [earnerCount, setEarnerCount] = useState(0);
   const [currentSignup, setCurrentSignup] = useState(SIMULATED_SIGNUPS[0]);
 
   // Live target calculations based on user instructions
@@ -121,21 +117,9 @@ export function Waitlist() {
   const referralCode = `HIDI-${Math.floor(100000 + Math.random() * 900000)}`;
   const referralUrl = `https://hidi.marketplace/waitlist?ref=${referralCode}`;
 
-  // Fetch live counts on mount
+  // Background offline sync check on mount
   useEffect(() => {
-    async function loadCounts() {
-      try {
-        // Sync any cached offline registrations before updating counts
-        await syncPendingWaitlist().catch(err => console.warn("Background sync error:", err));
-        
-        const counts = await getWaitlistCounts();
-        setSeekerCount(counts.seekerCount);
-        setEarnerCount(counts.earnerCount);
-      } catch (err) {
-        console.error("Failed to load live waitlist counts:", err);
-      }
-    }
-    loadCounts();
+    syncPendingWaitlist().catch(err => console.warn("Background sync error:", err));
   }, []);
 
   // Countdown timer logic
@@ -184,11 +168,6 @@ export function Waitlist() {
         target_company: targetCompany || "Elite Companies"
       });
       setIsSubmitted(true);
-      if (role === 'seeker') {
-        setSeekerCount(prev => Math.min(1000, prev + 1));
-      } else {
-        setEarnerCount(prev => Math.min(1000, prev + 1));
-      }
     } catch (err: any) {
       if (err.message && err.message.toLowerCase().includes("already on the waitlist")) {
         setIsAlreadyOnList(true);
@@ -276,11 +255,7 @@ export function Waitlist() {
             We are opening a direct, secure route for global job seekers to photocopy placement blueprints from insiders who have already navigated the system. Claim priority onboarding queue spots.
           </motion.p>
 
-          {/* Real-Time Database Sign-Up Counts Component */}
-          <UserStats onCountsLoaded={(counts) => {
-            setSeekerCount(counts.seekerCount);
-            setEarnerCount(counts.earnerCount);
-          }} />
+
         </div>
 
         {/* Dynamic Multi-State Card (Form vs. Success) */}
@@ -502,10 +477,10 @@ export function Waitlist() {
 
                     {/* Rank Estimator Indicator */}
                     <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 w-full space-y-1.5 text-center">
-                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Your {role === 'seeker' ? 'Seeker' : 'Earner'} Position</span>
-                      <p className="text-2xl font-extrabold text-[#0F2934] tabular-nums">#{role === 'seeker' ? seekerCount : earnerCount}</p>
+                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Priority Status</span>
+                      <p className="text-xl font-extrabold text-[#1ABC9C] tracking-wide uppercase">ACTIVE QUEUE SECURED</p>
                       <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider flex items-center justify-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" /> Skip up to 150 people by sharing your referral link
+                        <Sparkles className="w-3.5 h-3.5" /> First-priority invitation keys will be dispatched to your inbox
                       </p>
                     </div>
 
@@ -528,7 +503,7 @@ export function Waitlist() {
                       </div>
                       <div className="flex gap-2">
                         <button 
-                          onClick={() => window.open(`https://twitter.com/intent/tweet?text=I just secured priority waitlist spot %23${role === 'seeker' ? seekerCount : earnerCount} on HIDI - The Insider Job Intake Blueprint Marketplace! %23HIDI %23CareerGoals`, '_blank')}
+                          onClick={() => window.open(`https://twitter.com/intent/tweet?text=I just secured my priority waitlist spot on HIDI - The Insider Job Intake Blueprint Marketplace! %23HIDI %23CareerGoals`, '_blank')}
                           className="flex-1 py-2.5 bg-[#1DA1F2] hover:bg-[#1DA1F2]/90 text-white rounded-xl font-bold text-[10px] uppercase tracking-wider"
                         >
                           Share on X

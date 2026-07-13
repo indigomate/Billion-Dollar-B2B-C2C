@@ -16,6 +16,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && 
+             request.auth.token != null && 
+             'email' in request.auth.token && 
+             request.auth.token.email.toLowerCase() == 'judymissi@gmail.com';
+    }
+
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
@@ -165,8 +172,9 @@ service cloud.firestore {
 
     // 6. Waitlist Validation & Rules
     match /waitlist/{waitlistId} {
-      allow create, read: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
-      allow update, delete: if isSignedIn() && waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
+      allow create, get: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
+      allow list: if isAdmin();
+      allow update, delete: if isAdmin() && waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
     }
 
     // 7. Audit Logs Validation & Rules (Append-only)

@@ -8,6 +8,7 @@ import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagno
 
 export function AdminWaitlistDashboard() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
+  const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -15,6 +16,31 @@ export function AdminWaitlistDashboard() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
+
+  const fetchEmailLogs = async () => {
+    try {
+      const res = await fetch("/api/waitlist/welcome-logs");
+      if (res.ok) {
+        const data = await res.json();
+        setEmailLogs(data);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch welcome email logs from backend:", err);
+    }
+  };
+
+  const handleClearEmailLogs = async () => {
+    if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
+      try {
+        const res = await fetch("/api/waitlist/clear-logs", { method: "POST" });
+        if (res.ok) {
+          setEmailLogs([]);
+        }
+      } catch (err) {
+        console.warn("Failed to clear email logs:", err);
+      }
+    }
+  };
 
   const fetchEntries = async (showRefreshIndicator = false) => {
     if (showRefreshIndicator) {
@@ -30,6 +56,7 @@ export function AdminWaitlistDashboard() {
       const data = await getWaitlistEntries();
       setEntries(data);
       setDiagnostics(getDbDiagnostics());
+      await fetchEmailLogs();
     } catch (err: any) {
       console.error("AdminWaitlistDashboard [Data Fetching Exception Caught]:", {
         message: err.message || String(err),
@@ -473,6 +500,78 @@ export function AdminWaitlistDashboard() {
             </div>
           </div>
         )}
+
+        {/* Email Automation Logs Section */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-xs p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-100 pb-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+                  <Mail className="w-4 h-4" />
+                </span>
+                <h2 className="text-sm font-bold text-gray-900">
+                  Welcome Email Automation Outbox
+                </h2>
+              </div>
+              <p className="text-xs text-gray-500">
+                Real-time monitor of automated welcome emails generated via Gemini and dispatched to new waitlist registrants.
+              </p>
+            </div>
+            {emailLogs.length > 0 && (
+              <button
+                onClick={handleClearEmailLogs}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-[10px] font-bold uppercase transition-colors shrink-0 self-start"
+              >
+                <Trash2 className="w-3 h-3" />
+                Clear Mail Logs
+              </button>
+            )}
+          </div>
+
+          {emailLogs.length === 0 ? (
+            <div className="py-8 text-center text-gray-400 text-xs flex flex-col items-center justify-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-indigo-50 border border-indigo-100/50 flex items-center justify-center text-indigo-500">
+                <Mail className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-bold text-gray-600">No welcome emails dispatched yet</p>
+                <p className="text-[10px] text-gray-400">Sign up a new user on the waitlist to trigger real-time dispatch.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {emailLogs.map((log) => (
+                <div key={log.id} className="border border-gray-100 rounded-xl bg-gray-50/50 hover:bg-gray-50 overflow-hidden transition-all">
+                  <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-gray-900">{log.fullName}</span>
+                        <span className="text-gray-400 font-mono">({log.email})</span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          {log.id}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100">
+                          Dispatched
+                        </span>
+                      </div>
+                      <p className="font-semibold text-gray-700 flex items-center gap-1">
+                        <span className="text-gray-400">Subject:</span> {log.subject}
+                      </p>
+                    </div>
+                    <span className="text-[10px] text-gray-400 font-mono shrink-0">
+                      {new Date(log.sentAt).toLocaleTimeString()} - {new Date(log.sentAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="border-t border-gray-100 p-4 bg-white">
+                    <div className="text-[11px] text-gray-600 leading-relaxed font-mono whitespace-pre-wrap p-3 bg-gray-50 rounded-lg border border-gray-100/50 max-h-48 overflow-y-auto">
+                      {log.body}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );

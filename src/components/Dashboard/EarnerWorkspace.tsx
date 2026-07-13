@@ -630,10 +630,15 @@ export function EarnerWorkspace({
   const [newBlueprintCategory, setNewBlueprintCategory] = useState("Accounting");
 
   // Webhook event triggers & logs space for Calendly
-  const [webhookLogs, setWebhookLogs] = useState<string[]>([
-    "[System] Calendly listener listening on /api/webhooks/calendly...",
-    "[System] Gateway ready representing Google UK mentorship scope.",
-  ]);
+  const [webhookLogs, setWebhookLogs] = useState<string[]>([]);
+
+  useEffect(() => {
+    const comp = userProfile?.currentCompany || userProfile?.onboardingData?.employer || userProfile?.onboardingData?.company || "Google UK";
+    setWebhookLogs([
+      "[System] Calendly listener listening on /api/webhooks/calendly...",
+      `[System] Gateway ready representing ${comp} mentorship scope.`,
+    ]);
+  }, [userProfile]);
 
   // Toast feedback
   const [copiedLink, setCopiedLink] = useState(false);
@@ -850,7 +855,7 @@ export function EarnerWorkspace({
           <div className="flex items-center gap-2 select-none" id="expert-indicator-header">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 hidden sm:inline-block" />
             <span className="text-sm font-bold text-[#0B2530] flex items-center gap-1">
-              Sarah J. {isPlusSubscriber && <Award className="w-4 h-4 text-[#7C3AED]" />} {(userProfile?.profile_verified || vettedStatus === "approved") && <VerifiedBadge size="xs" showTooltip={true} className="ml-1" />} <span className="text-gray-500 ml-0.5 font-medium">@ Google UK</span>
+              {userProfile?.fullName || userProfile?.onboardingData?.fullName || "Sarah J."} {isPlusSubscriber && <Award className="w-4 h-4 text-[#7C3AED]" />} {(userProfile?.profile_verified || vettedStatus === "approved") && <VerifiedBadge size="xs" showTooltip={true} className="ml-1" />} <span className="text-gray-500 ml-0.5 font-medium">@ {userProfile?.currentCompany || userProfile?.onboardingData?.employer || userProfile?.onboardingData?.company || "Google UK"}</span>
             </span>
           </div>
         </div>

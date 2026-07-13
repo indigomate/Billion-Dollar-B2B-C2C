@@ -280,7 +280,7 @@ export async function syncPendingWaitlist(): Promise<void> {
 
     for (const entry of pending) {
       try {
-        const docId = btoa(entry.email.toLowerCase()).replace(/=/g, "").slice(0, 60);
+        const docId = btoa(entry.email.toLowerCase()).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "").slice(0, 60);
         const docRef = doc(db, 'waitlist', docId);
         
         await setDoc(docRef, {
@@ -388,7 +388,7 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
   const sanitizedEmail = entry.email.trim().toLowerCase();
   
   // Predictable unique document ID
-  const docId = btoa(sanitizedEmail).replace(/=/g, "").slice(0, 60);
+  const docId = btoa(sanitizedEmail).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "").slice(0, 60);
   const docRef = doc(db, 'waitlist', docId);
 
   // Check locally if they already signed up
@@ -452,6 +452,26 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
     
     // Resolve successfully! We don't want the user to see a failure screen.
     // They joined locally, and we will sync it background!
+  }
+
+  // Trigger automated welcome email dispatch via the backend API
+  try {
+    await fetch('/api/waitlist/welcome', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        email: fullEntry.email,
+        full_name: fullEntry.full_name,
+        role: fullEntry.role,
+        target_role: fullEntry.target_role,
+        target_company: fullEntry.target_company
+      })
+    });
+    console.log(`Backend email automation triggered successfully for ${sanitizedEmail}`);
+  } catch (err) {
+    console.warn("Welcome email dispatch request failed:", err);
   }
 }
 
