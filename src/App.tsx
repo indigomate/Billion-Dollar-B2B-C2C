@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "./hooks/useAuth";
 import { motion, AnimatePresence } from "motion/react";
 import { Loader2 } from "lucide-react";
+import { syncPendingWaitlist } from "./lib/db-service";
 
 export const navigate = (url: string) => {
   window.history.pushState({}, '', url);
@@ -27,6 +28,13 @@ export const navigate = (url: string) => {
 export default function App() {
   const { user, profile, isReady, isAuthPending } = useAuth();
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
+
+  useEffect(() => {
+    // Attempt background sync of any cached offline waitlist registrations
+    syncPendingWaitlist().catch(err => {
+      console.warn("Background waitlist sync check failed:", err);
+    });
+  }, []);
 
   useEffect(() => {
     const handleLocationChange = () => {

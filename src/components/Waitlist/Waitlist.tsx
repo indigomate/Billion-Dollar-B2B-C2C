@@ -24,7 +24,7 @@ import {
   Globe,
   Plus
 } from "lucide-react";
-import { joinWaitlist, getWaitlistCounts } from "../../lib/db-service";
+import { joinWaitlist, getWaitlistCounts, syncPendingWaitlist } from "../../lib/db-service";
 import { UserStats } from "./UserStats";
 
 // Predefined list of real-time simulated activities to establish instant credibility
@@ -125,6 +125,9 @@ export function Waitlist() {
   useEffect(() => {
     async function loadCounts() {
       try {
+        // Sync any cached offline registrations before updating counts
+        await syncPendingWaitlist().catch(err => console.warn("Background sync error:", err));
+        
         const counts = await getWaitlistCounts();
         setSeekerCount(counts.seekerCount);
         setEarnerCount(counts.earnerCount);

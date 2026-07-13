@@ -11,6 +11,9 @@ import {
 } from 'firebase/auth';
 import { 
   getFirestore, 
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc as fbDoc, 
   getDoc as fbGetDoc, 
   getDocFromServer as fbGetDocFromServer,
@@ -30,8 +33,20 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize the real Firebase App and services
 const app = initializeApp(firebaseConfig);
-// Force connection to the default/standard database as requested by the user
-export const db = getFirestore(app);
+
+// Force connection to the default/standard database as requested by the user, with local offline persistence
+export let db: any;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    })
+  });
+} catch (error) {
+  console.warn("Failed to initialize Firestore with persistent local cache, falling back to default:", error);
+  db = getFirestore(app);
+}
+
 export const auth = getAuth(app);
 
 // Re-export standard Firestore functions
