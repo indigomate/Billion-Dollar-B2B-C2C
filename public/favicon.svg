@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <!-- Circular background matching HIDI's elegant slate theme #0b0f19 -->
+  <circle cx="256" cy="256" r="240" fill="#0b0f19" stroke="#1f2937" stroke-width="8" />
+  
+  <!-- HIDI brand motif: 3 stacked dynamic lines -->
+  <g transform="translate(146, 150)">
+    <!-- Top bar: Long, White -->
+    <rect x="0" y="0" width="220" height="32" rx="16" fill="#ffffff" />
+    <!-- Middle bar: Medium, Accent Teal -->
+    <rect x="0" y="56" width="176" height="32" rx="16" fill="#14b8a6" />
+    <!-- Bottom bar: Short, White -->
+    <rect x="0" y="112" width="132" height="32" rx="16" fill="#ffffff" />
+  </g>
+  
+  <!-- "HIDI" brand lettering styled elegantly in space below -->
+  <text x="256" y="410" font-family="'Inter', -apple-system, system-ui, sans-serif" font-size="76" font-weight="900" fill="#ffffff" letter-spacing="12" text-anchor="middle">HIDI</text>
+</svg>
