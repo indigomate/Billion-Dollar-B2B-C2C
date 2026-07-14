@@ -7,6 +7,7 @@ import {
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
+import { auth } from "../../lib/supabaseClient";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -28,7 +29,12 @@ export function AdminWaitlistDashboard() {
 
   const fetchEmailLogs = async () => {
     try {
-      const res = await fetch("/api/waitlist/welcome-logs");
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/waitlist/welcome-logs", {
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
       if (res.ok) {
         const data = await res.json();
         setEmailLogs(data);
@@ -41,7 +47,13 @@ export function AdminWaitlistDashboard() {
   const handleClearEmailLogs = async () => {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
-        const res = await fetch("/api/waitlist/clear-logs", { method: "POST" });
+        const token = await auth.currentUser?.getIdToken();
+        const res = await fetch("/api/waitlist/clear-logs", { 
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
         if (res.ok) {
           setEmailLogs([]);
         }

@@ -46,8 +46,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // P10: ID string validation & P5: ID size validation
-      allow get: if isSignedIn() && userId.size() <= 64 && userId.matches('^[a-zA-Z0-9_-]+$');
+      // P10: ID string validation & P5: ID size validation (Owner or Admin only)
+      allow get: if (isOwner(userId) || isAdmin()) && userId.size() <= 64 && userId.matches('^[a-zA-Z0-9_-]+$');
       
       // P12: Database Privilege Escalation (No blanket queries allowed)
       allow list: if false;
@@ -172,7 +172,8 @@ service cloud.firestore {
 
     // 6. Waitlist Validation & Rules
     match /waitlist/{waitlistId} {
-      allow create, get: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
+      allow create: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
+      allow get: if isAdmin();
       allow list: if isAdmin();
       allow update, delete: if isAdmin() && waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
     }
