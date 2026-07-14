@@ -111,6 +111,14 @@ export default function App() {
     return null;
   }
 
+  // 4. Admin route guard: protect admin-only pathways from unauthorized users
+  if (path === '/admin' || path === '/admin/waitlist') {
+    if (!user || !profile || profile.email?.toLowerCase() !== "judymissi@gmail.com") {
+      setTimeout(() => navigate('/'), 0);
+      return null;
+    }
+  }
+
   let content;
 
   if (path === '/dashboard' || path === '/seeker/dashboard') {

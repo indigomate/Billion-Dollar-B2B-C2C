@@ -32,6 +32,7 @@ import { CheckoutModal } from "./CheckoutModal";
 import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
 import { BlueprintPreview } from "./BlueprintPreview";
 import { WaitlistManager } from "./WaitlistManager";
+import pricingData from "../../pricing_tiers.json";
 
 // Dynamic Blueprint objects for high conversion
 export interface Blueprint {
@@ -586,7 +587,7 @@ export function SeekerWorkspace({
         id: `TX-${Math.floor(1000 + Math.random() * 9000)}`, 
         date: "Today", 
         type: isCardPayment ? "Credit Card Purchase" : "Asset Unlock", 
-        amount: isCardPayment ? "$19.00" : `-${cost} Tokens`, 
+        amount: isCardPayment ? `$${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)}` : `-${cost} Tokens`, 
         cost: `${id} Blueprint File`, 
         status: "Completed" 
       },
@@ -1618,30 +1619,36 @@ export function SeekerWorkspace({
                   </h3>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {[
-                      { tokens: 50, cost: "$49.50", desc: "Starter pack" },
-                      { tokens: 100, cost: "$99.00", desc: "Standard pack" },
-                      { tokens: 200, cost: "$179.00", desc: "Expert pack" }
-                    ].map((pack) => (
-                      <div key={pack.tokens} className="border border-gray-200 rounded-md p-4 flex flex-col justify-between bg-white hover:bg-gray-50 transition-colors shadow-sm cursor-pointer" onClick={() => {
-                            setTokenBalance(b => b + pack.tokens);
-                            setTransactions(prev => [
-                              { id: `TX-${Math.floor(1000 + Math.random() * 9000)}`, date: "Today", type: "Credit Buy", amount: `+${pack.tokens} Tokens`, cost: pack.cost, status: "Completed" },
-                              ...prev
-                            ]);
-                            triggerToast(`🟢 Successfully purchased ${pack.tokens} Tokens Pack!`);
-                          }}>
-                        <div className="space-y-1">
-                          <h4 className="text-sm font-bold text-gray-900">{pack.tokens} TOKENS</h4>
-                          <p className="text-xs font-medium text-gray-500 leading-relaxed">{pack.desc}</p>
+                    {Object.entries(pricingData.pricing_tiers).map(([key, tier]) => {
+                      let tokens = 80;
+                      if (key === "screening_session") tokens = 240;
+                      if (key === "growth_bundle") tokens = 400;
+                      const costStr = `$${(tier.price / 100).toFixed(2)}`;
+
+                      return (
+                        <div key={key} className="border border-gray-200 rounded-md p-4 flex flex-col justify-between bg-white hover:bg-gray-50 transition-colors shadow-sm cursor-pointer" onClick={() => {
+                              setTokenBalance(b => b + tokens);
+                              setTransactions(prev => [
+                                { id: `TX-${Math.floor(1000 + Math.random() * 9000)}`, date: "Today", type: `${tier.name} Buy`, amount: `+${tokens} Tokens`, cost: costStr, status: "Completed" },
+                                ...prev
+                              ]);
+                              triggerToast(`🟢 Successfully purchased ${tier.name} (${tokens} Tokens)!`);
+                            }}>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-[11px] font-bold text-gray-900 uppercase tracking-wider truncate mr-1" title={tier.name}>{tier.name}</h4>
+                              <span className="text-[10px] font-bold text-emerald-600 font-mono bg-emerald-50 px-1.5 py-0.5 rounded whitespace-nowrap">+{tokens} 🪙</span>
+                            </div>
+                            <p className="text-[11px] font-medium text-gray-500 leading-relaxed mt-1.5">{tier.description}</p>
+                          </div>
+                          <button 
+                            className="mt-6 w-full bg-white hover:bg-gray-900 hover:text-white text-gray-900 py-2 border border-gray-200 hover:border-gray-800 rounded font-semibold text-xs transition-colors text-center"
+                          >
+                            {costStr}
+                          </button>
                         </div>
-                        <button 
-                          className="mt-6 w-full bg-white hover:bg-gray-900 hover:text-white text-gray-900 py-2 border border-gray-200 hover:border-gray-800 rounded font-semibold text-sm transition-colors text-center"
-                        >
-                          {pack.cost}
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 

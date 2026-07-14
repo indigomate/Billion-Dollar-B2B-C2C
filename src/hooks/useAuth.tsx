@@ -56,6 +56,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setUser(userObj);
 
+    if (userObj && userObj.uid === "admin_judy") {
+      const adminProfile: UserProfile = {
+        uid: "admin_judy",
+        email: "judymissi@gmail.com",
+        role: "seeker",
+        fullName: "Judy Administrator",
+        isFirstTimeOnboarding: false
+      };
+      setProfile(adminProfile);
+      localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
+      return;
+    }
+
     try {
       const profileDoc = await getDoc(doc(db, "users", userObj.uid));
       if (profileDoc.exists()) {
@@ -173,6 +186,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let activeUser: any = null;
         if (fbUser) {
           activeUser = mapSupabaseUser(fbUser);
+        } else {
+          const cachedMockStr = localStorage.getItem("hidi_mock_user");
+          if (cachedMockStr) {
+            try {
+              activeUser = JSON.parse(cachedMockStr);
+            } catch (e) {
+              console.error("Failed to parse cached mock user", e);
+            }
+          }
         }
 
         await syncProfile(activeUser);
@@ -185,6 +207,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let updatedUser: any = null;
         if (auth.currentUser) {
           updatedUser = mapSupabaseUser(auth.currentUser);
+        } else {
+          const cachedMockStr = localStorage.getItem("hidi_mock_user");
+          if (cachedMockStr) {
+            try {
+              updatedUser = JSON.parse(cachedMockStr);
+            } catch (e) {
+              console.error("Failed to parse cached mock user", e);
+            }
+          }
         }
         await syncProfile(updatedUser);
       };

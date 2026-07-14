@@ -1,0 +1,37 @@
+{
+  "pricing_tiers": {
+    "blueprint_unlock": {
+      "name": "Targeted Blueprint",
+      "price": 7900,
+      "currency": "USD",
+      "description": "Instant access to verified CV and interview strategy for your target role.",
+      "features": [
+        "Verified CV Template",
+        "Interview Roadmap",
+        "Insider Tips"
+      ]
+    },
+    "screening_session": {
+      "name": "Insider Screening",
+      "price": 19900,
+      "currency": "USD",
+      "description": "45-minute 1-on-1 session with an insider in your dream role.",
+      "features": [
+        "Live Feedback",
+        "Mock Interview",
+        "Career Guidance"
+      ]
+    },
+    "growth_bundle": {
+      "name": "Career Accelerator Bundle",
+      "price": 29900,
+      "currency": "USD",
+      "description": "Comprehensive bundle for maximum career success.",
+      "features": [
+        "All Blueprints",
+        "1-on-1 Session",
+        "Priority Resume Audit"
+      ]
+    }
+  }
+}

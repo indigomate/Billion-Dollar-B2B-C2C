@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
+import pricingData from "../../pricing_tiers.json";
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -360,7 +361,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs uppercase tracking-widest py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-gray-900/10 cursor-pointer hover:shadow-lg active:scale-98"
                   >
                     <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                    Verify & Pay $19.00 USD
+                    Verify & Pay ${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD
                   </button>
                 </form>
               )}
@@ -480,7 +481,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs text-gray-500 font-semibold">
                   <span>Blueprint Fee</span>
-                  <span>$19.00 USD</span>
+                  <span>${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD</span>
                 </div>
                 <div className="flex justify-between items-center text-xs text-gray-500 font-semibold">
                   <span>SSL Encryption</span>
@@ -492,7 +493,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
                 <div className="border-t border-dashed border-gray-200 my-2 pt-2 flex justify-between items-center">
                   <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">Total Amount</span>
-                  <span className="text-base font-extrabold text-gray-900">$19.00 USD</span>
+                  <span className="text-base font-extrabold text-gray-900">${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD</span>
                 </div>
               </div>
 

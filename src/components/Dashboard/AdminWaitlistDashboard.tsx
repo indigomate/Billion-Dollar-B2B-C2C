@@ -5,8 +5,11 @@ import {
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, ExternalLink, Info, Trash2
 } from "lucide-react";
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
+import { useAuth } from "../../hooks/useAuth";
+import { navigate } from "../../App";
 
 export function AdminWaitlistDashboard() {
+  const { user, profile, isReady } = useAuth();
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -16,6 +19,12 @@ export function AdminWaitlistDashboard() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
+
+  useEffect(() => {
+    if (isReady && (!user || profile?.email?.toLowerCase() !== "judymissi@gmail.com")) {
+      navigate("/");
+    }
+  }, [user, profile, isReady]);
 
   const fetchEmailLogs = async () => {
     try {
@@ -144,6 +153,33 @@ export function AdminWaitlistDashboard() {
     window.history.pushState({}, '', '/');
     window.dispatchEvent(new Event('pushstate'));
   };
+
+  if (!isReady) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans">
+        <RefreshCw className="w-8 h-8 text-gray-500 animate-spin mb-2" />
+        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Verifying Admin Access...</p>
+      </div>
+    );
+  }
+
+  if (!user || profile?.email?.toLowerCase() !== "judymissi@gmail.com") {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans text-center">
+        <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-4">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-gray-900">Access Denied</h2>
+        <p className="text-xs text-gray-500 mt-1">You are not authorized to view the HIDI admin dashboard.</p>
+        <button
+          onClick={navigateToHome}
+          className="mt-6 px-4 py-2 text-xs font-bold text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          Return to Homepage
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-[#0F2934]">
