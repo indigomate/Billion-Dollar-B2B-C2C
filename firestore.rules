@@ -173,7 +173,7 @@ service cloud.firestore {
     // 6. Waitlist Validation & Rules
     match /waitlist/{waitlistId} {
       allow create: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
-      allow get: if isAdmin();
+      allow get: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
       allow list: if isAdmin();
       allow update, delete: if isAdmin() && waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$');
     }

@@ -309,20 +309,24 @@ export async function getWaitlistCounts(): Promise<{ seekerCount: number; earner
   let dbSeekers = 0;
   let dbEarners = 0;
 
-  try {
-    const waitlistCol = collection(db, 'waitlist');
-    const snapshot = await getDocs(waitlistCol);
-    
-    snapshot.docs.forEach(doc => {
-      const data = doc.data();
-      if (data.role === 'earner') {
-        dbEarners++;
-      } else {
-        dbSeekers++;
-      }
-    });
-  } catch (error) {
-    console.warn('Failed to query remote waitlist counts, using base only:', error);
+  const isAdmin = auth.currentUser?.email?.toLowerCase() === 'judymissi@gmail.com';
+
+  if (isAdmin) {
+    try {
+      const waitlistCol = collection(db, 'waitlist');
+      const snapshot = await getDocs(waitlistCol);
+      
+      snapshot.docs.forEach(doc => {
+        const data = doc.data();
+        if (data.role === 'earner') {
+          dbEarners++;
+        } else {
+          dbSeekers++;
+        }
+      });
+    } catch (error) {
+      console.warn('Failed to query remote waitlist counts, using base only:', error);
+    }
   }
 
   // Include any local offline pending registrations
@@ -344,6 +348,14 @@ export async function getWaitlistCounts(): Promise<{ seekerCount: number; earner
 export function subscribeWaitlistCounts(
   onUpdate: (counts: { seekerCount: number; earnerCount: number }) => void
 ): () => void {
+  const isAdmin = auth.currentUser?.email?.toLowerCase() === 'judymissi@gmail.com';
+
+  if (!isAdmin) {
+    // If not an admin, immediately trigger counts callback with static counts + local pending and return dummy unsubscribe
+    getWaitlistCounts().then(onUpdate);
+    return () => {};
+  }
+
   try {
     const waitlistCol = collection(db, 'waitlist');
     return onSnapshot(waitlistCol, (snapshot) => {
