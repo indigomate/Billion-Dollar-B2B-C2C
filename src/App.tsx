@@ -30,10 +30,31 @@ export default function App() {
   const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
 
   useEffect(() => {
-    // Attempt background sync of any cached offline waitlist registrations
+    // Attempt initial sync on mount
     syncPendingWaitlist().catch(err => {
       console.warn("Background waitlist sync check failed:", err);
     });
+
+    // Set up a continuous sync runner that triggers every 30 seconds to sync any offline signups in the background 24/7
+    const syncInterval = setInterval(() => {
+      syncPendingWaitlist().catch(err => {
+        console.warn("[HIDI BACKGROUND SYNC] Periodic auto-sync check failed:", err);
+      });
+    }, 30000);
+
+    // Register online restoration sync handler
+    const handleOnline = () => {
+      console.log("[HIDI RESILIENCY] Device is back online! Triggering immediate waitlist sync...");
+      syncPendingWaitlist().catch(err => {
+        console.warn("[HIDI BACKGROUND SYNC] Instant online restoration sync failed:", err);
+      });
+    };
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      clearInterval(syncInterval);
+      window.removeEventListener('online', handleOnline);
+    };
   }, []);
 
   useEffect(() => {

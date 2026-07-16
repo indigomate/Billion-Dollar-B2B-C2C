@@ -269,34 +269,157 @@ export function addJoinedWaitlistEntry(entry: WaitlistEntry): void {
   }
 }
 
+// Helper to wrap a promise with a timeout
+function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage = "Operation timed out"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(errorMessage));
+    }, ms);
+    promise.then(
+      (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+// Helper function to retry asynchronous operations with exponential backoff and detailed logging
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  retries = 3,
+  delay = 1000,
+  contextName = "Operation"
+): Promise<T> {
+  let lastError: any;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`[RETRY SYSTEM] Attempt ${attempt}/${retries} for '${contextName}'...`);
+      return await fn();
+    } catch (err: any) {
+      lastError = err;
+      console.error(
+        `[RETRY SYSTEM] Attempt ${attempt}/${retries} failed for '${contextName}'. Error details:`,
+        err?.message || err
+      );
+      if (attempt < retries) {
+        const backoffDelay = delay * Math.pow(2, attempt - 1);
+        console.log(`[RETRY SYSTEM] Waiting ${backoffDelay}ms before next attempt for '${contextName}'...`);
+        await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      }
+    }
+  }
+  console.error(`[RETRY SYSTEM] All ${retries} attempts failed for '${contextName}'.`);
+  throw lastError;
+}
+
+export interface PendingWaitlistEntry extends WaitlistEntry {
+  syncedToDb?: boolean;
+  emailSent?: boolean;
+}
+
 export async function syncPendingWaitlist(): Promise<void> {
   try {
     if (typeof window === 'undefined') return;
-    const pending = getLocalWaitlistEntries();
+    const pending = getLocalWaitlistEntries() as PendingWaitlistEntry[];
     if (pending.length === 0) return;
 
-    console.log(`[HIDI BACKGROUND SYNC] Found ${pending.length} offline waitlist entries. Attempting to sync...`);
-    const remaining: WaitlistEntry[] = [];
+    console.log(`[HIDI BACKGROUND SYNC] Found ${pending.length} offline waitlist entries. Checking sync status...`);
+    let hasChanges = false;
 
-    for (const entry of pending) {
-      try {
-        const docId = btoa(entry.email.toLowerCase()).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "").slice(0, 60);
-        const docRef = doc(db, 'waitlist', docId);
-        
-        await setDoc(docRef, {
-          ...entry,
-          created_at: entry.created_at || new Date().toISOString()
-        });
-        console.log(`[HIDI BACKGROUND SYNC] Successfully synced offline waitlist registration for ${entry.email}`);
-      } catch (error) {
-        console.warn(`[HIDI BACKGROUND SYNC] Failed to sync ${entry.email} (database might still be sleeping/offline):`, error);
-        remaining.push(entry);
+    for (let i = 0; i < pending.length; i++) {
+      const entry = pending[i];
+      const sanitizedEmail = entry.email.trim().toLowerCase();
+      
+      // 1. Sync to Database if not already done
+      if (!entry.syncedToDb) {
+        try {
+          const docId = btoa(sanitizedEmail).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "").slice(0, 60);
+          const docRef = doc(db, 'waitlist', docId);
+          
+          await withTimeout(
+            retryWithBackoff(
+              async () => {
+                await setDoc(docRef, {
+                  email: sanitizedEmail,
+                  full_name: entry.full_name,
+                  role: entry.role,
+                  target_role: entry.target_role,
+                  target_company: entry.target_company,
+                  created_at: entry.created_at || new Date().toISOString()
+                });
+              },
+              3,
+              1000,
+              `Firestore Sync for ${sanitizedEmail}`
+            ),
+            5000,
+            "Firestore sync timed out"
+          );
+          
+          entry.syncedToDb = true;
+          hasChanges = true;
+          console.log(`[HIDI BACKGROUND SYNC] Successfully synced database record for ${sanitizedEmail}`);
+        } catch (dbErr: any) {
+          console.warn(`[HIDI BACKGROUND SYNC] Database sync failed for ${sanitizedEmail}, will retry later. Details:`, dbErr?.message || dbErr);
+        }
+      }
+
+      // 2. Dispatch Welcome Email if DB is synced but email not sent yet
+      if (entry.syncedToDb && !entry.emailSent) {
+        try {
+          await withTimeout(
+            retryWithBackoff(
+              async () => {
+                const response = await fetch('/api/waitlist/welcome', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    email: entry.email,
+                    full_name: entry.full_name,
+                    role: entry.role,
+                    target_role: entry.target_role,
+                    target_company: entry.target_company
+                  })
+                });
+                if (!response.ok) {
+                  const text = await response.text();
+                  throw new Error(`Server responded with ${response.status}: ${text || response.statusText}`);
+                }
+              },
+              3,
+              1000,
+              `Email API Sync for ${sanitizedEmail}`
+            ),
+            5000,
+            "Email API sync timed out"
+          );
+          
+          entry.emailSent = true;
+          hasChanges = true;
+          console.log(`[HIDI BACKGROUND SYNC] Successfully synced welcome email dispatch for ${sanitizedEmail}`);
+        } catch (emailErr: any) {
+          console.warn(`[HIDI BACKGROUND SYNC] Email sync failed for ${sanitizedEmail}, will retry later. Details:`, emailErr?.message || emailErr);
+        }
+      }
+
+      // Save progressive states so we don't lose status if tab is closed or reloaded mid-sync
+      if (hasChanges) {
+        saveLocalWaitlistEntries(pending);
       }
     }
 
+    // Filter out completely synced entries
+    const remaining = pending.filter(entry => !entry.syncedToDb || !entry.emailSent);
     saveLocalWaitlistEntries(remaining);
   } catch (err) {
-    console.error('[HIDI BACKGROUND SYNC] Unhandled exception during sync:', err);
+    console.error('[HIDI BACKGROUND SYNC] Unhandled exception during sync loop:', err);
   }
 }
 
@@ -415,9 +538,9 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
     throw new Error('You are already on the waitlist! We will notify you soon.');
   }
 
-  // Try checking the remote Firestore too
+  // Try checking the remote Firestore too with a quick 2-second timeout
   try {
-    const docSnap = await getDoc(docRef);
+    const docSnap = await withTimeout(getDoc(docRef), 2000, "Firestore duplicate check timed out");
     if (docSnap.exists()) {
       addJoinedWaitlistEntry(entry);
       throw new Error('You are already on the waitlist! We will notify you soon.');
@@ -438,53 +561,27 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
     throw new Error('The earner waitlist is currently fully saturated at 1,000 members. No more spots are available.');
   }
 
-  const fullEntry: WaitlistEntry = {
+  const fullEntry: PendingWaitlistEntry = {
     ...entry,
     email: sanitizedEmail,
-    created_at: entry.created_at || new Date().toISOString()
+    created_at: entry.created_at || new Date().toISOString(),
+    syncedToDb: false,
+    emailSent: false
   };
 
-  // Try saving to remote Firestore
-  try {
-    await setDoc(docRef, fullEntry);
-    addJoinedWaitlistEntry(fullEntry);
-    console.log(`Successfully registered waitlist entry for ${sanitizedEmail} directly to Firestore.`);
-  } catch (error: any) {
-    console.warn('Firestore is currently offline or sleeping. Saving registration to persistent local storage cache:', error);
-    
-    // Save to pending sync queue
-    const pending = getLocalWaitlistEntries();
-    if (!pending.some(e => e.email.toLowerCase() === sanitizedEmail)) {
-      pending.push(fullEntry);
-      saveLocalWaitlistEntries(pending);
-    }
-    
-    // Track registration so they aren't asked again
-    addJoinedWaitlistEntry(fullEntry);
-    
-    // Resolve successfully! We don't want the user to see a failure screen.
-    // They joined locally, and we will sync it background!
+  // Add immediately to local storage pending list and joined list!
+  const pending = getLocalWaitlistEntries() as PendingWaitlistEntry[];
+  if (!pending.some(e => e.email.toLowerCase() === sanitizedEmail)) {
+    pending.push(fullEntry);
+    saveLocalWaitlistEntries(pending);
   }
+  addJoinedWaitlistEntry(fullEntry);
 
-  // Trigger automated welcome email dispatch via the backend API
-  try {
-    await fetch('/api/waitlist/welcome', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        email: fullEntry.email,
-        full_name: fullEntry.full_name,
-        role: fullEntry.role,
-        target_role: fullEntry.target_role,
-        target_company: fullEntry.target_company
-      })
-    });
-    console.log(`Backend email automation triggered successfully for ${sanitizedEmail}`);
-  } catch (err) {
-    console.warn("Welcome email dispatch request failed:", err);
-  }
+  // Trigger background sync asynchronously (without awaiting it)
+  // This guarantees sub-millisecond, zero-wait UI resolution for the user!
+  syncPendingWaitlist().catch(err => {
+    console.warn("[HIDI BACKGROUND SYNC] Instant background sync trigger failed/scheduled for later:", err);
+  });
 }
 
 export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {

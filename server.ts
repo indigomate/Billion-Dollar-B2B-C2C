@@ -333,6 +333,41 @@ The HIDI Executive Team`;
     automatedEmailLogs.push(emailLog);
     console.log(`[EMAIL AUTOMATION DISPATCHED] Sent welcome message to ${sanitizedEmail}`);
 
+    // Append to local backup file on the server
+    try {
+      const backupFilePath = path.join(process.cwd(), "src", "waitlist-backup.json");
+      let backups: any[] = [];
+      
+      if (fs.existsSync(backupFilePath)) {
+        try {
+          const fileContent = fs.readFileSync(backupFilePath, "utf8");
+          backups = JSON.parse(fileContent || "[]");
+        } catch (parseErr) {
+          console.error("[FILE STORAGE] Failed to parse local waitlist backup file, resetting:", parseErr);
+          backups = [];
+        }
+      }
+      
+      // Check if already in the backup to avoid duplicate appending
+      if (!backups.some((item: any) => item.email && item.email.trim().toLowerCase() === sanitizedEmail)) {
+        backups.push({
+          email: sanitizedEmail,
+          full_name: sanitizedName,
+          role: userRole,
+          target_role: userTargetRole,
+          target_company: userTargetCompany,
+          timestamp: new Date().toISOString()
+        });
+        
+        fs.writeFileSync(backupFilePath, JSON.stringify(backups, null, 2), "utf8");
+        console.log(`[FILE STORAGE SUCCESS] Saved waitlist entry for ${sanitizedEmail} to local server backup file.`);
+      } else {
+        console.log(`[FILE STORAGE] Entry for ${sanitizedEmail} already exists in local server backup file.`);
+      }
+    } catch (fsErr) {
+      console.error("[FILE STORAGE CRITICAL ERROR] Failed to write waitlist entry to backup file:", fsErr);
+    }
+
     res.json({ success: true, emailLog });
   } catch (error) {
     console.error("Welcome email automation error:", error);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   Users, 
@@ -68,6 +68,8 @@ export function Waitlist() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isAlreadyOnList, setIsAlreadyOnList] = useState(false);
+  
+  const lastSubmitTimeRef = useRef<number>(0);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
@@ -154,6 +156,13 @@ export function Waitlist() {
       setError("Please complete all required fields.");
       return;
     }
+
+    const now = Date.now();
+    if (now - lastSubmitTimeRef.current < 3000) {
+      console.warn("[HIDI SUBMIT DEBOUNCE] Rate-limiting registration submission to prevent duplicates.");
+      return;
+    }
+    lastSubmitTimeRef.current = now;
     
     setIsSubmitting(true);
     setError("");
