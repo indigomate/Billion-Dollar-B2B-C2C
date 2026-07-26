@@ -393,36 +393,36 @@ export function AdminWaitlistDashboard() {
                         Operating in Local Offline / Storage Fallback Mode
                       </h3>
                       <p className="text-xs text-amber-700 leading-relaxed">
-                        The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to your Supabase Cloud Database could not be fully established. 
-                      </p>
-                      {diagnostics.lastError && (
-                        <div className="mt-2 p-2 bg-amber-100/50 rounded-lg text-[11px] font-mono text-amber-900 max-w-3xl break-all">
-                          <strong>Technical Detail:</strong> {diagnostics.lastError}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleClearLocalStorage}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold self-start whitespace-nowrap transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Clear Local Cache
-                  </button>
-                </div>
-
-                <div className="border-t border-amber-200/60 pt-3.5 flex items-start gap-2 text-xs text-amber-800">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="font-bold">Why is my Supabase table empty but the app says my email already exists?</p>
-                    <p className="text-[11px] text-amber-700 leading-relaxed">
-                      Because the Supabase credentials are missing or failing, your sign-ups were saved locally in your browser cache. When you try to sign up again with the same email, the local cache rejects it, even though your remote Supabase cloud table remains empty. To fix this:
+                      The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to Firestore could not be fully established. 
                     </p>
-                    <ol className="list-decimal pl-4 text-[11px] text-amber-700 space-y-0.5">
-                      <li>Configure your <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> credentials in your development environment.</li>
-                      <li>Click the <strong>Clear Local Cache</strong> button above to empty your browser's local test data.</li>
-                      <li>Try registering again; it will write directly to your cloud Supabase database!</li>
-                    </ol>
+                    {diagnostics.lastError && (
+                      <div className="mt-2 p-2 bg-amber-100/50 rounded-lg text-[11px] font-mono text-amber-900 max-w-3xl break-all">
+                        <strong>Technical Detail:</strong> {diagnostics.lastError}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  onClick={handleClearLocalStorage}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold self-start whitespace-nowrap transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear Local Cache
+                </button>
+              </div>
+
+              <div className="border-t border-amber-200/60 pt-3.5 flex items-start gap-2 text-xs text-amber-800">
+                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold">Why does the app say my email already exists?</p>
+                  <p className="text-[11px] text-amber-700 leading-relaxed">
+                    Sign-ups were saved locally in this browser. Clear the local cache below, then try again so new entries write to Firestore.
+                  </p>
+                  <ol className="list-decimal pl-4 text-[11px] text-amber-700 space-y-0.5">
+                    <li>Confirm Firebase/Firestore access for this project.</li>
+                    <li>Click the <strong>Clear Local Cache</strong> button above.</li>
+                    <li>Try registering again.</li>
+                  </ol>
                   </div>
                 </div>
               </div>

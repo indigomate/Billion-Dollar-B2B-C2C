@@ -195,11 +195,11 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                 </div>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">
-                  {mode === 'login' ? 'Admin Access' : 'Private Beta'}
+                  {mode === 'login' ? 'Sign in' : 'Join HIDI'}
                 </h2>
                 <p className="text-sm font-medium text-gray-500">
                   {mode === 'login' 
-                    ? 'Authorized access only. Public login is currently restricted.' 
+                    ? 'Sign in with your HIDI account to continue.' 
                     : 'Waitlist active. Please join the queue to get early access.'}
                 </p>
               </div>

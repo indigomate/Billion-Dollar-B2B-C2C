@@ -1,6 +1,6 @@
 /**
  * Client-Side Sliding-Window Rate Limiter
- * Protects Supabase Auth and fallback authentication endpoints from brute force and high-frequency attacks.
+ * Protects authentication endpoints from brute force and high-frequency attacks.
  */
 
 interface RateLimitResult {

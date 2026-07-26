@@ -13,6 +13,7 @@ import {
   auth
 } from './firebaseClient'; // Points to our Firebase Client
 import { isAdminEmail } from './admin';
+import { getApiUrl } from './api-config';
 
 // --- TYPES & SCHEMAS ---
 
@@ -503,7 +504,7 @@ export async function syncPendingWaitlist(): Promise<void> {
           await withTimeout(
             retryWithBackoff(
               async () => {
-                const response = await fetch('/api/waitlist/welcome', {
+                const response = await fetch(getApiUrl('/api/waitlist/welcome'), {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json'

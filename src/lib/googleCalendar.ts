@@ -31,6 +31,7 @@ export const signInWithGoogleCalendar = async (): Promise<{ user: User; accessTo
     const provider = new GoogleAuthProvider();
     provider.addScope('https://www.googleapis.com/auth/calendar');
     provider.addScope('https://www.googleapis.com/auth/calendar.events');
+    provider.setCustomParameters({ prompt: 'consent' });
     
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -41,9 +42,16 @@ export const signInWithGoogleCalendar = async (): Promise<{ user: User; accessTo
     setGoogleAccessToken(credential.accessToken);
     return { user: result.user, accessToken: credential.accessToken };
   } catch (error: any) {
-    if (error && (error.code === 'auth/popup-closed-by-user' || String(error).includes('popup-closed-by-user'))) {
+    const code = error?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       console.warn('Google Calendar Sign In notice: The authentication popup was either closed or blocked by browser policy.');
-      throw new Error('Sign-in popup is blocked or was closed. Please grant popup permissions or open HIDI in a new tab.');
+      throw new Error('Sign-in popup was closed. Please try again and keep the popup open.');
+    }
+    if (code === 'auth/popup-blocked') {
+      throw new Error('Popup blocked. Allow popups for hidijobs.com and try again.');
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error('Domain not authorized for Google sign-in. Add hidijobs.com in Firebase Auth settings.');
     }
     console.warn('Google Calendar Sign In Issues:', error?.message || error);
     throw error;

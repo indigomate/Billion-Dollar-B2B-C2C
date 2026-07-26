@@ -234,7 +234,7 @@ export function SuccessAnalyticsChart({ purchasedCount, hasBooking, tokenBalance
       {/* GRAPH CONTAINER */}
       <div className="p-6 bg-gray-50/50">
         <div className="h-64 sm:h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
             {activeChartTab === 'success' ? (
               <AreaChart data={successTrendData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                 <defs>

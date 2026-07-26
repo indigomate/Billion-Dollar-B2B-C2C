@@ -1,10 +1,6 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    match /{document=**} {
-      allow read, write: if false;
-    }
 
     function isSignedIn() {
       return request.auth != null;
@@ -136,7 +132,7 @@ service cloud.firestore {
 
     match /blueprints/{blueprintId} {
       // Public catalog reads (landing pathway + seeker marketplace)
-      allow read: if blueprintId.size() <= 128;
+      allow get, list: if true;
 
       allow create: if isSignedIn()
         && blueprintId.size() <= 128

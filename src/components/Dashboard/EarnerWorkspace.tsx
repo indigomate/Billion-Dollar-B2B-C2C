@@ -119,7 +119,7 @@ export function EarnerWorkspace({
   const maxVideoBytes = isPlusSubscriber ? 1073741824 : 52428800; // 1GB or 50MB
   const videoLimitLabel = isPlusSubscriber ? "1GB Max" : "50MB Max";
 
-  // --- LIVE BILLING UPGRADE (Paddle/Stripe with sandbox fallback) ---
+  // --- LIVE BILLING UPGRADE (Stripe/Paddle hosted checkout) ---
   const handleUpgrade = async () => {
     triggerToast("🟢 Opening HIDI Plus checkout...");
     try {
@@ -128,8 +128,8 @@ export function EarnerWorkspace({
         triggerToast("❌ Sign in required to upgrade.");
         return;
       }
-      const preferredProvider = (import.meta as any).env?.VITE_PAYMENT_PROVIDER || 'paddle';
-      const res = await fetch('/api/billing/checkout', {
+      const preferredProvider = (import.meta as any).env?.VITE_PAYMENT_PROVIDER || 'stripe';
+      const res = await fetch(getApiUrl('/api/billing/checkout'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -142,30 +142,20 @@ export function EarnerWorkspace({
           amount: 29,
           currency: 'USD',
           earnerId: auth.currentUser?.uid || '',
+          successUrl: `${window.location.origin}/dashboard?purchase=success&product=hidi_plus`,
+          cancelUrl: `${window.location.origin}/dashboard?purchase=cancelled`,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        triggerToast(data?.error || "❌ Checkout unavailable. Try again shortly.");
+        return;
+      }
       if (data.mode === 'live' && data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
         return;
       }
-
-      // Sandbox fallback: grant Plus locally + profile flag
-      const profileStr = localStorage.getItem('hidi_user_profile');
-      if (profileStr) {
-        const profile = JSON.parse(profileStr);
-        profile.subscription_status = 'plus_subscriber';
-        profile.subscriptionStatus = 'plus_subscriber';
-        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-      }
-      if (onUpdateProfile) {
-        onUpdateProfile({
-          ...userProfile,
-          subscription_status: 'plus_subscriber',
-          subscriptionStatus: 'plus_subscriber',
-        });
-      }
-      triggerToast("🎉 HIDI Plus activated (sandbox). Add Paddle/Stripe keys for live billing.");
+      triggerToast("❌ Live checkout is required. Payment provider is not ready.");
     } catch (e) {
       console.error(e);
       triggerToast("❌ Failed to start upgrade checkout");
@@ -1247,7 +1237,7 @@ export function EarnerWorkspace({
 
               {/* Chart container */}
               <div className="w-full h-[240px] sm:h-[300px]" id="recharts-wrapper-box">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
                   <AreaChart data={chartData} margin={{ top: 15, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorEarnings" x1="0" y1="0" x2="0" y2="1">

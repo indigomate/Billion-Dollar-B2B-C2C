@@ -136,8 +136,8 @@ export function InteractiveSandbox() {
   // Preloaded rich high-fidelity blueprint profiles
   const predefinedBlueprints: Blueprint[] = useMemo(() => [
     {
-      id: 'stripe-staff',
-      company: 'Stripe',
+      id: 'global-staff',
+      company: 'Global Tech',
       role: 'Staff Systems Architect',
       category: 'Tech',
       tag: 'Scale & Databases',
@@ -178,7 +178,7 @@ export function InteractiveSandbox() {
               <div className="absolute right-3 top-3">
                 <button 
                   onClick={() => handleCopy(
-                    "Hey [Name], loved your writeup on Stripe's ledger migration. I recently led a zero-downtime Postgres shard splitting project that handled 2.4M peak writes/sec, and observed similar synchronization trade-offs. Would love to share our short slide deck and discuss how your current infrastructure handles event consistency.",
+                    "Hey [Name], loved your writeup on the ledger migration. I recently led a zero-downtime Postgres shard splitting project that handled 2.4M peak writes/sec, and observed similar synchronization trade-offs. Would love to share our short slide deck and discuss how your current infrastructure handles event consistency.",
                     'pitch_eng'
                   )}
                   className="p-1.5 rounded-md hover:bg-gray-200/60 transition-colors text-gray-500 hover:text-gray-900 cursor-pointer"
@@ -188,7 +188,7 @@ export function InteractiveSandbox() {
               </div>
               <p className="text-emerald-700 font-semibold mb-1">// Direct Cold Value Loop</p>
               <p className="text-gray-600">
-                "Hey [Name], loved your writeup on Stripe's ledger migration. I recently led a zero-downtime Postgres shard splitting project... [Click Copy to grab full sequence]"
+                "Hey [Name], loved your writeup on the ledger migration. I recently led a zero-downtime Postgres shard splitting project... [Click Copy to grab full sequence]"
               </p>
             </div>
           )
@@ -816,7 +816,7 @@ export function InteractiveSandbox() {
                           setSelectedBlueprintId('custom-generated');
                         }
                       }}
-                      placeholder="Search (e.g., Stripe, Amazon, Deloitte...)"
+                      placeholder="Search (e.g., Amazon, Deloitte, McKinsey...)"
                       className="w-full pl-10 pr-9 py-2.5 bg-gray-50 border border-gray-200/80 rounded-xl text-xs font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#107A65]/10 focus:border-[#107A65] transition-all"
                     />
                     {searchQuery && (

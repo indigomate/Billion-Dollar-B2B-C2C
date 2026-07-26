@@ -1652,12 +1652,12 @@ export function Onboarding() {
             />
           </div>
 
-          {/* Supabase Live Sync Header */}
+          {/* Progress header */}
           <div className="px-7 sm:px-12 pt-6 pb-2 border-b border-gray-50 flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Step {step} of {maxSteps}</span>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50/50 border border-emerald-100/50">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[9px] font-bold text-emerald-800 uppercase tracking-wider">Supabase Live Sync</span>
+              <span className="text-[9px] font-bold text-emerald-800 uppercase tracking-wider">Live Sync</span>
             </div>
           </div>
 
@@ -1665,7 +1665,7 @@ export function Onboarding() {
             <div className="bg-emerald-50 border-b border-emerald-100 px-7 sm:px-12 py-2.5 flex items-center justify-between text-[11px] text-[#107A65] font-semibold">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#107A65] shrink-0" />
-                <span>Pre-configured profile with Sandbox search: <strong className="font-extrabold text-[#0E5B4C]">{formData.sandboxBlueprintName}</strong></span>
+                <span>Pre-filled from your pathway: <strong className="font-extrabold text-[#0E5B4C]">{formData.sandboxBlueprintName}</strong></span>
               </span>
               <button 
                 onClick={() => {
@@ -1694,7 +1694,7 @@ export function Onboarding() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest">Saving choices to Supabase</h4>
+                  <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest">Saving your profile</h4>
                   <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Synchronizing secure user collection...</p>
                 </div>
               </motion.div>

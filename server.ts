@@ -62,9 +62,12 @@ async function verifyFirebaseIdToken(token: string): Promise<DecodedToken | null
     if (parts.length !== 3) return null;
 
     const [headerB64, payloadB64, signatureB64] = parts;
-    
-    const header = JSON.parse(Buffer.from(headerB64, "base64").toString("utf-8"));
-    const payload: DecodedToken = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf-8"));
+
+    const decodePart = (part: string) =>
+      Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
+
+    const header = JSON.parse(decodePart(headerB64));
+    const payload: DecodedToken = JSON.parse(decodePart(payloadB64));
 
     const nowInSecs = Math.floor(Date.now() / 1000);
     if (payload.exp < nowInSecs) {
@@ -111,6 +114,25 @@ async function verifyFirebaseIdToken(token: string): Promise<DecodedToken | null
   }
 }
 
+async function authenticateBearer(req: any): Promise<(DecodedToken & { uid?: string }) | null> {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.substring(7);
+  const adminDecoded = await verifyIdTokenAdmin(token);
+  if (adminDecoded) {
+    return {
+      iss: String(adminDecoded.iss || ""),
+      aud: String(adminDecoded.aud || ""),
+      sub: adminDecoded.uid,
+      uid: adminDecoded.uid,
+      email: String(adminDecoded.email || ""),
+      email_verified: Boolean(adminDecoded.email_verified),
+      exp: Number(adminDecoded.exp || 0),
+    };
+  }
+  return verifyFirebaseIdToken(token);
+}
+
 async function requireAdmin(req: any, res: any, next: any) {
   try {
     const authHeader = req.headers.authorization || "";
@@ -140,13 +162,7 @@ async function requireAdmin(req: any, res: any, next: any) {
 
 async function requireAuth(req: any, res: any, next: any) {
   try {
-    const authHeader = req.headers.authorization || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Unauthorized: Missing auth token" });
-    }
-    const token = authHeader.substring(7);
-    const adminDecoded = await verifyIdTokenAdmin(token);
-    const decoded = adminDecoded || await verifyFirebaseIdToken(token);
+    const decoded = await authenticateBearer(req);
     if (!decoded) {
       return res.status(401).json({ error: "Unauthorized: Invalid token" });
     }
@@ -165,6 +181,8 @@ const allowedOrigins = [
   process.env.APP_URL,
   process.env.FRONTEND_URL,
   process.env.VITE_APP_URL,
+  "https://hidijobs.com",
+  "https://www.hidijobs.com",
   "http://localhost:3000",
   "http://localhost:5173",
   "http://127.0.0.1:3000",
@@ -274,6 +292,7 @@ if (process.env.NODE_ENV === "production") {
         },
       },
       crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     })
   );
 }
@@ -625,13 +644,9 @@ function pushWebhookLog(provider: string, type: string, payloadSummary: string) 
 
 app.post("/api/billing/checkout", async (req, res) => {
   try {
-    const authHeader = req.headers.authorization || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Unauthorized" });
-    }
-    const decoded = await verifyFirebaseIdToken(authHeader.substring(7));
+    const decoded = await authenticateBearer(req);
     if (!decoded) {
-      return res.status(401).json({ error: "Invalid token" });
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
     const {
@@ -646,7 +661,11 @@ app.post("/api/billing/checkout", async (req, res) => {
       cancelUrl,
     } = req.body || {};
 
-    const appUrl = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+    const appUrl =
+      process.env.APP_URL ||
+      process.env.FRONTEND_URL ||
+      process.env.VITE_APP_URL ||
+      "https://hidijobs.com";
     const success = successUrl || `${appUrl}/dashboard?purchase=success&blueprint=${encodeURIComponent(blueprintId || "")}`;
     const cancel = cancelUrl || `${appUrl}/dashboard?purchase=cancelled`;
 
@@ -757,6 +776,12 @@ app.post("/api/billing/checkout", async (req, res) => {
       });
     } catch (paddleErr: any) {
       console.error("[BILLING] Paddle checkout create failed:", paddleErr);
+      if (process.env.NODE_ENV === "production" && process.env.ALLOW_SANDBOX_CHECKOUT !== "true") {
+        return res.status(503).json({
+          error: paddleErr?.message || "Payment provider failed",
+          mode: "unavailable",
+        });
+      }
       return res.json({
         mode: "sandbox",
         message: paddleErr?.message || "Paddle checkout failed — falling back to sandbox",

@@ -1,8 +1,8 @@
-# Sync local .env + service account JSON to a Render web service.
-# Usage:
-#   set RENDER_API_KEY=rnd_...
-#   set RENDER_SERVICE_ID=srv_...
-#   node scripts/sync-render-env.mjs
+// Sync local .env + service account JSON to a Render web service.
+// Usage:
+//   set RENDER_API_KEY=rnd_...
+//   set RENDER_SERVICE_ID=srv_...
+//   node scripts/sync-render-env.mjs
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';

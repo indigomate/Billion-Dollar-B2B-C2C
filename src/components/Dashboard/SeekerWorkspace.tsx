@@ -467,15 +467,16 @@ export function SeekerWorkspace({
           setBlueprintCatalog(live);
           setCatalogStatus("live");
         } else {
-          setBlueprintCatalog(initialBlueprints);
-          setCatalogStatus("demo");
+          setBlueprintCatalog([]);
+          setCatalogStatus("live");
+          setCatalogError(null);
         }
       })
       .catch((err) => {
         if (cancelled) return;
         console.warn("Live blueprint catalog unavailable:", err);
-        setCatalogError("Live marketplace unavailable — showing demo catalog");
-        setBlueprintCatalog(initialBlueprints);
+        setCatalogError("Marketplace catalog unavailable. Please refresh and try again.");
+        setBlueprintCatalog([]);
         setCatalogStatus("demo");
       });
 
