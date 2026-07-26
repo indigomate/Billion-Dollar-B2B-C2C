@@ -9,6 +9,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
 import { auth } from "../../lib/firebaseClient";
 import { isAdminEmail } from "../../lib/admin";
+import { getApiUrl } from "../../lib/api-config";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -24,14 +25,48 @@ export function AdminWaitlistDashboard() {
   const [verificationQueue, setVerificationQueue] = useState<VerificationRequest[]>([]);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [invitingEmail, setInvitingEmail] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
+    window.setTimeout(() => setToast(null), 4200);
   };
 
-  const handleInvite = (email: string) => {
-    showToast(`Priority invite queued for ${email}`);
+  const handleInvite = async (entry: WaitlistEntry) => {
+    if (!entry?.email) return;
+    setInvitingEmail(entry.email);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        showToast("Sign in required to send invites.");
+        return;
+      }
+      const res = await fetch(getApiUrl("/api/waitlist/invite"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          email: entry.email,
+          full_name: entry.full_name,
+          role: entry.role,
+          target_role: entry.target_role,
+          target_company: entry.target_company,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Invite failed for ${entry.email}`);
+        return;
+      }
+      showToast(`Invite emailed to ${entry.email}`);
+      await fetchEmailLogs();
+    } catch (err: any) {
+      showToast(err?.message || "Invite failed");
+    } finally {
+      setInvitingEmail(null);
+    }
   };
 
   useEffect(() => {
@@ -43,7 +78,7 @@ export function AdminWaitlistDashboard() {
   const fetchEmailLogs = async () => {
     try {
       const token = await auth.currentUser?.getIdToken();
-      const res = await fetch("/api/waitlist/welcome-logs", {
+      const res = await fetch(getApiUrl("/api/waitlist/welcome-logs"), {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -61,7 +96,7 @@ export function AdminWaitlistDashboard() {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
         const token = await auth.currentUser?.getIdToken();
-        const res = await fetch("/api/waitlist/clear-logs", { 
+        const res = await fetch(getApiUrl("/api/waitlist/clear-logs"), { 
           method: "POST",
           headers: {
             "Authorization": `Bearer ${token}`
@@ -634,10 +669,11 @@ export function AdminWaitlistDashboard() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <button
-                          onClick={() => handleInvite(entry.email)}
-                          className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
+                          onClick={() => handleInvite(entry)}
+                          disabled={invitingEmail === entry.email}
+                          className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors disabled:opacity-50"
                         >
-                          Invite
+                          {invitingEmail === entry.email ? "Sending…" : "Invite"}
                         </button>
                       </td>
                     </tr>

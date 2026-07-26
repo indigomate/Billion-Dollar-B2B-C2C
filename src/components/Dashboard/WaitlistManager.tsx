@@ -5,6 +5,8 @@ import {
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, Info, Trash2
 } from "lucide-react";
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
+import { getApiUrl } from "../../lib/api-config";
+import { auth } from "../../lib/firebaseClient";
 
 export function WaitlistManager() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
@@ -16,15 +18,47 @@ export function WaitlistManager() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [invitingEmail, setInvitingEmail] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
+    window.setTimeout(() => setToast(null), 4200);
   };
 
-  const handleInvite = (email: string) => {
-    // Non-blocking UX — never use alert() (blocks main thread / tanks INP).
-    showToast(`Priority invite queued for ${email}`);
+  const handleInvite = async (entry: WaitlistEntry) => {
+    if (!entry?.email) return;
+    setInvitingEmail(entry.email);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        showToast("Sign in required to send invites.");
+        return;
+      }
+      const res = await fetch(getApiUrl("/api/waitlist/invite"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          email: entry.email,
+          full_name: entry.full_name,
+          role: entry.role,
+          target_role: entry.target_role,
+          target_company: entry.target_company,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Invite failed for ${entry.email}`);
+        return;
+      }
+      showToast(`Invite emailed to ${entry.email}`);
+    } catch (err: any) {
+      showToast(err?.message || "Invite failed");
+    } finally {
+      setInvitingEmail(null);
+    }
   };
 
   const fetchEntries = async (showRefreshIndicator = false) => {
@@ -445,8 +479,9 @@ export function WaitlistManager() {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <button
-                        onClick={() => handleInvite(entry.email)}
-                        className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
+                        onClick={() => handleInvite(entry)}
+                        disabled={invitingEmail === entry.email}
+                        className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors disabled:opacity-50"
                       >
                         Invite
                       </button>
@@ -504,10 +539,11 @@ export function WaitlistManager() {
 
                 <div className="flex items-center justify-end">
                   <button
-                    onClick={() => handleInvite(entry.email)}
-                    className="w-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all"
+                    onClick={() => handleInvite(entry)}
+                    disabled={invitingEmail === entry.email}
+                    className="w-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all disabled:opacity-50"
                   >
-                    Send Invitation
+                    {invitingEmail === entry.email ? "Sending…" : "Send Invitation"}
                   </button>
                 </div>
               </div>

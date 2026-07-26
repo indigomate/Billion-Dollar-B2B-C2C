@@ -326,6 +326,7 @@ app.get("/api/health", (req, res) => {
     paddle: Boolean(process.env.PADDLE_API_KEY && process.env.PADDLE_API_KEY !== "dummy_key"),
     stripe: Boolean(process.env.STRIPE_SECRET_KEY),
     email: Boolean(process.env.SENDGRID_API_KEY || process.env.POSTMARK_SERVER_TOKEN),
+    fromEmail: process.env.FROM_EMAIL || null,
   });
 });
 
@@ -478,11 +479,31 @@ async function dispatchTransactionalEmail(opts: {
   body: string;
   fullName?: string;
   type?: string;
-}): Promise<AutomatedEmailLog> {
-  const fromEmail = process.env.FROM_EMAIL || "noreply@hidi.marketplace";
+}): Promise<AutomatedEmailLog & { error?: string }> {
+  const fromEmail = process.env.FROM_EMAIL || "noreply@hidijobs.com";
   const fromName = process.env.FROM_NAME || "HIDI";
   let provider = "none";
   let status: AutomatedEmailLog["status"] = "logged_only";
+  let errorMessage: string | undefined;
+
+  const safeBody = opts.body.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const htmlBody = `<!DOCTYPE html>
+<html><body style="margin:0;padding:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+        <tr><td style="background:#0B2530;padding:20px 24px;">
+          <div style="color:#fff;font-size:18px;font-weight:800;letter-spacing:0.04em;">HIDI</div>
+          <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Insider career marketplace</div>
+        </td></tr>
+        <tr><td style="padding:24px;font-size:14px;line-height:1.6;white-space:pre-wrap;">${safeBody}</td></tr>
+        <tr><td style="padding:0 24px 24px;font-size:12px;color:#64748b;">
+          <a href="https://hidijobs.com" style="color:#0f766e;font-weight:700;text-decoration:none;">Open HIDI →</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
 
   try {
     if (process.env.SENDGRID_API_KEY) {
@@ -496,10 +517,11 @@ async function dispatchTransactionalEmail(opts: {
         body: JSON.stringify({
           personalizations: [{ to: [{ email: opts.to }] }],
           from: { email: fromEmail, name: fromName },
+          reply_to: { email: fromEmail, name: fromName },
           subject: opts.subject,
           content: [
             { type: "text/plain", value: opts.body },
-            { type: "text/html", value: `<pre style="font-family:Inter,Arial,sans-serif;white-space:pre-wrap">${opts.body.replace(/</g, "&lt;")}</pre>` },
+            { type: "text/html", value: htmlBody },
           ],
         }),
       });
@@ -522,7 +544,7 @@ async function dispatchTransactionalEmail(opts: {
           To: opts.to,
           Subject: opts.subject,
           TextBody: opts.body,
-          HtmlBody: `<pre style="font-family:Inter,Arial,sans-serif;white-space:pre-wrap">${opts.body.replace(/</g, "&lt;")}</pre>`,
+          HtmlBody: htmlBody,
           MessageStream: "outbound",
         }),
       });
@@ -536,27 +558,24 @@ async function dispatchTransactionalEmail(opts: {
       status = "logged_only";
       provider = "console";
     }
-  } catch (sendErr) {
+  } catch (sendErr: any) {
     console.error("[EMAIL] Provider dispatch failed:", sendErr);
     status = "failed";
+    errorMessage = sendErr?.message || String(sendErr);
   }
 
-  const emailLog: AutomatedEmailLog = {
+  const emailLog: AutomatedEmailLog & { error?: string } = {
     id: `EML-${Math.floor(100000 + Math.random() * 900000)}`,
     email: opts.to,
     fullName: opts.fullName || "",
     subject: opts.subject,
     body: opts.body,
     sentAt: new Date().toISOString(),
-    status: status === "delivered" ? "delivered" : status === "failed" ? "failed" : "dispatched",
+    status,
     provider,
     type: opts.type || "transactional",
+    error: errorMessage,
   };
-
-  // Normalize status for existing admin UI expectations
-  if (status === "logged_only") {
-    emailLog.status = "dispatched";
-  }
 
   automatedEmailLogs.unshift(emailLog);
   if (automatedEmailLogs.length > 500) automatedEmailLogs.length = 500;
@@ -606,7 +625,7 @@ Target/Current Company: ${userTargetCompany}
 In corporate/expert style, outline how HIDI enables users to copy placement blueprints and secure mentorship safely without employment leakage. Include 2-3 specific custom tips or words of encouragement for someone targeting the "${userTargetRole}" role at "${userTargetCompany}". Keep the tone premium, respectful, and encouraging. Respond with ONLY the email body in clear text paragraphs (no html tags, markdown headers or standard sign-offs; just the main email content).`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.5-flash",
+          model: "gemini-2.0-flash",
           contents: [{ role: "user", parts: [{ text: prompt }] }],
         });
 
@@ -658,7 +677,7 @@ The HIDI Executive Team`;
       type: "waitlist_welcome",
     });
 
-    console.log(`[EMAIL AUTOMATION DISPATCHED] Welcome message to ${sanitizedEmail} via ${emailLog.provider}`);
+    console.log(`[EMAIL AUTOMATION DISPATCHED] Welcome message to ${sanitizedEmail} via ${emailLog.provider} (${emailLog.status})`);
 
     // Persist email log when Admin SDK is available (survives restarts / multi-instance)
     try {
@@ -673,10 +692,81 @@ The HIDI Executive Team`;
       console.warn("[EMAIL] Failed to persist email log:", persistErr);
     }
 
+    if (emailLog.status === "failed") {
+      return res.status(502).json({
+        success: false,
+        error: emailLog.error || "Email provider rejected the message. Verify SendGrid sender identity.",
+        emailLog,
+      });
+    }
+
     res.json({ success: true, emailLog });
   } catch (error) {
     console.error("Welcome email automation error:", error);
     res.status(500).json({ error: "Failed to dispatch email automation" });
+  }
+});
+
+/** Admin priority invite — same provider path as welcome, explicit invite copy. */
+app.post("/api/waitlist/invite", requireAdmin, async (req: any, res) => {
+  try {
+    const { email, full_name, role, target_role, target_company } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    const sanitizedEmail = String(email).trim().toLowerCase();
+    const sanitizedName = String(full_name || "HIDI Member").trim();
+    const userRole = role || "seeker";
+    const userTargetRole = target_role || "your target role";
+    const userTargetCompany = target_company || "your target company";
+
+    const subject = `You're invited — HIDI priority access is open`;
+    const body = `Dear ${sanitizedName},
+
+You have a priority invitation to HIDI.
+
+Your waitlist profile (${userRole}) targeting ${userTargetRole} at ${userTargetCompany} is ready for the next step.
+
+Open HIDI and sign in with this email to claim your place:
+https://hidijobs.com/dashboard
+
+If you have any trouble signing in, reply to this email and our team will help.
+
+— The HIDI Team`;
+
+    const emailLog = await dispatchTransactionalEmail({
+      to: sanitizedEmail,
+      subject,
+      body,
+      fullName: sanitizedName,
+      type: "priority_invite",
+    });
+
+    try {
+      const adminApp = getFirebaseAdmin();
+      if (adminApp) {
+        await getFirestore(adminApp).collection("email_logs").add({
+          ...emailLog,
+          type: "priority_invite",
+          invited_by: req.user?.email || "",
+        });
+      }
+    } catch (persistErr) {
+      console.warn("[EMAIL] Failed to persist invite log:", persistErr);
+    }
+
+    if (emailLog.status === "failed") {
+      return res.status(502).json({
+        success: false,
+        error: emailLog.error || "Invite email failed. Verify SendGrid sender identity.",
+        emailLog,
+      });
+    }
+
+    res.json({ success: true, emailLog });
+  } catch (error: any) {
+    console.error("Priority invite email error:", error);
+    res.status(500).json({ error: error?.message || "Failed to send invite" });
   }
 });
 
@@ -708,6 +798,13 @@ Please join 2 minutes early and bring the role/company you are targeting.
       fullName: name,
       type: "session_confirmation",
     });
+    if (emailLog.status === "failed") {
+      return res.status(502).json({
+        success: false,
+        error: emailLog.error || "Email provider rejected the message",
+        emailLog,
+      });
+    }
     res.json({ success: true, emailLog });
   } catch (error) {
     console.error("Session confirmation email error:", error);

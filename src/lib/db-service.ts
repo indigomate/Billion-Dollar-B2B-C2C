@@ -526,7 +526,7 @@ export async function syncPendingWaitlist(): Promise<void> {
               1000,
               `Email API Sync for ${sanitizedEmail}`
             ),
-            5000,
+            15000,
             "Email API sync timed out"
           );
           
