@@ -19,6 +19,7 @@ import { useAuth } from "./hooks/useAuth";
 import { motion, AnimatePresence } from "motion/react";
 import { Loader2 } from "lucide-react";
 import { syncPendingWaitlist } from "./lib/db-service";
+import { isAdminEmail } from "./lib/admin";
 
 export const navigate = (url: string) => {
   window.history.pushState({}, '', url);
@@ -134,7 +135,7 @@ export default function App() {
 
   // 4. Admin route guard: protect admin-only pathways from unauthorized users
   if (path === '/admin' || path === '/admin/waitlist') {
-    if (!user || !profile || profile.email?.toLowerCase() !== "judymissi@gmail.com") {
+    if (!user || !profile || !isAdminEmail(profile.email)) {
       setTimeout(() => navigate('/'), 0);
       return null;
     }

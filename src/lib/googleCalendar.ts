@@ -1,4 +1,4 @@
-import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './supabaseClient';
+import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './firebaseClient';
 
 // Memory cache for active session Google access token
 const CALENDAR_TOKEN_KEY = 'hidi_google_calendar_token';

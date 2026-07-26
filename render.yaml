@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: hidi-api
+    runtime: node
+    plan: starter
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_URL
+        value: https://hidijobs.com
+      - key: FRONTEND_URL
+        value: https://hidijobs.com
+      - key: FROM_EMAIL
+        value: noreply@hidijobs.com
+      - key: FROM_NAME
+        value: HIDI
+      - key: VITE_PAYMENT_PROVIDER
+        value: stripe
+      - key: ALLOW_SANDBOX_CHECKOUT
+        value: "false"
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: CALENDLY_PERSONAL_ACCESS_TOKEN
+        sync: false
+      - key: CALENDLY_WEBHOOK_SIGNING_KEY
+        sync: false

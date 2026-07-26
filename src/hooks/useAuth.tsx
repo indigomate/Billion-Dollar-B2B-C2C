@@ -1,18 +1,16 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { 
-  supabase, 
-  isSupabaseConfigured, 
-  mapSupabaseUser, 
+  mapAuthUser, 
   db, 
   doc, 
   getDoc, 
   setDoc,
   handleFirestoreError, 
   OperationType,
-  signOut as supabaseSignOut,
+  signOut as firebaseSignOut,
   auth,
   onAuthStateChanged
-} from "../lib/supabaseClient";
+} from "../lib/firebaseClient";
 
 export interface UserProfile {
   uid: string;
@@ -55,19 +53,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setUser(userObj);
-
-    if (userObj && userObj.uid === "admin_judy") {
-      const adminProfile: UserProfile = {
-        uid: "admin_judy",
-        email: "judymissi@gmail.com",
-        role: "seeker",
-        fullName: "Judy Administrator",
-        isFirstTimeOnboarding: false
-      };
-      setProfile(adminProfile);
-      localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
-      return;
-    }
 
     try {
       const profileDoc = await getDoc(doc(db, "users", userObj.uid));
@@ -163,7 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
-      await supabaseSignOut(auth);
+      await firebaseSignOut(auth);
     } catch (e) {
       console.error("Failed to sign out from Firebase", e);
     }
@@ -185,16 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const unsubscribeFirebase = onAuthStateChanged(auth, async (fbUser) => {
         let activeUser: any = null;
         if (fbUser) {
-          activeUser = mapSupabaseUser(fbUser);
-        } else {
-          const cachedMockStr = localStorage.getItem("hidi_mock_user");
-          if (cachedMockStr) {
-            try {
-              activeUser = JSON.parse(cachedMockStr);
-            } catch (e) {
-              console.error("Failed to parse cached mock user", e);
-            }
-          }
+          activeUser = mapAuthUser(fbUser);
         }
 
         await syncProfile(activeUser);
@@ -204,19 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // 2. Also listen to auth events for manual/offline logins or state syncing
       const handleMockAuthChange = async () => {
-        let updatedUser: any = null;
-        if (auth.currentUser) {
-          updatedUser = mapSupabaseUser(auth.currentUser);
-        } else {
-          const cachedMockStr = localStorage.getItem("hidi_mock_user");
-          if (cachedMockStr) {
-            try {
-              updatedUser = JSON.parse(cachedMockStr);
-            } catch (e) {
-              console.error("Failed to parse cached mock user", e);
-            }
-          }
-        }
+        const updatedUser = auth.currentUser ? mapAuthUser(auth.currentUser) : null;
         await syncProfile(updatedUser);
       };
 

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
 import pricingData from "../../pricing_tiers.json";
+import { auth } from "../../lib/firebaseClient";
+import { getApiUrl } from "../../lib/api-config";
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -12,6 +14,8 @@ interface CheckoutModalProps {
     guide: string;
     tokensCost: number;
     company: string;
+    earnerId?: string;
+    priceUsd?: number;
   } | null;
   onPaymentSuccess: (blueprintId: string) => void;
 }
@@ -35,6 +39,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [processStep, setProcessStep] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [checkoutMode, setCheckoutMode] = useState<'sandbox' | 'live'>('sandbox');
+  const [providerLabel, setProviderLabel] = useState('Paddle / Stripe');
+  const [runSandboxFlow, setRunSandboxFlow] = useState(false);
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
@@ -98,35 +105,75 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  // Processing simulation sequence
+  // Processing simulation sequence (sandbox fallback)
   const processSteps = [
     'Initiating secure payment gateway connection...',
     'Performing tokenized 3D Secure verification...',
-    'Writing blueprint access token to Supabase users collection...',
-    'Double checking credentials signature matches...'
+    'Writing blueprint access entitlement to Firestore...',
+    'Confirming royalty credit for the insider guide...'
   ];
 
   useEffect(() => {
-    if (isProcessing) {
-      setProcessStep(0);
-      const timer1 = setTimeout(() => setProcessStep(1), 1200);
-      const timer2 = setTimeout(() => setProcessStep(2), 2400);
-      const timer3 = setTimeout(() => setProcessStep(3), 3600);
-      const timer4 = setTimeout(() => {
+    if (!runSandboxFlow) return;
+    setProcessStep(0);
+    const timer1 = setTimeout(() => setProcessStep(1), 1200);
+    const timer2 = setTimeout(() => setProcessStep(2), 2400);
+    const timer3 = setTimeout(() => setProcessStep(3), 3600);
+    const timer4 = setTimeout(async () => {
+      try {
+        await finalizeEntitlement(`sandbox_${Date.now()}`);
         setIsProcessing(false);
+        setRunSandboxFlow(false);
         setIsSuccess(true);
-      }, 4800);
+      } catch (err: any) {
+        setIsProcessing(false);
+        setRunSandboxFlow(false);
+        setErrorMessage(err?.message || 'Failed to unlock blueprint after payment.');
+      }
+    }, 4800);
 
-      return () => {
-        clearTimeout(timer1);
-        clearTimeout(timer2);
-        clearTimeout(timer3);
-        clearTimeout(timer4);
-      };
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      clearTimeout(timer3);
+      clearTimeout(timer4);
+    };
+  }, [runSandboxFlow]);
+
+  const amountUsd = blueprint?.priceUsd ?? (pricingData.pricing_tiers.blueprint_unlock.price / 100);
+
+  const finalizeEntitlement = async (transactionId: string) => {
+    if (!blueprint) return;
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) throw new Error('Sign in required to complete purchase.');
+
+    const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        blueprintId: blueprint.id,
+        blueprintTitle: blueprint.title,
+        amount: amountUsd,
+        earnerId: blueprint.earnerId || '',
+        transactionId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to grant blueprint access');
     }
-  }, [isProcessing]);
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const startSandboxCheckout = () => {
+    setCheckoutMode('sandbox');
+    setIsProcessing(true);
+    setRunSandboxFlow(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
       setErrorMessage('Please enter a valid credit card number.');
@@ -147,6 +194,57 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     setErrorMessage('');
     setIsProcessing(true);
+
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token || !blueprint) {
+        setIsProcessing(false);
+        setErrorMessage('Sign in required to checkout.');
+        return;
+      }
+
+      const preferredProvider = (import.meta as any).env?.VITE_PAYMENT_PROVIDER || 'paddle';
+      const res = await fetch(getApiUrl('/api/billing/checkout'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          provider: preferredProvider,
+          blueprintId: blueprint.id,
+          blueprintTitle: blueprint.title,
+          amount: amountUsd,
+          currency: 'USD',
+          earnerId: blueprint.earnerId || '',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Checkout failed');
+      }
+
+      if (data.mode === 'live' && data.checkoutUrl) {
+        setCheckoutMode('live');
+        setProviderLabel(data.provider === 'stripe' ? 'Stripe' : 'Paddle');
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      if (data.mode === 'unavailable') {
+        setIsProcessing(false);
+        setErrorMessage('Payments are not configured yet. Please try again shortly.');
+        return;
+      }
+
+      setProviderLabel('Sandbox Gateway');
+      startSandboxCheckout();
+    } catch (err: any) {
+      console.warn('Checkout failed:', err);
+      setIsProcessing(false);
+      setErrorMessage(err?.message || 'Checkout unavailable. Please try again.');
+    }
   };
 
   const handleSuccessClose = () => {
@@ -195,8 +293,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">Secure Sandbox Checkout</h3>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Powered by Stripe Connect</p>
+                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">
+                      {checkoutMode === 'live' ? 'Secure Checkout' : 'Secure Checkout'}
+                    </h3>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      Powered by {providerLabel}
+                    </p>
                   </div>
                 </div>
                 {!isProcessing && !isSuccess && (
@@ -226,7 +328,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       Blueprint Access Unlocked Successfully!
                     </p>
                     <p className="text-xs text-gray-500 max-w-sm leading-relaxed mx-auto mt-2">
-                      Your transactional record was synchronized in our secure Supabase schema. You can now access the full application guides, resumes, and interview strategies.
+                      Your purchase entitlement was written to Firestore and the guide royalty ledger. You can now access the full application guides, resumes, and interview strategies.
                     </p>
                   </div>
                   <button

@@ -14,7 +14,7 @@ import {
   doc, 
   setDoc, 
   getDoc
-} from '../../lib/supabaseClient';
+} from '../../lib/firebaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { sanitizeString } from '../../lib/utils';
 import { enforceRateLimit } from '../../lib/rateLimiter';

@@ -1,7 +1,8 @@
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { navigate } from "../../App";
-import { auth, signOut } from "../../lib/supabaseClient";
+import { auth, signOut } from "../../lib/firebaseClient";
+import { isAdminEmail } from "../../lib/admin";
 import { 
   Search, LayoutGrid, Bookmark, Calendar, Wallet, TrendingUp, Settings,
   Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users
@@ -18,7 +19,7 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActiveTab }: SidebarProps) {
   
-  const isAuthorizedUser = userProfile?.email?.toLowerCase() === 'judymissi@gmail.com';
+  const isAuthorizedUser = isAdminEmail(userProfile?.email);
 
   const seekerItems = [
     { icon: LayoutGrid, label: "Overview", id: "dashboard" },

@@ -1,4 +1,4 @@
-import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './supabaseClient';
+import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './firebaseClient';
 
 const GMAIL_TOKEN_KEY = 'hidi_gmail_access_token';
 let cachedGmailToken: string | null = null;

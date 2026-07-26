@@ -48,11 +48,25 @@ import {
   createGoogleMeetSpace 
 } from "../../lib/googleMeet";
 import { GoogleMeetManager } from "./GoogleMeetManager";
-import { auth, onAuthStateChanged, User } from "../../lib/supabaseClient";
-import { VerifiedBadge } from "../ui/Library";
+import { auth, onAuthStateChanged, User } from "../../lib/firebaseClient";
+import { VerifiedBadge, FileUpload } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { WaitlistManager } from "./WaitlistManager";
 import { getApiUrl } from "../../lib/api-config";
+import { uploadUserFile } from "../../lib/storage";
+import { isAdminEmail } from "../../lib/admin";
+import {
+  uploadBlueprint,
+  fetchBlueprintsByGuide,
+  submitVerificationRequest,
+  fetchMyVerificationRequest,
+  reviewVerificationRequest,
+  subscribeEngagementsByRole,
+  subscribeSalesByEarner,
+  recordEngagement,
+  SaleEvent,
+  VettedStatus,
+} from "../../lib/db-service";
 
 interface WorkspaceProps {
   onMenuClick: () => void;
@@ -81,6 +95,7 @@ interface BlueprintAsset {
   downloads: number;
   quality: "Verified" | "Elite Match" | "In Review";
   category: string;
+  documentUrl?: string;
 }
 
 interface TransactionLog {
@@ -104,67 +119,63 @@ export function EarnerWorkspace({
   const maxVideoBytes = isPlusSubscriber ? 1073741824 : 52428800; // 1GB or 50MB
   const videoLimitLabel = isPlusSubscriber ? "1GB Max" : "50MB Max";
 
-  // --- LOCAL ACCOUNT UPGRADE (Billing API Cleared for Rebuild) ---
+  // --- LIVE BILLING UPGRADE (Paddle/Stripe with sandbox fallback) ---
   const handleUpgrade = async () => {
-    triggerToast("🟢 Upgrading account locally...");
-    setTimeout(() => {
-      try {
-        const profileStr = localStorage.getItem('hidi_user_profile');
-        if (profileStr) {
-          const profile = JSON.parse(profileStr);
-          profile.subscription_status = 'plus_subscriber';
-          profile.subscriptionStatus = 'plus_subscriber';
-          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-          triggerToast("🎉 Account successfully upgraded to HIDI Plus!");
-          window.location.reload();
-        } else {
-          triggerToast("❌ Profile not found in local storage.");
-        }
-      } catch (e) {
-        console.error(e);
-        triggerToast("❌ Failed to process mock upgrade");
+    triggerToast("🟢 Opening HIDI Plus checkout...");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        triggerToast("❌ Sign in required to upgrade.");
+        return;
       }
-    }, 800);
+      const preferredProvider = (import.meta as any).env?.VITE_PAYMENT_PROVIDER || 'paddle';
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          provider: preferredProvider,
+          blueprintId: 'hidi_plus',
+          blueprintTitle: 'HIDI Plus Subscription',
+          amount: 29,
+          currency: 'USD',
+          earnerId: auth.currentUser?.uid || '',
+        }),
+      });
+      const data = await res.json();
+      if (data.mode === 'live' && data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      // Sandbox fallback: grant Plus locally + profile flag
+      const profileStr = localStorage.getItem('hidi_user_profile');
+      if (profileStr) {
+        const profile = JSON.parse(profileStr);
+        profile.subscription_status = 'plus_subscriber';
+        profile.subscriptionStatus = 'plus_subscriber';
+        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+      }
+      if (onUpdateProfile) {
+        onUpdateProfile({
+          ...userProfile,
+          subscription_status: 'plus_subscriber',
+          subscriptionStatus: 'plus_subscriber',
+        });
+      }
+      triggerToast("🎉 HIDI Plus activated (sandbox). Add Paddle/Stripe keys for live billing.");
+    } catch (e) {
+      console.error(e);
+      triggerToast("❌ Failed to start upgrade checkout");
+    }
   };
 
   const [bioText, setBioText] = useState("Successfully managed job placement from Lagos, Nigeria to London, UK under standard Tech Nation Tier 1 Global Talent Visa routing.");
   
   // --- STATE MANAGEMENT ---
-  const [seekerList, setSeekerList] = useState<SeekerTrack[]>([
-    {
-      id: "S-101",
-      name: "Dev Patel",
-      origin: "India",
-      destination: "UK",
-      bookingType: "1-on-1 Mock Vetting Screening",
-      accomplishment: "CV Passed Screener",
-      reviewScore: 5,
-      reviewText: "The UK Tier 2 visa insight saved me months of research. Incredible preparation mock.",
-      dateString: "June 18, 2026"
-    },
-    {
-      id: "S-102",
-      name: "Mei-Ling Zhou",
-      origin: "Singapore",
-      destination: "USA",
-      bookingType: "CV Structural Analysis",
-      accomplishment: "Interview Match",
-      reviewScore: 5,
-      reviewText: "Critique was laser-focused on enterprise requirements. Highly recommended review.",
-      dateString: "June 14, 2026"
-    },
-    {
-      id: "S-103",
-      name: "Carlos Mendoza",
-      origin: "Mexico",
-      destination: "Canada",
-      bookingType: "1-on-1 Mock Vetting Screening",
-      accomplishment: "Processing Initial Application",
-      reviewScore: 4,
-      reviewText: "Solid strategy call. Clear steps given for the next steps of recruitment.",
-      dateString: "June 09, 2026"
-    }
-  ]);
+  const [seekerList, setSeekerList] = useState<SeekerTrack[]>([]);
 
   // --- GOOGLE CALENDAR ACTIONS & STATE ---
   const [googleUser, setGoogleUser] = useState<User | null>(auth.currentUser);
@@ -566,10 +577,112 @@ export function EarnerWorkspace({
   }, []);
 
   const [blueprintList, setBlueprintList] = useState<BlueprintAsset[]>([]);
+  const [newBlueprintFile, setNewBlueprintFile] = useState<File | null>(null);
+  const [isPublishingBlueprint, setIsPublishingBlueprint] = useState(false);
+  const [vettingProofFile, setVettingProofFile] = useState<File | null>(null);
+  const [activeVerificationId, setActiveVerificationId] = useState<string | null>(null);
+  const isAdminUser = isAdminEmail(userProfile?.email || auth.currentUser?.email);
 
   useEffect(() => {
-    // Blueprints would be fetched from Firestore here
-  }, []);
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+
+    fetchBlueprintsByGuide(uid)
+      .then((rows) => {
+        setBlueprintList(
+          rows.map((b) => ({
+            id: b.blueprint_id,
+            name: b.role_title,
+            downloads: b.downloads || 0,
+            quality: (b.quality as BlueprintAsset["quality"]) || "Verified",
+            category: b.category || "General",
+            documentUrl: b.blueprint_document_url,
+          }))
+        );
+      })
+      .catch((err) => console.warn("Failed to load earner blueprints:", err));
+
+    fetchMyVerificationRequest(uid)
+      .then((req) => {
+        if (!req) return;
+        setActiveVerificationId(req.id);
+        setVettedStatus(req.status === "approved" ? "approved" : req.status === "rejected" ? "rejected" : "pending");
+        setVettingTrack(req.track || "Tech Nation Visa Guide");
+        setVettingProofName(req.proof_name || "");
+        setVettingNotes(req.notes || "");
+      })
+      .catch(() => {});
+  }, [auth.currentUser?.uid]);
+
+  // Live booking + sale listeners
+  useEffect(() => {
+    const uid = googleUser?.uid || auth.currentUser?.uid;
+    if (!uid) return;
+    let lastSaleId: string | null = null;
+    let lastBookingId: string | null = null;
+
+    const unsubEngagements = subscribeEngagementsByRole(uid, "earner", (rows) => {
+      const mapped: SeekerTrack[] = rows.map((e) => ({
+        id: e.engagement_id,
+        name: e.seeker_name || "Seeker",
+        origin: e.origin || "—",
+        destination: e.destination || "—",
+        bookingType: e.booking_type || "1-on-1 Session",
+        accomplishment:
+          e.milestone_status === "interview_secured"
+            ? "Interview Match"
+            : e.milestone_status === "cv_passed_screener"
+            ? "CV Passed Screener"
+            : "Processing Initial Application",
+        reviewScore: e.review_stars || 5,
+        reviewText: e.review_text_feedback || "Live booking from realtime listener.",
+        dateString: new Date(e.created_at).toLocaleDateString(),
+      }));
+      setSeekerList(mapped);
+
+      const newest = rows[0];
+      if (newest && newest.engagement_id !== lastBookingId) {
+        lastBookingId = newest.engagement_id;
+        const timestamp = new Date(newest.created_at).toLocaleTimeString();
+        setWebhookLogs((prev) => {
+          const line = `[Live ${timestamp}] Booking: ${newest.seeker_name || "Seeker"} — ${newest.booking_type}`;
+          return [line, ...prev].slice(0, 40);
+        });
+        setToastMessage(`🔔 New booking: ${newest.seeker_name || "Seeker"}`);
+        setTimeout(() => setToastMessage(null), 3500);
+      }
+    });
+
+    const unsubSales = subscribeSalesByEarner(uid, (sales: SaleEvent[]) => {
+      const credits = sales.map((s) => ({
+        id: s.id,
+        desc: `${s.blueprint_title || "Blueprint"} purchase royalty`,
+        amount: s.amount,
+        type: "credit" as const,
+        date: new Date(s.created_at).toLocaleDateString(),
+      }));
+      setLedgerLogs((prev) => {
+        const payoutRows = prev.filter((p) => p.type === "payout");
+        return [...credits, ...payoutRows];
+      });
+      const total = sales.reduce((sum, s) => sum + (s.amount || 0), 0);
+      if (!payoutRequested) {
+        setEarningsBalance(total);
+      }
+
+      const latest = sales[0];
+      if (latest && latest.id !== lastSaleId) {
+        lastSaleId = latest.id;
+        setToastMessage(`💰 Live sale: ${latest.blueprint_title || "Blueprint"} (+$${latest.amount.toFixed(2)})`);
+        setTimeout(() => setToastMessage(null), 3500);
+      }
+    });
+
+    return () => {
+      unsubEngagements();
+      unsubSales();
+    };
+  }, [googleUser?.uid]);
 
   // Vetting Status Credentials (Interactive States)
   const [linkedinVerified, setLinkedinVerified] = useState(true);
@@ -577,35 +690,78 @@ export function EarnerWorkspace({
   const [webhookConnected, setWebhookConnected] = useState(true);
 
   // HIDI Vetted Status System state
-  const [vettedStatus, setVettedStatus] = useState<"not_requested" | "pending" | "approved" | "rejected">(
-    userProfile?.vettedStatus || (userProfile?.profile_verified ? "approved" : "not_requested")
+  const [vettedStatus, setVettedStatus] = useState<VettedStatus>(
+    userProfile?.vettedStatus || userProfile?.vetted_status || (userProfile?.profile_verified ? "approved" : "not_requested")
   );
   const [vettingTrack, setVettingTrack] = useState("Tech Nation Visa Guide");
   const [vettingProofName, setVettingProofName] = useState("");
   const [vettingNotes, setVettingNotes] = useState("");
   const [isSubmittingVetting, setIsSubmittingVetting] = useState(false);
 
-  const handleUpdateVettedStatus = (status: "not_requested" | "pending" | "approved" | "rejected") => {
+  const handleUpdateVettedStatus = (status: VettedStatus) => {
     setVettedStatus(status);
     if (onUpdateProfile) {
       onUpdateProfile({
         ...userProfile,
         vettedStatus: status,
-        profile_verified: status === "approved"
+        vetted_status: status,
+        profile_verified: status === "approved",
+        badge_visible: status === "approved",
       });
     }
   };
 
-  // Earnings balance ledger
-  const [earningsBalance, setEarningsBalance] = useState(320.00);
+  const handleSubmitVettingRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    const uid = googleUser?.uid || auth.currentUser?.uid;
+    if (!uid) {
+      triggerToast("⚠️ Sign in required to submit verification.");
+      return;
+    }
+    if (!vettingProofFile && !vettingProofName) {
+      triggerToast("⚠️ Please upload a visa stamp, offer letter, or passport record document!");
+      return;
+    }
+    if (!vettingNotes.trim()) {
+      triggerToast("⚠️ Please add a short expert narrative.");
+      return;
+    }
+
+    setIsSubmittingVetting(true);
+    try {
+      let proofUrl = "";
+      let proofName = vettingProofName;
+      if (vettingProofFile) {
+        const uploaded = await uploadUserFile(vettingProofFile, "verification");
+        proofUrl = uploaded.url;
+        proofName = vettingProofFile.name;
+        setVettingProofName(proofName);
+      }
+      const requestId = await submitVerificationRequest({
+        uid,
+        email: userProfile?.email || auth.currentUser?.email || "",
+        track: vettingTrack,
+        proof_url: proofUrl,
+        proof_name: proofName,
+        notes: vettingNotes.trim(),
+      });
+      setActiveVerificationId(requestId);
+      handleUpdateVettedStatus("pending");
+      triggerToast("⏳ Verification request submitted to Trust & Safety.");
+    } catch (err: any) {
+      console.error(err);
+      triggerToast(`❌ ${err?.message || "Failed to submit verification request"}`);
+    } finally {
+      setIsSubmittingVetting(false);
+    }
+  };
+
+  // Earnings balance ledger — start at 0; live sales listener fills real data
+  const [earningsBalance, setEarningsBalance] = useState(0);
   const [payoutRequested, setPayoutRequested] = useState(false);
   
   // Ledger History list
-  const [ledgerLogs, setLedgerLogs] = useState<TransactionLog[]>([
-    { id: "TX-901", desc: "Meta L6 Product Blueprint purchase royalty", amount: 15.00, type: "credit", date: "June 19, 2026" },
-    { id: "TX-902", desc: "Consultation payout: Mei-Ling Zhou (CV Analysis)", amount: 120.00, type: "credit", date: "June 15, 2026" },
-    { id: "TX-903", desc: "Consultation payout: Dev Patel Mock Interview Prep", amount: 185.00, type: "credit", date: "June 14, 2026" },
-  ]);
+  const [ledgerLogs, setLedgerLogs] = useState<TransactionLog[]>([]);
 
   // Search/Filters states
   const [traineeQuery, setTraineeQuery] = useState("");
@@ -725,35 +881,63 @@ export function EarnerWorkspace({
       triggerToast("⚠️ Blueprint Name is required!");
       return;
     }
+    const uid = googleUser?.uid || auth.currentUser?.uid;
+    if (!uid) {
+      triggerToast("⚠️ Sign in required to publish blueprints.");
+      return;
+    }
 
+    setIsPublishingBlueprint(true);
     try {
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      const newId = `B-${Date.now().toString().slice(-3)}`;
+      let documentUrl = "";
+      if (newBlueprintFile) {
+        const uploaded = await uploadUserFile(newBlueprintFile, "blueprints");
+        documentUrl = uploaded.url;
+      }
+
+      const newId = await uploadBlueprint({
+        guide_id: uid,
+        role_title: newBlueprintName.trim(),
+        company_name: userProfile?.currentCompany || userProfile?.onboardingData?.employer || "",
+        destination_country: userProfile?.onboardingData?.destination || "Global",
+        blueprint_document_url: documentUrl,
+        blueprint_status: "active",
+        category: newBlueprintCategory,
+        experience_min: 0,
+        experience_max: 20,
+        quality: "Verified",
+        downloads: 0,
+        token_price: 15,
+      });
+
       setBlueprintList([{
         id: newId,
-        name: newBlueprintName,
+        name: newBlueprintName.trim(),
         downloads: 0,
         quality: "Verified",
-        category: newBlueprintCategory
+        category: newBlueprintCategory,
+        documentUrl,
       }, ...blueprintList]);
       
       setShowAddBlueprint(false);
-      triggerToast(`📂 Created blueprint "${newBlueprintName}" successfully.`);
+      triggerToast(`📂 Published blueprint "${newBlueprintName}" to cloud storage.`);
       setNewBlueprintName("");
-    } catch (err) {
+      setNewBlueprintFile(null);
+    } catch (err: any) {
       console.error(err);
-      triggerToast("❌ Failed to save blueprint");
+      triggerToast(`❌ ${err?.message || "Failed to save blueprint"}`);
+    } finally {
+      setIsPublishingBlueprint(false);
     }
   };
 
-  // Webhook custom simulator trigger
-  const handleSimulateBooking = () => {
+  // Persist a real engagement (and optionally simulate Calendly-style webhook traffic)
+  const handleSimulateBooking = async () => {
     if (!webhookConnected) {
       triggerToast("❌ Webhook simulator disabled. Connect Calendly integration webhook first.");
       return;
     }
+    const uid = googleUser?.uid || auth.currentUser?.uid;
     const randomSeekers = [
       { name: "John Bradley", origin: "Nigeria", destination: "Canada", type: "CV Structural Analysis" },
       { name: "Aria Tanaka", origin: "Japan", destination: "USA", type: "1-on-1 Mock Vetting Screening" },
@@ -762,10 +946,31 @@ export function EarnerWorkspace({
     const chosen = randomSeekers[Math.floor(Math.random() * randomSeekers.length)];
     
     const timestamp = new Date().toLocaleTimeString();
-    const mockLog = `[Calendly Webhook ${timestamp}] Recieved slot selection from: ${chosen.name} (${chosen.origin})`;
+    const mockLog = `[Calendly Webhook ${timestamp}] Received slot selection from: ${chosen.name} (${chosen.origin})`;
     setWebhookLogs(prev => [mockLog, ...prev]);
 
-    // Add to seeker tracing database live!
+    if (uid) {
+      try {
+        await recordEngagement({
+          seeker_id: uid,
+          earner_id: uid,
+          seeker_name: chosen.name,
+          origin: chosen.origin,
+          destination: chosen.destination,
+          scheduling_url: "https://calendly.com/hidi-demo",
+          booking_type: chosen.type,
+          milestone_status: "application_submitted",
+          created_at: new Date().toISOString(),
+          source: "webhook",
+          gross_booking: 120,
+        });
+        triggerToast(`🔔 Live booking recorded for ${chosen.name}!`);
+        return;
+      } catch (err) {
+        console.warn("Failed to persist engagement, falling back to local row:", err);
+      }
+    }
+
     const newTrack: SeekerTrack = {
       id: `S-${Date.now().toString().slice(-3)}`,
       name: chosen.name,
@@ -908,7 +1113,7 @@ export function EarnerWorkspace({
         )}
 
         {activeTab === "waitlist" && (
-          userProfile?.email?.toLowerCase() === 'judymissi@gmail.com' ? <WaitlistManager /> : null
+          isAdminEmail(userProfile?.email) ? <WaitlistManager /> : null
         )}
 
         {/* =========================================
@@ -2322,20 +2527,7 @@ export function EarnerWorkspace({
               {/* Requirements & Submission Form */}
               <div className="border-t border-gray-100 p-6 bg-gray-50/50">
                 {vettedStatus === "not_requested" && (
-                  <form onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!vettingProofName) {
-                      triggerToast("⚠️ Please provide a visa stamp, offer letter, or passport record document!");
-                      return;
-                    }
-                    setIsSubmittingVetting(true);
-                    triggerToast("📤 Dispatched vetting documents to trust panel...");
-                    setTimeout(() => {
-                      setIsSubmittingVetting(false);
-                      handleUpdateVettedStatus("pending");
-                      triggerToast("⏳ Verification request successfully submitted!");
-                    }, 1200);
-                  }} className="space-y-4 text-xs">
+                  <form onSubmit={handleSubmitVettingRequest} className="space-y-4 text-xs">
                     <h3 className="text-sm font-semibold text-gray-800">Submit Vetting Credentials</h3>
                     
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2354,32 +2546,19 @@ export function EarnerWorkspace({
                         </select>
                       </div>
 
-                      {/* Mock File Attachment Input */}
-                      <div className="space-y-1 text-left">
-                        <label className="font-bold text-gray-600 uppercase tracking-wide">Proof of Relocation Success</label>
-                        <div 
-                          onClick={() => {
-                            const mockNames = [
-                              "UK_Tech_Nation_Endorsement_Letter.pdf",
-                              "Google_London_Offer_Redacted.pdf",
-                              "US_O1A_Approval_Notice.png",
-                              "Canada_COPR_Document.pdf"
-                            ];
-                            const selectedName = mockNames[Math.floor(Math.random() * mockNames.length)];
-                            setVettingProofName(selectedName);
-                            triggerToast(`📂 Attached: ${selectedName}`);
+                      <div className="space-y-1 text-left sm:col-span-1">
+                        <FileUpload
+                          label="Proof of Relocation Success"
+                          accept=".pdf,.png,.jpg,.jpeg,.docx"
+                          onFileSelect={(file) => {
+                            setVettingProofFile(file);
+                            setVettingProofName(file.name);
+                            triggerToast(`📂 Attached: ${file.name}`);
                           }}
-                          className={`w-full border-2 border-dashed rounded-lg p-2.5 flex items-center justify-between cursor-pointer transition-colors ${
-                            vettingProofName 
-                              ? "border-emerald-300 bg-emerald-50/30 text-emerald-800" 
-                              : "border-gray-300 hover:border-gray-400 bg-white text-gray-500"
-                          }`}
-                        >
-                          <span className="truncate font-medium">
-                            {vettingProofName || "Click to attach proof (Visa/Offer Letter)"}
-                          </span>
-                          <FolderUp className="w-4 h-4 text-gray-400 shrink-0" />
-                        </div>
+                        />
+                        {vettingProofName && (
+                          <p className="text-[10px] font-semibold text-emerald-700 truncate">{vettingProofName}</p>
+                        )}
                       </div>
                     </div>
 
@@ -2403,7 +2582,7 @@ export function EarnerWorkspace({
                       {isSubmittingVetting ? (
                         <>
                           <RefreshCw className="w-4 h-4 animate-spin" />
-                          Submitting...
+                          Uploading & Submitting...
                         </>
                       ) : (
                         <>
@@ -2431,35 +2610,52 @@ export function EarnerWorkspace({
                       </div>
                     </div>
 
-                    {/* DEVELOPER SANDBOX ADMIN APPROVAL TOOL */}
-                    <div className="border border-amber-200 bg-amber-50/50 rounded-lg p-4 text-left space-y-3">
-                      <div className="flex items-center gap-2 text-amber-900">
-                        <Terminal className="w-4 h-4 text-amber-600" />
-                        <span className="font-bold uppercase tracking-wider text-[10px]">Sandbox Compliance Simulator Console</span>
+                    {isAdminUser && activeVerificationId && (
+                      <div className="border border-amber-200 bg-amber-50/50 rounded-lg p-4 text-left space-y-3">
+                        <div className="flex items-center gap-2 text-amber-900">
+                          <Terminal className="w-4 h-4 text-amber-600" />
+                          <span className="font-bold uppercase tracking-wider text-[10px]">Admin Compliance Review</span>
+                        </div>
+                        <p className="text-[11px] text-amber-700 leading-normal">Approve or decline this HIDI Vetting request. Approval grants the verified badge on the guide profile.</p>
+                        
+                        <div className="grid grid-cols-2 gap-2">
+                          <button 
+                            onClick={async () => {
+                              try {
+                                await reviewVerificationRequest(activeVerificationId, googleUser?.uid || auth.currentUser?.uid || "", "approved");
+                                handleUpdateVettedStatus("approved");
+                                triggerToast("🎉 HIDI Vetted Status GRANTED!");
+                              } catch (err: any) {
+                                triggerToast(`❌ ${err?.message || "Approval failed"}`);
+                              }
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
+                          >
+                            Approve Request
+                          </button>
+                          <button 
+                            onClick={async () => {
+                              try {
+                                await reviewVerificationRequest(activeVerificationId, googleUser?.uid || auth.currentUser?.uid || "", "rejected", "Documents incomplete or unverifiable");
+                                handleUpdateVettedStatus("rejected");
+                                triggerToast("⚠️ Vetting Request DECLINED!");
+                              } catch (err: any) {
+                                triggerToast(`❌ ${err?.message || "Decline failed"}`);
+                              }
+                            }}
+                            className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
+                          >
+                            Decline Request
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-[11px] text-amber-700 leading-normal">As a developer, bypass the manual review period to approve or decline the standard HIDI Vetting status instantly:</p>
-                      
-                      <div className="grid grid-cols-2 gap-2">
-                        <button 
-                          onClick={() => {
-                            handleUpdateVettedStatus("approved");
-                            triggerToast("🎉 Sandbox Mode: Standard HIDI Vetted Status GRANTED!");
-                          }}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
-                        >
-                          Approve Request
-                        </button>
-                        <button 
-                          onClick={() => {
-                            handleUpdateVettedStatus("rejected");
-                            triggerToast("⚠️ Sandbox Mode: Vetting Request DECLINED!");
-                          }}
-                          className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded text-[10px] uppercase tracking-wider transition-colors"
-                        >
-                          Decline Request
-                        </button>
-                      </div>
-                    </div>
+                    )}
+
+                    {!isAdminUser && (
+                      <p className="text-[11px] text-gray-500 bg-white border border-gray-200 rounded-lg p-3">
+                        Trust & Safety typically reviews submissions within 24 hours. You will see your HIDI Vetted badge here once approved.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2977,6 +3173,18 @@ export function EarnerWorkspace({
                   </select>
                 </div>
 
+                <FileUpload
+                  label="Blueprint Document (PDF)"
+                  accept=".pdf,.docx,.txt"
+                  onFileSelect={(file) => {
+                    setNewBlueprintFile(file);
+                    triggerToast(`📂 Ready to upload: ${file.name}`);
+                  }}
+                />
+                {newBlueprintFile && (
+                  <p className="text-[10px] font-semibold text-emerald-700 truncate">{newBlueprintFile.name}</p>
+                )}
+
                 <div className="pt-2 flex gap-3">
                   <button 
                     type="button" 
@@ -2986,10 +3194,11 @@ export function EarnerWorkspace({
                     Cancel
                   </button>
                   <button 
-                    type="submit" 
-                    className="flex-1 bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-xs  hover:bg-[#035443] shadow-lg shadow-[#046A55]/10"
+                    type="submit"
+                    disabled={isPublishingBlueprint}
+                    className="flex-1 bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-xs  hover:bg-[#035443] shadow-lg shadow-[#046A55]/10 disabled:opacity-60"
                   >
-                    Publish Asset
+                    {isPublishingBlueprint ? "Publishing..." : "Publish Asset"}
                   </button>
                 </div>
               </form>

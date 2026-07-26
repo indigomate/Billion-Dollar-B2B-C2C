@@ -26,9 +26,17 @@ import {
   where as fbWhere, 
   addDoc as fbAddDoc, 
   onSnapshot as fbOnSnapshot,
+  orderBy as fbOrderBy,
+  limit as fbLimit,
   DocumentReference,
   CollectionReference
 } from 'firebase/firestore';
+import {
+  getStorage as fbGetStorage,
+  ref as fbStorageRef,
+  uploadBytes as fbUploadBytes,
+  getDownloadURL as fbGetDownloadURL
+} from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize the real Firebase App and services
@@ -48,6 +56,7 @@ try {
 }
 
 export const auth = getAuth(app);
+export const storage = fbGetStorage(app);
 
 // Re-export standard Firestore functions
 export { 
@@ -63,8 +72,17 @@ export {
   fbWhere as where, 
   fbAddDoc as addDoc, 
   fbOnSnapshot as onSnapshot,
+  fbOrderBy as orderBy,
+  fbLimit as limit,
   DocumentReference,
   CollectionReference
+};
+
+// Re-export Storage helpers
+export {
+  fbStorageRef as storageRef,
+  fbUploadBytes as uploadBytes,
+  fbGetDownloadURL as getDownloadURL
 };
 
 // Re-export standard Auth functions and classes
@@ -116,10 +134,7 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw error;
 }
 
-// Compatibility exports to allow a gradual deprecation of Supabase references
-export const isSupabaseConfigured = false;
-export const supabase = null;
-export function mapSupabaseUser(user: any) {
+export function mapAuthUser(user: any) {
   if (!user) return null;
   return {
     uid: user.uid || user.id,

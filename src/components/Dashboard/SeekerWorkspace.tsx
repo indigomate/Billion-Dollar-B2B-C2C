@@ -24,7 +24,7 @@ import {
   createGoogleMeetSpace 
 } from "../../lib/googleMeet";
 import { GoogleMeetManager } from "./GoogleMeetManager";
-import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/supabaseClient";
+import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/firebaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { PlusBadge } from "../ui/PlusBadge";
@@ -33,6 +33,14 @@ import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
 import { BlueprintPreview } from "./BlueprintPreview";
 import { WaitlistManager } from "./WaitlistManager";
 import pricingData from "../../pricing_tiers.json";
+import { isAdminEmail } from "../../lib/admin";
+import {
+  fetchAllActiveBlueprints,
+  fetchUnlockedBlueprints,
+  recordEngagement,
+  IntakeBlueprint,
+} from "../../lib/db-service";
+import { getApiUrl } from "../../lib/api-config";
 
 // Dynamic Blueprint objects for high conversion
 export interface Blueprint {
@@ -61,6 +69,41 @@ export interface Blueprint {
   destination_country: string;
   sponsorship_status: "Sponsored" | "Not Required";
   subscription_status?: "free" | "plus_subscriber";
+  earnerId?: string;
+  documentUrl?: string;
+}
+
+function mapLiveBlueprint(b: IntakeBlueprint): Blueprint {
+  const company = b.company_name || "Insider Company";
+  return {
+    id: b.blueprint_id,
+    role: b.role_title,
+    company,
+    guide: "HIDI Guide",
+    guideTitle: `${b.role_title} Insider`,
+    guideMeta: company ? `@ ${company}` : "",
+    destination: b.destination_country || "Global",
+    origin: "Verified Track",
+    deadline: "Open",
+    logo: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(company.split(" ")[0].toLowerCase() + ".com")}&sz=64`,
+    successScore: 90,
+    downloads: b.downloads || 0,
+    tokensCost: Math.max(10, Math.round(b.token_price || 15)),
+    description: `Live marketplace blueprint for ${b.role_title}${company ? ` at ${company}` : ""}.`,
+    visaType: "Pathway Documented",
+    ratingCount: 0,
+    bullets: ["Verified insider materials", "Experience-banded match", "Download after purchase"],
+    career_track: "global_job placement",
+    job_category: b.category || "General",
+    target_company: company,
+    experience_level:
+      (b.experience_min ?? 0) >= 8 ? "Staff+" : (b.experience_min ?? 0) >= 4 ? "Mid-Level" : "Junior",
+    work_mode: "hybrid",
+    destination_country: b.destination_country || "Global",
+    sponsorship_status: "Sponsored",
+    earnerId: b.guide_id,
+    documentUrl: b.blueprint_document_url,
+  };
 }
 
 const initialBlueprints: Blueprint[] = [
@@ -354,12 +397,14 @@ export function SeekerWorkspace({
   const [selectedExperienceLevels, setSelectedExperienceLevels] = useState<string[]>(initialFilters?.career_target?.experience_level ? [initialFilters.career_target.experience_level] : []);
   const [selectedWorkModes, setSelectedWorkModes] = useState<string[]>(initialFilters?.preferred_work_mode ? [initialFilters.preferred_work_mode] : []);
 
-  // Custom Saved Blueprints State
-  const [savedBlueprintIds, setSavedBlueprintIds] = useState<string[]>(["H-8492"]);
+  const [savedBlueprintIds, setSavedBlueprintIds] = useState<string[]>([]);
   const [purchasedBlueprintIds, setPurchasedBlueprintIds] = useState<string[]>([]);
   const [selectedBlueprint, setSelectedBlueprint] = useState<Blueprint | null>(null);
   const [checkoutBlueprint, setCheckoutBlueprint] = useState<Blueprint | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [blueprintCatalog, setBlueprintCatalog] = useState<Blueprint[]>(initialBlueprints);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "live" | "demo">("loading");
+  const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Filter UI Dropdowns
   const [showRoleFilter, setShowRoleFilter] = useState(false);
@@ -408,10 +453,52 @@ export function SeekerWorkspace({
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 4500);
+    setTimeout(() => setToastMessage(null), 3500);
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogStatus("loading");
+    fetchAllActiveBlueprints()
+      .then((rows) => {
+        if (cancelled) return;
+        const live = rows.map(mapLiveBlueprint);
+        if (live.length > 0) {
+          setBlueprintCatalog(live);
+          setCatalogStatus("live");
+        } else {
+          setBlueprintCatalog(initialBlueprints);
+          setCatalogStatus("demo");
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn("Live blueprint catalog unavailable:", err);
+        setCatalogError("Live marketplace unavailable — showing demo catalog");
+        setBlueprintCatalog(initialBlueprints);
+        setCatalogStatus("demo");
+      });
+
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      fetchUnlockedBlueprints(uid).then((ids) => {
+        if (!cancelled) setPurchasedBlueprintIds(ids);
+      });
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("purchase") === "success" && uid) {
+      fetchUnlockedBlueprints(uid).then((ids) => {
+        if (!cancelled) {
+          setPurchasedBlueprintIds(ids);
+          setToastMessage("🔓 Purchase confirmed — blueprint access synced.");
+          setTimeout(() => setToastMessage(null), 3500);
+        }
+      });
+    }
+
+    return () => { cancelled = true; };
+  }, [googleUser?.uid]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -560,7 +647,52 @@ export function SeekerWorkspace({
       ...prev
     ]);
 
-    triggerToast(`🥳 Success! Session registered and resources written properly.`);
+    // Persist engagement so earner realtime board updates
+    try {
+      const seekerId = auth.currentUser?.uid;
+      const earnerId = selectedGuideItem.earnerId;
+      if (seekerId && earnerId) {
+        await recordEngagement({
+          seeker_id: seekerId,
+          earner_id: earnerId,
+          seeker_name: userProfile?.fullName || userProfile?.email || "Seeker",
+          origin: userProfile?.onboardingData?.origin || "—",
+          destination: selectedGuideItem.destination || "—",
+          scheduling_url: "",
+          booking_type: bookingSummary || "1-on-1 Mentorship",
+          milestone_status: "application_submitted",
+          created_at: new Date().toISOString(),
+          source: "meet",
+          gross_booking: 120,
+        });
+      }
+    } catch (engErr) {
+      console.warn("Failed to persist engagement:", engErr);
+    }
+
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (token && auth.currentUser?.email) {
+        await fetch(getApiUrl("/api/email/session-confirmation"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            email: auth.currentUser.email,
+            full_name: userProfile?.fullName || "",
+            session_title: bookingSummary,
+            starts_at: `${bookingDate} ${bookingTime}`,
+            guide_name: selectedGuideItem.guide,
+          }),
+        });
+      }
+    } catch (emailErr) {
+      console.warn("Session confirmation email failed:", emailErr);
+    }
+
+    triggerToast(`🥳 Success! Session registered${calendarSynced ? " + calendar" : ""}.`);
     setShowBookingModal(false);
     setSelectedGuideItem(null);
   };
@@ -642,7 +774,7 @@ export function SeekerWorkspace({
     }, 450); // 450ms matching delay
   };
 
-  const filteredBlueprints = initialBlueprints.filter(item => {
+  const filteredBlueprints = blueprintCatalog.filter(item => {
     // 1. MUST match the active track
     if (item.career_track !== activeTrack) return false;
 
@@ -781,7 +913,7 @@ export function SeekerWorkspace({
             />
           )}
 
-          {activeTab === "waitlist" && userProfile?.email?.toLowerCase() === 'judymissi@gmail.com' && (
+          {activeTab === "waitlist" && isAdminEmail(userProfile?.email) && (
             <WaitlistManager />
           )}
 
@@ -1487,7 +1619,7 @@ export function SeekerWorkspace({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4 sm:gap-6">
-                  {initialBlueprints
+                  {blueprintCatalog
                     .filter(b => savedBlueprintIds.includes(b.id))
                     .map(bp => (
                       <div key={bp.id} className="bg-white p-6 rounded-xl border border-gray-200 flex flex-col justify-between text-left shadow-xs">
@@ -1535,7 +1667,7 @@ export function SeekerWorkspace({
 
               {/* Guide Profile options cards */}
               <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
-                {initialBlueprints.map(guide => (
+                {blueprintCatalog.map(guide => (
                   <div key={guide.id} className="bg-white p-6 rounded-lg border border-gray-200 flex flex-col justify-between hover:shadow-sm transition-shadow">
                     <div className="space-y-5">
                       <div className="flex items-center gap-4">
@@ -2022,7 +2154,9 @@ export function SeekerWorkspace({
           title: `${checkoutBlueprint.role} Blueprint`,
           guide: checkoutBlueprint.guide,
           tokensCost: checkoutBlueprint.tokensCost,
-          company: checkoutBlueprint.company
+          company: checkoutBlueprint.company,
+          earnerId: (checkoutBlueprint as any).earnerId || checkoutBlueprint.guide,
+          priceUsd: pricingData.pricing_tiers.blueprint_unlock.price / 100,
         } : null}
         onPaymentSuccess={(blueprintId) => {
           handlePurchaseBlueprint(blueprintId, checkoutBlueprint?.tokensCost || 0, true);

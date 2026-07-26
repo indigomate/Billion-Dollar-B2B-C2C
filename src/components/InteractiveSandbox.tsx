@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   CheckCircle2, 
   Sparkles, 
@@ -26,16 +26,19 @@ import {
   Info
 } from 'lucide-react';
 import { navigate } from '../App';
+import { fetchAllActiveBlueprints, IntakeBlueprint } from '../lib/db-service';
 
 export interface Blueprint {
   id: string;
   company: string;
   role: string;
-  category: 'Tech' | 'Finance' | 'Ops' | 'Law' | 'Product';
+  category: 'Tech' | 'Finance' | 'Ops' | 'Law' | 'Product' | string;
   tag: string;
   baseSalary: number; // to adjust dynamically based on experience
   timeline: string;
   matchScore: number;
+  experienceMin?: number;
+  experienceMax?: number;
   steps: {
     title: string;
     badge: string;
@@ -45,6 +48,56 @@ export interface Blueprint {
   }[];
 }
 
+function mapCategory(raw?: string): Blueprint['category'] {
+  const value = (raw || '').toLowerCase();
+  if (value.includes('finance') || value.includes('account')) return 'Finance';
+  if (value.includes('law') || value.includes('legal')) return 'Law';
+  if (value.includes('ops') || value.includes('logistic') || value.includes('consult')) return 'Ops';
+  if (value.includes('product')) return 'Product';
+  if (value.includes('tech') || value.includes('engineer') || value.includes('software')) return 'Tech';
+  return raw || 'Tech';
+}
+
+function liveBlueprintToSandbox(b: IntakeBlueprint): Blueprint {
+  const min = b.experience_min ?? 0;
+  const max = b.experience_max ?? 20;
+  return {
+    id: b.blueprint_id,
+    company: b.company_name || 'Insider Company',
+    role: b.role_title,
+    category: mapCategory(b.category),
+    tag: b.destination_country ? `${b.destination_country} Track` : 'Live Marketplace',
+    baseSalary: 90000 + (b.token_price || 15) * 4000,
+    timeline: 'Marketplace Match',
+    matchScore: Math.min(99, 78 + Math.round((max - min) / 2)),
+    experienceMin: min,
+    experienceMax: max,
+    steps: [
+      {
+        title: 'Verified Career Blueprint',
+        badge: 'LIVE ASSET',
+        description: `Insider pathway materials for ${b.role_title}${b.company_name ? ` at ${b.company_name}` : ''}.`,
+        interactiveLabel: 'Open Blueprint Preview',
+        interactiveContent: (
+          <div className="space-y-2 text-xs text-gray-600 bg-gray-50 p-4 rounded-xl border border-gray-100">
+            <p className="font-semibold text-gray-900">{b.role_title}</p>
+            <p>Company: {b.company_name || 'Redacted / Anonymized'}</p>
+            <p>Destination: {b.destination_country || 'Global'}</p>
+            <p>Experience band: {min}–{max} years</p>
+            {b.blueprint_document_url ? (
+              <a href={b.blueprint_document_url} target="_blank" rel="noreferrer" className="text-[#107A65] font-bold underline">
+                View uploaded document
+              </a>
+            ) : (
+              <p className="text-gray-400">Document unlocks after purchase.</p>
+            )}
+          </div>
+        ),
+      },
+    ],
+  };
+}
+
 export function InteractiveSandbox() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -52,12 +105,33 @@ export function InteractiveSandbox() {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
   const [selectedBlueprintId, setSelectedBlueprintId] = useState<string>('stripe-staff');
+  const [liveBlueprints, setLiveBlueprints] = useState<Blueprint[]>([]);
+  const [liveStatus, setLiveStatus] = useState<'idle' | 'loading' | 'ready' | 'fallback'>('idle');
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedText(id);
     setTimeout(() => setCopiedText(null), 2000);
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    setLiveStatus('loading');
+    fetchAllActiveBlueprints()
+      .then((rows) => {
+        if (cancelled) return;
+        const mapped = rows.map(liveBlueprintToSandbox);
+        setLiveBlueprints(mapped);
+        setLiveStatus(mapped.length ? 'ready' : 'fallback');
+        if (mapped.length && !mapped.some(b => b.id === selectedBlueprintId)) {
+          setSelectedBlueprintId(mapped[0].id);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLiveStatus('fallback');
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // Preloaded rich high-fidelity blueprint profiles
   const predefinedBlueprints: Blueprint[] = useMemo(() => [
@@ -525,6 +599,8 @@ export function InteractiveSandbox() {
       baseSalary: 120000,
       timeline: '14-21 Days (Priority)',
       matchScore: score,
+      experienceMin: Math.max(1, experience - 2),
+      experienceMax: Math.min(12, experience + 3),
       steps: [
         {
           title: `The ${capitalizedRole} CV Precision Pivot`,
@@ -578,15 +654,37 @@ export function InteractiveSandbox() {
   }, [searchQuery, experience]);
 
   // Combined list of blueprints including the generative custom fallback
+  const catalogBlueprints = useMemo(() => {
+    const withBands = predefinedBlueprints.map((b, i) => {
+      if (b.experienceMin != null && b.experienceMax != null) return b;
+      // Curated demos get seniority bands so the experience slider produces live filtering
+      const band = i % 3;
+      return {
+        ...b,
+        experienceMin: band === 0 ? 1 : band === 1 ? 4 : 8,
+        experienceMax: band === 0 ? 5 : band === 1 ? 9 : 12,
+      };
+    });
+
+    if (liveStatus === 'ready' && liveBlueprints.length > 0) {
+      const keys = new Set(liveBlueprints.map(b => `${b.company}|${b.role}`.toLowerCase()));
+      const demos = withBands.filter(
+        b => !keys.has(`${b.company}|${b.role}`.toLowerCase())
+      );
+      return [...liveBlueprints, ...demos];
+    }
+    return withBands;
+  }, [liveBlueprints, liveStatus, predefinedBlueprints]);
+
   const filteredBlueprints = useMemo(() => {
-    let result = [...predefinedBlueprints];
+    let result = [...catalogBlueprints];
 
     // Filter by selected category tag
     if (selectedCategory !== 'All') {
       result = result.filter(b => b.category === selectedCategory);
     }
 
-    // Filter by query
+    // Filter by query (company / role / tag)
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       result = result.filter(b => 
@@ -596,13 +694,24 @@ export function InteractiveSandbox() {
       );
     }
 
+    // Live experience-band filtering (years of experience slider)
+    result = result.filter((b) => {
+      const min = b.experienceMin ?? 0;
+      const max = b.experienceMax ?? 20;
+      return experience >= min && experience <= max;
+    });
+
     // Append custom generated blueprint if available and query is typed
     if (generatedCustomBlueprint) {
-      result.unshift(generatedCustomBlueprint);
+      const min = generatedCustomBlueprint.experienceMin ?? 0;
+      const max = generatedCustomBlueprint.experienceMax ?? 20;
+      if (experience >= min && experience <= max) {
+        result.unshift(generatedCustomBlueprint);
+      }
     }
 
     return result;
-  }, [predefinedBlueprints, selectedCategory, searchQuery, generatedCustomBlueprint]);
+  }, [catalogBlueprints, selectedCategory, searchQuery, generatedCustomBlueprint, experience]);
 
   // Current active blueprint template
   const currentBlueprint = useMemo(() => {
@@ -610,12 +719,12 @@ export function InteractiveSandbox() {
     if (selectedBlueprintId === 'custom-generated' && generatedCustomBlueprint) {
       return generatedCustomBlueprint;
     }
-    // Find preloaded blueprint
-    const found = predefinedBlueprints.find(b => b.id === selectedBlueprintId);
+    // Find in catalog (live + curated)
+    const found = catalogBlueprints.find(b => b.id === selectedBlueprintId);
     if (found) return found;
     // Fallback to first filtered or first preloaded
-    return filteredBlueprints[0] || predefinedBlueprints[0];
-  }, [selectedBlueprintId, predefinedBlueprints, filteredBlueprints, generatedCustomBlueprint]);
+    return filteredBlueprints[0] || catalogBlueprints[0] || predefinedBlueprints[0];
+  }, [selectedBlueprintId, catalogBlueprints, filteredBlueprints, generatedCustomBlueprint, predefinedBlueprints]);
 
   // Ensure activeStepIdx is within bounds when switching blueprints
   React.useEffect(() => {
@@ -737,8 +846,8 @@ export function InteractiveSandbox() {
                             setSelectedCategory(cat);
                             // Set first item in category as selected
                             const firstInCat = cat === 'All' 
-                              ? predefinedBlueprints[0] 
-                              : predefinedBlueprints.find(b => b.category === cat);
+                              ? catalogBlueprints[0]
+                              : catalogBlueprints.find(b => b.category === cat);
                             if (firstInCat) {
                               setSelectedBlueprintId(firstInCat.id);
                             }
@@ -816,6 +925,11 @@ export function InteractiveSandbox() {
                       {experience} {experience === 1 ? 'Year' : 'Years'}
                     </span>
                   </div>
+                  <p className="text-[9px] font-semibold text-gray-400">
+                    {liveStatus === 'loading' && 'Syncing live marketplace blueprints…'}
+                    {liveStatus === 'ready' && `Live catalog + curated paths · ${filteredBlueprints.length} match${filteredBlueprints.length === 1 ? '' : 'es'} at ${experience} yrs`}
+                    {(liveStatus === 'fallback' || liveStatus === 'idle') && `${filteredBlueprints.length} matched blueprint${filteredBlueprints.length === 1 ? '' : 's'} for ${experience} yrs experience`}
+                  </p>
                   
                   <div className="relative">
                     <input 

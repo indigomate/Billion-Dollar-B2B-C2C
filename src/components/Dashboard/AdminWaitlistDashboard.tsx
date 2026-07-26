@@ -4,10 +4,11 @@ import {
   Users, Mail, Briefcase, Calendar, Search, ArrowUpDown, Filter, 
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, ExternalLink, Info, Trash2
 } from "lucide-react";
-import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
+import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics, subscribePendingVerificationRequests, reviewVerificationRequest, VerificationRequest } from "../../lib/db-service";
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
-import { auth } from "../../lib/supabaseClient";
+import { auth } from "../../lib/firebaseClient";
+import { isAdminEmail } from "../../lib/admin";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -20,9 +21,11 @@ export function AdminWaitlistDashboard() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
+  const [verificationQueue, setVerificationQueue] = useState<VerificationRequest[]>([]);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isReady && (!user || profile?.email?.toLowerCase() !== "judymissi@gmail.com")) {
+    if (isReady && (!user || !isAdminEmail(profile?.email))) {
       navigate("/");
     }
   }, [user, profile, isReady]);
@@ -94,6 +97,28 @@ export function AdminWaitlistDashboard() {
   useEffect(() => {
     fetchEntries();
   }, []);
+
+  useEffect(() => {
+    if (!isReady || !isAdminEmail(profile?.email)) return;
+    const unsub = subscribePendingVerificationRequests(setVerificationQueue);
+    return () => unsub();
+  }, [isReady, profile?.email]);
+
+  const handleReviewVerification = async (req: VerificationRequest, decision: "approved" | "rejected") => {
+    setReviewingId(req.id);
+    try {
+      await reviewVerificationRequest(
+        req.id,
+        req.uid,
+        decision,
+        decision === "rejected" ? "Documents incomplete or unverifiable" : "Credentials verified"
+      );
+    } catch (err: any) {
+      alert(err?.message || "Failed to update verification request");
+    } finally {
+      setReviewingId(null);
+    }
+  };
 
   const handleClearLocalStorage = () => {
     if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
@@ -179,7 +204,7 @@ export function AdminWaitlistDashboard() {
     );
   }
 
-  if (!user || profile?.email?.toLowerCase() !== "judymissi@gmail.com") {
+  if (!user || !isAdminEmail(profile?.email)) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans text-center">
         <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-4">
@@ -263,6 +288,61 @@ export function AdminWaitlistDashboard() {
               Download CSV
             </button>
           </div>
+        </div>
+
+        {/* HIDI Vetted Verification Queue */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">HIDI Vetted Review Queue</h2>
+              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Document review workflow for expert verification badges</p>
+            </div>
+            <span className="text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full">
+              {verificationQueue.length} pending
+            </span>
+          </div>
+          {verificationQueue.length === 0 ? (
+            <div className="p-6 text-xs text-gray-400 font-medium">No pending verification requests.</div>
+          ) : (
+            <div className="divide-y divide-gray-50">
+              {verificationQueue.map((req) => (
+                <div key={req.id} className="p-5 flex flex-col lg:flex-row lg:items-start gap-4 justify-between">
+                  <div className="space-y-2 text-xs min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-gray-900">{req.email || req.uid}</span>
+                      <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-600 font-semibold">{req.track}</span>
+                    </div>
+                    <p className="text-gray-600 leading-relaxed">{req.notes}</p>
+                    <div className="flex flex-wrap gap-3 text-[11px]">
+                      <span className="text-gray-400">Proof: <span className="font-mono text-emerald-700">{req.proof_name || "—"}</span></span>
+                      {req.proof_url && (
+                        <a href={req.proof_url} target="_blank" rel="noreferrer" className="text-[#107A65] font-bold underline">
+                          Open document
+                        </a>
+                      )}
+                      <span className="text-gray-400">Submitted {new Date(req.created_at).toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      disabled={reviewingId === req.id}
+                      onClick={() => handleReviewVerification(req, "approved")}
+                      className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      disabled={reviewingId === req.id}
+                      onClick={() => handleReviewVerification(req, "rejected")}
+                      className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Analytics Grid */}

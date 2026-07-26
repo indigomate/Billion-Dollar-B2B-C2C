@@ -1,4 +1,4 @@
-import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './supabaseClient';
+import { auth, signInWithPopup, GoogleAuthProvider, signOut, User } from './firebaseClient';
 
 const MEET_TOKEN_KEY = 'hidi_google_meet_token';
 let cachedMeetToken: string | null = null;

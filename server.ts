@@ -9,6 +9,14 @@ import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import { Paddle, Environment } from "@paddle/paddle-node-sdk";
 import crypto from "crypto";
+import { isAdminEmail, getAdminEmails } from "./src/lib/admin";
+import {
+  getFirebaseAdmin,
+  grantBlueprintEntitlement,
+  setSubscriptionStatus,
+  verifyIdTokenAdmin,
+} from "./src/lib/firebaseAdmin";
+import { getFirestore } from "firebase-admin/firestore";
 
 dotenv.config();
 
@@ -111,13 +119,18 @@ async function requireAdmin(req: any, res: any, next: any) {
     }
 
     const token = authHeader.substring(7);
-    const decoded = await verifyFirebaseIdToken(token);
+    const adminDecoded = await verifyIdTokenAdmin(token);
+    const decoded = adminDecoded || await verifyFirebaseIdToken(token);
+    const email = (adminDecoded?.email || (decoded as any)?.email || "").toLowerCase();
 
-    if (!decoded || !decoded.email || decoded.email.toLowerCase() !== "judymissi@gmail.com") {
+    if (!email || !isAdminEmail(email)) {
+      if (getAdminEmails().length === 0) {
+        return res.status(503).json({ error: "ADMIN_EMAILS not configured on server" });
+      }
       return res.status(403).json({ error: "Forbidden: Admin access only" });
     }
 
-    req.user = decoded;
+    req.user = decoded || adminDecoded;
     next();
   } catch (err) {
     console.error("[AUTH] requireAdmin exception:", err);
@@ -125,18 +138,104 @@ async function requireAdmin(req: any, res: any, next: any) {
   }
 }
 
+async function requireAuth(req: any, res: any, next: any) {
+  try {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Unauthorized: Missing auth token" });
+    }
+    const token = authHeader.substring(7);
+    const adminDecoded = await verifyIdTokenAdmin(token);
+    const decoded = adminDecoded || await verifyFirebaseIdToken(token);
+    if (!decoded) {
+      return res.status(401).json({ error: "Unauthorized: Invalid token" });
+    }
+    req.user = decoded;
+    next();
+  } catch (err) {
+    console.error("[AUTH] requireAuth exception:", err);
+    res.status(500).json({ error: "Internal authentication failure" });
+  }
+}
+
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-// Enable CORS globally so frontend can communicate with backend across domains (e.g. AI Studio preview to Railway)
-app.use(cors());
+const allowedOrigins = [
+  process.env.APP_URL,
+  process.env.FRONTEND_URL,
+  process.env.VITE_APP_URL,
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:3000",
+].filter(Boolean) as string[];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow same-origin / non-browser / server-to-server
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.some((o) => origin === o || origin.startsWith(o))) {
+        return callback(null, true);
+      }
+      // Allow AI Studio / Firebase preview hosts during launch window
+      if (
+        /\.web\.app$/.test(origin) ||
+        /\.firebaseapp\.com$/.test(origin) ||
+        /\.railway\.app$/.test(origin) ||
+        /\.vercel\.app$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      console.warn("[CORS] Blocked origin:", origin);
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
+  })
+);
 
 // Initialize Paddle (Optimized for Europe/Poland as a student)
 const paddle = new Paddle(process.env.PADDLE_API_KEY || "dummy_key", {
   environment: (process.env.PADDLE_ENVIRONMENT as Environment) || Environment.sandbox,
 });
 
-// --- HEAVY SECURITY MIDDLEWARE ---
+let stripeClient: any = null;
+async function getStripe() {
+  if (stripeClient) return stripeClient;
+  const stripeSecret = process.env.STRIPE_SECRET_KEY;
+  if (!stripeSecret) return null;
+  const { default: Stripe } = await import("stripe");
+  stripeClient = new Stripe(stripeSecret);
+  return stripeClient;
+}
+
+// Rate limiting — always on for sensitive surfaces (not only production)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 300 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: "Too many requests from this IP, please try again later",
+});
+const emailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: "Email rate limit exceeded",
+});
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: "AI rate limit exceeded",
+});
+
+app.use("/api/", apiLimiter);
+app.use("/api/waitlist/welcome", emailLimiter);
+app.use("/api/email/", emailLimiter);
+app.use("/api/gemini/", aiLimiter);
 
 if (process.env.NODE_ENV === "production") {
   // Static helmet configuration with specific CSP for Firebase, Supabase, Paddle, and Vite
@@ -152,7 +251,8 @@ if (process.env.NODE_ENV === "production") {
             "https://*.firebaseapp.com", 
             "https://*.googleapis.com",
             "https://*.paddle.com",
-            "https://*.paddleapi.com"
+            "https://*.paddleapi.com",
+            "https://js.stripe.com"
           ],
           connectSrc: [
             "'self'",
@@ -160,44 +260,48 @@ if (process.env.NODE_ENV === "production") {
             "https://*.firebaseio.com",
             "https://*.google-analytics.com",
             "https://*.google.com",
-            "https://*.supabase.co",
-            "https://*.supabase.in",
-            "wss://*.supabase.co",
             "https://*.paddle.com",
-            "https://*.paddleapi.com"
+            "https://*.paddleapi.com",
+            "https://*.stripe.com",
+            "https://firebasestorage.googleapis.com",
+            "https://*.firebasestorage.app"
           ],
-          imgSrc: ["'self'", "data:", "https://*"],
+          imgSrc: ["'self'", "data:", "blob:", "https://*"],
           styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
           fontSrc: ["'self'", "https://fonts.gstatic.com"],
-          frameSrc: ["'self'", "https://*.firebaseapp.com", "https://*.paddle.com"],
+          frameSrc: ["'self'", "https://*.firebaseapp.com", "https://*.paddle.com", "https://*.stripe.com"],
+          mediaSrc: ["'self'", "blob:", "https://firebasestorage.googleapis.com", "https://*.firebasestorage.app"],
         },
       },
       crossOriginEmbedderPolicy: false,
     })
   );
-
-  // Rate limiting to protect against DDoS/Brute force
-  const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 requests per windowMs
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: "Too many requests from this IP, please try again after 15 minutes",
-  });
-  app.use("/api/", limiter);
 }
 
-app.use(express.json({ limit: "10kb" })); // Limit body size to prevent DoS
+// Raw body for webhook signature verification (must precede JSON parser)
+app.use("/api/webhooks/paddle", express.raw({ type: "*/*" }));
+app.use("/api/webhooks/stripe", express.raw({ type: "*/*" }));
+app.use("/api/webhooks/calendly", express.json({ limit: "100kb" }));
+
+app.use(express.json({ limit: "100kb" }));
 
 // --- API ROUTES ---
 
-// Health check
+// Health check (includes launch readiness flags — no secrets leaked)
 app.get("/api/health", (req, res) => {
-  res.json({ status: "ok", mode: process.env.NODE_ENV });
+  res.json({
+    status: "ok",
+    mode: process.env.NODE_ENV,
+    adminConfigured: getAdminEmails().length > 0,
+    firebaseAdmin: Boolean(getFirebaseAdmin()),
+    paddle: Boolean(process.env.PADDLE_API_KEY && process.env.PADDLE_API_KEY !== "dummy_key"),
+    stripe: Boolean(process.env.STRIPE_SECRET_KEY),
+    email: Boolean(process.env.SENDGRID_API_KEY || process.env.POSTMARK_SERVER_TOKEN),
+  });
 });
 
-// Secure Gemini Proxy (example)
-app.post("/api/gemini/analyze", async (req, res) => {
+// Secure Gemini Proxy — auth required to stop open billable abuse
+app.post("/api/gemini/analyze", requireAuth, async (req, res) => {
   try {
     const { prompt } = req.body;
     if (!process.env.GEMINI_API_KEY) {
@@ -237,13 +341,115 @@ interface AutomatedEmailLog {
   subject: string;
   body: string;
   sentAt: string;
-  status: "dispatched" | "delivered";
+  status: "dispatched" | "delivered" | "failed" | "logged_only";
+  provider?: string;
+  type?: string;
 }
 
 const automatedEmailLogs: AutomatedEmailLog[] = [];
 
+async function dispatchTransactionalEmail(opts: {
+  to: string;
+  subject: string;
+  body: string;
+  fullName?: string;
+  type?: string;
+}): Promise<AutomatedEmailLog> {
+  const fromEmail = process.env.FROM_EMAIL || "noreply@hidi.marketplace";
+  const fromName = process.env.FROM_NAME || "HIDI";
+  let provider = "none";
+  let status: AutomatedEmailLog["status"] = "logged_only";
+
+  try {
+    if (process.env.SENDGRID_API_KEY) {
+      provider = "sendgrid";
+      const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.SENDGRID_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          personalizations: [{ to: [{ email: opts.to }] }],
+          from: { email: fromEmail, name: fromName },
+          subject: opts.subject,
+          content: [
+            { type: "text/plain", value: opts.body },
+            { type: "text/html", value: `<pre style="font-family:Inter,Arial,sans-serif;white-space:pre-wrap">${opts.body.replace(/</g, "&lt;")}</pre>` },
+          ],
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`SendGrid ${res.status}: ${text}`);
+      }
+      status = "delivered";
+    } else if (process.env.POSTMARK_SERVER_TOKEN) {
+      provider = "postmark";
+      const res = await fetch("https://api.postmarkapp.com/email", {
+        method: "POST",
+        headers: {
+          "X-Postmark-Server-Token": process.env.POSTMARK_SERVER_TOKEN,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          From: `${fromName} <${fromEmail}>`,
+          To: opts.to,
+          Subject: opts.subject,
+          TextBody: opts.body,
+          HtmlBody: `<pre style="font-family:Inter,Arial,sans-serif;white-space:pre-wrap">${opts.body.replace(/</g, "&lt;")}</pre>`,
+          MessageStream: "outbound",
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`Postmark ${res.status}: ${text}`);
+      }
+      status = "delivered";
+    } else {
+      console.log(`[EMAIL] No SENDGRID_API_KEY or POSTMARK_SERVER_TOKEN configured — logging only for ${opts.to}`);
+      status = "logged_only";
+      provider = "console";
+    }
+  } catch (sendErr) {
+    console.error("[EMAIL] Provider dispatch failed:", sendErr);
+    status = "failed";
+  }
+
+  const emailLog: AutomatedEmailLog = {
+    id: `EML-${Math.floor(100000 + Math.random() * 900000)}`,
+    email: opts.to,
+    fullName: opts.fullName || "",
+    subject: opts.subject,
+    body: opts.body,
+    sentAt: new Date().toISOString(),
+    status: status === "delivered" ? "delivered" : status === "failed" ? "failed" : "dispatched",
+    provider,
+    type: opts.type || "transactional",
+  };
+
+  // Normalize status for existing admin UI expectations
+  if (status === "logged_only") {
+    emailLog.status = "dispatched";
+  }
+
+  automatedEmailLogs.unshift(emailLog);
+  if (automatedEmailLogs.length > 500) automatedEmailLogs.length = 500;
+  return emailLog;
+}
+
 app.post("/api/waitlist/welcome", async (req, res) => {
   try {
+    // Public waitlist welcome is allowed, but tightly rate-limited above.
+    // Optional shared secret for server-to-server only callers.
+    const waitlistSecret = process.env.WAITLIST_INGEST_SECRET;
+    if (waitlistSecret) {
+      const provided = req.headers["x-waitlist-secret"];
+      if (provided !== waitlistSecret) {
+        return res.status(401).json({ error: "Unauthorized waitlist ingest" });
+      }
+    }
     const { email, full_name, role, target_role, target_company } = req.body;
     
     if (!email) {
@@ -320,58 +526,68 @@ The HIDI Executive Team`;
       }
     }
 
-    const emailLog: AutomatedEmailLog = {
-      id: `EML-${Math.floor(100000 + Math.random() * 900000)}`,
-      email: sanitizedEmail,
-      fullName: sanitizedName,
+    const emailLog = await dispatchTransactionalEmail({
+      to: sanitizedEmail,
       subject,
       body,
-      sentAt: new Date().toISOString(),
-      status: "dispatched"
-    };
+      fullName: sanitizedName,
+      type: "waitlist_welcome",
+    });
 
-    automatedEmailLogs.push(emailLog);
-    console.log(`[EMAIL AUTOMATION DISPATCHED] Sent welcome message to ${sanitizedEmail}`);
+    console.log(`[EMAIL AUTOMATION DISPATCHED] Welcome message to ${sanitizedEmail} via ${emailLog.provider}`);
 
-    // Append to local backup file on the server
+    // Persist email log when Admin SDK is available (survives restarts / multi-instance)
     try {
-      const backupFilePath = path.join(process.cwd(), "src", "waitlist-backup.json");
-      let backups: any[] = [];
-      
-      if (fs.existsSync(backupFilePath)) {
-        try {
-          const fileContent = fs.readFileSync(backupFilePath, "utf8");
-          backups = JSON.parse(fileContent || "[]");
-        } catch (parseErr) {
-          console.error("[FILE STORAGE] Failed to parse local waitlist backup file, resetting:", parseErr);
-          backups = [];
-        }
-      }
-      
-      // Check if already in the backup to avoid duplicate appending
-      if (!backups.some((item: any) => item.email && item.email.trim().toLowerCase() === sanitizedEmail)) {
-        backups.push({
-          email: sanitizedEmail,
-          full_name: sanitizedName,
-          role: userRole,
-          target_role: userTargetRole,
-          target_company: userTargetCompany,
-          timestamp: new Date().toISOString()
+      const adminApp = getFirebaseAdmin();
+      if (adminApp) {
+        await getFirestore(adminApp).collection("email_logs").add({
+          ...emailLog,
+          type: "waitlist_welcome",
         });
-        
-        fs.writeFileSync(backupFilePath, JSON.stringify(backups, null, 2), "utf8");
-        console.log(`[FILE STORAGE SUCCESS] Saved waitlist entry for ${sanitizedEmail} to local server backup file.`);
-      } else {
-        console.log(`[FILE STORAGE] Entry for ${sanitizedEmail} already exists in local server backup file.`);
       }
-    } catch (fsErr) {
-      console.error("[FILE STORAGE CRITICAL ERROR] Failed to write waitlist entry to backup file:", fsErr);
+    } catch (persistErr) {
+      console.warn("[EMAIL] Failed to persist email log:", persistErr);
     }
 
     res.json({ success: true, emailLog });
   } catch (error) {
     console.error("Welcome email automation error:", error);
     res.status(500).json({ error: "Failed to dispatch email automation" });
+  }
+});
+
+app.post("/api/email/session-confirmation", requireAuth, async (req, res) => {
+  try {
+    const { email, full_name, session_title, meet_link, starts_at, guide_name } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    const name = (full_name || "HIDI Member").trim();
+    const subject = `Session confirmed: ${session_title || "1-on-1 Mentorship"}`;
+    const body = `Dear ${name},
+
+Your HIDI session is confirmed.
+
+Guide: ${guide_name || "Your industry insider"}
+Session: ${session_title || "1-on-1 Mentorship"}
+Starts: ${starts_at || "See your calendar invite"}
+Meet link: ${meet_link || "Will appear in your Google Calendar event"}
+
+Please join 2 minutes early and bring the role/company you are targeting.
+
+— The HIDI Team`;
+
+    const emailLog = await dispatchTransactionalEmail({
+      to: String(email).trim().toLowerCase(),
+      subject,
+      body,
+      fullName: name,
+      type: "session_confirmation",
+    });
+    res.json({ success: true, emailLog });
+  } catch (error) {
+    console.error("Session confirmation email error:", error);
+    res.status(500).json({ error: "Failed to send session confirmation" });
   }
 });
 
@@ -384,8 +600,455 @@ app.post("/api/waitlist/clear-logs", requireAdmin, (req, res) => {
   res.json({ success: true, message: "Email logs cleared" });
 });
 
-// --- BILLING ARCHITECTURE CLEAN CANVAS (Stripe/Paddle Removed - Ready for Rebuild) ---
-// All billing endpoints cleared out to establish a pristine foundation from the start.
+// --- BILLING: Paddle + Stripe checkout + webhooks ---
+
+interface WebhookEventLog {
+  id: string;
+  provider: string;
+  type: string;
+  receivedAt: string;
+  payloadSummary: string;
+}
+
+const webhookEventLogs: WebhookEventLog[] = [];
+
+function pushWebhookLog(provider: string, type: string, payloadSummary: string) {
+  webhookEventLogs.unshift({
+    id: `WH-${Date.now()}`,
+    provider,
+    type,
+    receivedAt: new Date().toISOString(),
+    payloadSummary: payloadSummary.slice(0, 500),
+  });
+  if (webhookEventLogs.length > 200) webhookEventLogs.length = 200;
+}
+
+app.post("/api/billing/checkout", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const decoded = await verifyFirebaseIdToken(authHeader.substring(7));
+    if (!decoded) {
+      return res.status(401).json({ error: "Invalid token" });
+    }
+
+    const {
+      provider = "paddle",
+      blueprintId,
+      blueprintTitle,
+      amount,
+      currency = "USD",
+      earnerId,
+      priceId,
+      successUrl,
+      cancelUrl,
+    } = req.body || {};
+
+    const appUrl = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+    const success = successUrl || `${appUrl}/dashboard?purchase=success&blueprint=${encodeURIComponent(blueprintId || "")}`;
+    const cancel = cancelUrl || `${appUrl}/dashboard?purchase=cancelled`;
+
+    if (provider === "stripe") {
+      const stripe = await getStripe();
+      if (!stripe) {
+        if (process.env.NODE_ENV === "production" && process.env.ALLOW_SANDBOX_CHECKOUT !== "true") {
+          return res.status(503).json({ error: "Stripe not configured", mode: "unavailable" });
+        }
+        return res.json({
+          mode: "sandbox",
+          message: "Sandbox checkout — call /api/billing/confirm-sandbox after UI confirmation",
+          checkoutUrl: null,
+          transactionId: `sandbox_${Date.now()}`,
+        });
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        success_url: success,
+        cancel_url: cancel,
+        customer_email: decoded.email,
+        line_items: priceId
+          ? [{ price: priceId, quantity: 1 }]
+          : [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: String(currency).toLowerCase(),
+                  unit_amount: Math.round(Number(amount || 0) * 100),
+                  product_data: {
+                    name: blueprintTitle || "HIDI Blueprint",
+                    metadata: { blueprintId: blueprintId || "", earnerId: earnerId || "" },
+                  },
+                },
+              },
+            ],
+        metadata: {
+          seekerId: decoded.sub,
+          blueprintId: blueprintId || "",
+          earnerId: earnerId || "",
+          blueprintTitle: blueprintTitle || "",
+        },
+      });
+
+      return res.json({
+        mode: "live",
+        provider: "stripe",
+        checkoutUrl: session.url,
+        transactionId: session.id,
+      });
+    }
+
+    // Default: Paddle
+    const hasPaddle = Boolean(process.env.PADDLE_API_KEY && process.env.PADDLE_API_KEY !== "dummy_key");
+    if (!hasPaddle) {
+      if (process.env.NODE_ENV === "production" && process.env.ALLOW_SANDBOX_CHECKOUT !== "true") {
+        return res.status(503).json({
+          error: "Payment provider not configured",
+          mode: "unavailable",
+        });
+      }
+      return res.json({
+        mode: "sandbox",
+        message: "Sandbox checkout — call /api/billing/confirm-sandbox after UI confirmation",
+        checkoutUrl: null,
+        transactionId: `sandbox_${Date.now()}`,
+      });
+    }
+
+    try {
+      const transaction = await paddle.transactions.create({
+        items: priceId
+          ? [{ priceId, quantity: 1 }]
+          : [
+              {
+                quantity: 1,
+                price: {
+                  description: blueprintTitle || "HIDI Blueprint",
+                  name: blueprintTitle || "HIDI Blueprint",
+                  unitPrice: {
+                    amount: String(Math.round(Number(amount || 0) * 100)),
+                    currencyCode: currency,
+                  },
+                  product: {
+                    name: blueprintTitle || "HIDI Blueprint",
+                    taxCategory: "standard",
+                  },
+                } as any,
+              },
+            ],
+        customData: {
+          seekerId: decoded.sub,
+          blueprintId: blueprintId || "",
+          earnerId: earnerId || "",
+          blueprintTitle: blueprintTitle || "",
+        },
+        checkout: {
+          url: success,
+        } as any,
+      });
+
+      return res.json({
+        mode: "live",
+        provider: "paddle",
+        checkoutUrl: (transaction as any)?.checkout?.url || null,
+        transactionId: (transaction as any)?.id || null,
+      });
+    } catch (paddleErr: any) {
+      console.error("[BILLING] Paddle checkout create failed:", paddleErr);
+      return res.json({
+        mode: "sandbox",
+        message: paddleErr?.message || "Paddle checkout failed — falling back to sandbox",
+        checkoutUrl: null,
+        transactionId: `sandbox_${Date.now()}`,
+      });
+    }
+  } catch (error) {
+    console.error("[BILLING] Checkout error:", error);
+    res.status(500).json({ error: "Failed to create checkout session" });
+  }
+});
+
+app.post("/api/billing/confirm-sandbox", requireAuth, async (req, res) => {
+  try {
+    const allowSandbox =
+      process.env.ALLOW_SANDBOX_CHECKOUT === "true" || process.env.NODE_ENV !== "production";
+    if (!allowSandbox) {
+      return res.status(403).json({ error: "Sandbox checkout disabled in production" });
+    }
+    if (!getFirebaseAdmin()) {
+      return res.status(503).json({
+        error: "FIREBASE_SERVICE_ACCOUNT_JSON required to grant entitlements",
+      });
+    }
+
+    const {
+      blueprintId,
+      blueprintTitle,
+      amount,
+      earnerId,
+      transactionId,
+      productType,
+    } = req.body || {};
+
+    const seekerId = (req as any).user?.sub || (req as any).user?.uid;
+    if (!seekerId) {
+      return res.status(401).json({ error: "Missing user id on token" });
+    }
+
+    if (productType === "plus" || blueprintId === "hidi_plus") {
+      await setSubscriptionStatus(seekerId, "plus_subscriber");
+      return res.json({ success: true, type: "plus" });
+    }
+
+    if (!blueprintId) {
+      return res.status(400).json({ error: "blueprintId required" });
+    }
+
+    const result = await grantBlueprintEntitlement({
+      seekerId,
+      earnerId: earnerId || "marketplace",
+      blueprintId,
+      blueprintTitle: blueprintTitle || "HIDI Blueprint",
+      amount: Number(amount) || 15,
+      provider: "sandbox",
+      providerTransactionId: transactionId || `sandbox_${Date.now()}`,
+    });
+
+    res.json({ success: true, type: "blueprint", ...result });
+  } catch (error: any) {
+    console.error("[BILLING] confirm-sandbox failed:", error);
+    res.status(500).json({ error: error?.message || "Sandbox confirm failed" });
+  }
+});
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  try {
+    const bufA = Buffer.from(a, "hex");
+    const bufB = Buffer.from(b, "hex");
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/webhooks/paddle", async (req, res) => {
+  try {
+    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : String(req.body || "");
+    const signature = req.headers["paddle-signature"] as string | undefined;
+    const secret = process.env.PADDLE_WEBHOOK_SECRET;
+    const isProd = process.env.NODE_ENV === "production";
+
+    if (isProd && !secret) {
+      return res.status(503).json({ error: "PADDLE_WEBHOOK_SECRET not configured" });
+    }
+    if (secret) {
+      if (!signature) {
+        return res.status(401).json({ error: "Missing paddle-signature" });
+      }
+      const tsPart = signature.split(";").find((p) => p.startsWith("ts="))?.slice(3);
+      const h1Part = signature.split(";").find((p) => p.startsWith("h1="))?.slice(3);
+      if (!tsPart || !h1Part) {
+        return res.status(401).json({ error: "Malformed paddle-signature" });
+      }
+      const signedPayload = `${tsPart}:${rawBody}`;
+      const expected = crypto.createHmac("sha256", secret).update(signedPayload).digest("hex");
+      if (!timingSafeEqualHex(expected, h1Part)) {
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+    }
+
+    let event: any = {};
+    try {
+      event = JSON.parse(rawBody || "{}");
+    } catch {
+      return res.status(400).json({ error: "Invalid JSON" });
+    }
+
+    const eventType = event?.event_type || event?.eventType || "unknown";
+    pushWebhookLog("paddle", eventType, rawBody);
+
+    const custom = event?.data?.custom_data || event?.data?.customData || {};
+    const paidTypes = [
+      "transaction.completed",
+      "transaction.paid",
+      "subscription.activated",
+      "subscription.created",
+    ];
+
+    if (paidTypes.some((t) => eventType.includes(t.replace(".", "")) || eventType === t || eventType.endsWith(t.split(".")[1]))) {
+      try {
+        if (custom.blueprintId === "hidi_plus" || custom.productType === "plus") {
+          if (custom.seekerId) await setSubscriptionStatus(custom.seekerId, "plus_subscriber");
+        } else if (custom.seekerId && custom.blueprintId) {
+          await grantBlueprintEntitlement({
+            seekerId: custom.seekerId,
+            earnerId: custom.earnerId || "marketplace",
+            blueprintId: custom.blueprintId,
+            blueprintTitle: custom.blueprintTitle || "HIDI Blueprint",
+            amount: Number(event?.data?.details?.totals?.total || 0) / 100 || 15,
+            provider: "paddle",
+            providerTransactionId: event?.data?.id || `paddle_${Date.now()}`,
+          });
+        }
+      } catch (entErr) {
+        console.error("[WEBHOOK][Paddle] Entitlement grant failed:", entErr);
+      }
+    }
+
+    res.json({ received: true });
+  } catch (error) {
+    console.error("[WEBHOOK][Paddle] Error:", error);
+    res.status(500).json({ error: "Webhook handling failed" });
+  }
+});
+
+app.post("/api/webhooks/stripe", async (req, res) => {
+  try {
+    const stripe = await getStripe();
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body || ""));
+    const sig = req.headers["stripe-signature"] as string | undefined;
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    const isProd = process.env.NODE_ENV === "production";
+
+    if (isProd && (!stripe || !secret)) {
+      return res.status(503).json({ error: "Stripe webhook not configured" });
+    }
+
+    let event: any;
+    if (secret) {
+      if (!stripe || !sig) {
+        return res.status(401).json({ error: "Missing Stripe signature" });
+      }
+      event = stripe.webhooks.constructEvent(rawBody, sig, secret);
+    } else {
+      // Non-production only
+      event = JSON.parse(rawBody.toString("utf8") || "{}");
+    }
+
+    pushWebhookLog("stripe", event.type || "unknown", rawBody.toString("utf8"));
+
+    if (event.type === "checkout.session.completed") {
+      const session = event.data?.object || {};
+      const meta = session.metadata || {};
+      try {
+        if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
+          if (meta.seekerId) await setSubscriptionStatus(meta.seekerId, "plus_subscriber");
+        } else if (meta.seekerId && meta.blueprintId) {
+          await grantBlueprintEntitlement({
+            seekerId: meta.seekerId,
+            earnerId: meta.earnerId || "marketplace",
+            blueprintId: meta.blueprintId,
+            blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
+            amount: Number(session.amount_total || 0) / 100 || 15,
+            provider: "stripe",
+            providerTransactionId: session.id || `stripe_${Date.now()}`,
+          });
+        }
+      } catch (entErr) {
+        console.error("[WEBHOOK][Stripe] Entitlement grant failed:", entErr);
+      }
+    }
+
+    res.json({ received: true });
+  } catch (error: any) {
+    console.error("[WEBHOOK][Stripe] Error:", error);
+    res.status(400).json({ error: error?.message || "Webhook handling failed" });
+  }
+});
+
+app.post("/api/webhooks/calendly", async (req, res) => {
+  try {
+    const secret = process.env.CALENDLY_WEBHOOK_SIGNING_KEY;
+    const isProd = process.env.NODE_ENV === "production";
+    if (isProd && !secret) {
+      return res.status(503).json({ error: "CALENDLY_WEBHOOK_SIGNING_KEY not configured" });
+    }
+    if (secret) {
+      const signature = req.headers["calendly-webhook-signature"] as string | undefined;
+      if (!signature) {
+        return res.status(401).json({ error: "Missing Calendly signature" });
+      }
+      // Calendly uses t=...,v1=... HMAC; enforce presence + HMAC when parseable
+      const parts = Object.fromEntries(
+        String(signature)
+          .split(",")
+          .map((p) => p.trim().split("="))
+          .filter((p) => p.length === 2)
+      );
+      if (parts.t && parts.v1) {
+        const raw = typeof req.body === "string" ? req.body : JSON.stringify(req.body || {});
+        const expected = crypto.createHmac("sha256", secret).update(`${parts.t}.${raw}`).digest("hex");
+        if (!timingSafeEqualHex(expected, parts.v1) && expected !== parts.v1) {
+          // Calendly v1 is often hex; also compare string equality as fallback after timing-safe hex attempt
+          const a = Buffer.from(expected);
+          const b = Buffer.from(parts.v1);
+          if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+            return res.status(401).json({ error: "Invalid Calendly signature" });
+          }
+        }
+      }
+    }
+
+    const payload = req.body || {};
+    const eventType = payload?.event || payload?.event_type || "invitee.created";
+    pushWebhookLog("calendly", eventType, JSON.stringify(payload));
+
+    const invitee = payload?.payload?.invitee || payload?.invitee || {};
+    const event = payload?.payload?.event || payload?.event_data || {};
+    const tracking = payload?.payload?.tracking || {};
+
+    // Persist engagement when Admin SDK + earner uid available
+    try {
+      const adminApp = getFirebaseAdmin();
+      const earnerId = tracking.utm_content || payload?.payload?.uri?.match(/users\/([^/]+)/)?.[1];
+      if (adminApp && earnerId && invitee.email) {
+        await getFirestore(adminApp).collection("engagements").add({
+          seeker_id: tracking.utm_term || "calendly_guest",
+          earner_id: earnerId,
+          seeker_name: invitee.name || invitee.email,
+          origin: "Calendly",
+          destination: "—",
+          scheduling_url: event.uri || "",
+          booking_type: event.name || "1-on-1 Session",
+          milestone_status: "application_submitted",
+          created_at: new Date().toISOString(),
+          source: "calendly",
+          gross_booking: 0,
+        });
+      }
+    } catch (engErr) {
+      console.warn("[WEBHOOK][Calendly] Engagement persist skipped:", engErr);
+    }
+
+    if (invitee.email) {
+      await dispatchTransactionalEmail({
+        to: String(invitee.email).toLowerCase(),
+        fullName: invitee.name || "HIDI Seeker",
+        subject: "Your HIDI session booking is confirmed",
+        type: "session_confirmation",
+        body: `Dear ${invitee.name || "HIDI Seeker"},
+
+Your Calendly booking with a HIDI insider is confirmed.
+Start time: ${event.start_time || event.startTime || "See calendar"}
+Join details will arrive via your calendar invite / Google Meet link.
+
+— The HIDI Team`,
+      });
+    }
+
+    res.json({ received: true, eventType });
+  } catch (error) {
+    console.error("[WEBHOOK][Calendly] Error:", error);
+    res.status(500).json({ error: "Calendly webhook failed" });
+  }
+});
+
+app.get("/api/webhooks/logs", requireAdmin, (req, res) => {
+  res.json(webhookEventLogs);
+});
 
 // --- DYNAMIC SITEMAP.XML GENERATION FOR ENTERPRISE SEO INDEXABILITY ---
 app.get("/sitemap.xml", (req, res) => {

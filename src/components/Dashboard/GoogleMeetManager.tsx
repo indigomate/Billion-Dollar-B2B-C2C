@@ -11,7 +11,7 @@ import {
   signOutGoogleMeet,
   MeetSpace 
 } from "../../lib/googleMeet";
-import { auth } from "../../lib/supabaseClient";
+import { auth } from "../../lib/firebaseClient";
 
 interface GoogleMeetManagerProps {
   onMeetTokenUpdate?: (token: string | null) => void;
