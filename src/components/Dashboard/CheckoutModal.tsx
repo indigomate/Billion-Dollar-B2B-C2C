@@ -207,7 +207,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Checkout failed');
+        throw new Error(data.error || data.message || 'Checkout failed');
       }
 
       if (data.mode === 'live' && data.checkoutUrl) {

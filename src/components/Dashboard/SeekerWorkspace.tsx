@@ -491,13 +491,40 @@ export function SeekerWorkspace({
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("purchase") === "success" && uid) {
-      fetchUnlockedBlueprints(uid).then((ids) => {
+      const sessionId = params.get("session_id");
+      const finalize = async () => {
+        if (sessionId) {
+          try {
+            const token = await auth.currentUser?.getIdToken();
+            if (token) {
+              const res = await fetch(getApiUrl("/api/billing/confirm-session"), {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ sessionId }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                console.warn("Stripe session confirm:", data?.error || res.status);
+              }
+            }
+          } catch (err) {
+            console.warn("Stripe session confirm failed:", err);
+          }
+        }
+        const ids = await fetchUnlockedBlueprints(uid);
         if (!cancelled) {
           setPurchasedBlueprintIds(ids);
           setToastMessage("🔓 Purchase confirmed — blueprint access synced.");
           setTimeout(() => setToastMessage(null), 3500);
         }
-      });
+        // Clean query params so refresh doesn't re-fire
+        const clean = window.location.pathname;
+        window.history.replaceState({}, "", clean);
+      };
+      finalize();
     }
 
     return () => { cancelled = true; };

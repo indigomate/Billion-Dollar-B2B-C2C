@@ -181,6 +181,9 @@ async function requireAuth(req: any, res: any, next: any) {
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+// Render / reverse proxies set X-Forwarded-For — required for express-rate-limit
+app.set("trust proxy", 1);
+
 const allowedOrigins = [
   process.env.APP_URL,
   process.env.FRONTEND_URL,
@@ -238,6 +241,7 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: "Too many requests from this IP, please try again later",
+  validate: { xForwardedForHeader: false },
 });
 const emailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -245,6 +249,7 @@ const emailLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: "Email rate limit exceeded",
+  validate: { xForwardedForHeader: false },
 });
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -252,6 +257,7 @@ const aiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: "AI rate limit exceeded",
+  validate: { xForwardedForHeader: false },
 });
 
 app.use("/api/", apiLimiter);
@@ -748,6 +754,7 @@ app.post("/api/billing/checkout", async (req, res) => {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
+    const seekerId = decoded.uid || decoded.sub;
     const {
       provider = "paddle",
       blueprintId,
@@ -756,6 +763,7 @@ app.post("/api/billing/checkout", async (req, res) => {
       currency = "USD",
       earnerId,
       priceId,
+      productType,
       successUrl,
       cancelUrl,
     } = req.body || {};
@@ -765,7 +773,13 @@ app.post("/api/billing/checkout", async (req, res) => {
       process.env.FRONTEND_URL ||
       process.env.VITE_APP_URL ||
       "https://hidijobs.com";
-    const success = successUrl || `${appUrl}/dashboard?purchase=success&blueprint=${encodeURIComponent(blueprintId || "")}`;
+    const successBase =
+      successUrl ||
+      `${appUrl}/dashboard?purchase=success&blueprint=${encodeURIComponent(blueprintId || "")}`;
+    // Stripe replaces {CHECKOUT_SESSION_ID} so the SPA can confirm unlock without waiting on webhooks.
+    const success = successBase.includes("{CHECKOUT_SESSION_ID}")
+      ? successBase
+      : `${successBase}${successBase.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
     const cancel = cancelUrl || `${appUrl}/dashboard?purchase=cancelled`;
 
     if (provider === "stripe") {
@@ -782,11 +796,21 @@ app.post("/api/billing/checkout", async (req, res) => {
         });
       }
 
+      const unitAmount = Math.round(Number(amount || 0) * 100);
+      if (!priceId && (!Number.isFinite(unitAmount) || unitAmount < 50)) {
+        return res.status(400).json({
+          error: "Invalid checkout amount (minimum $0.50 USD).",
+          mode: "unavailable",
+        });
+      }
+
+      const isPlus = blueprintId === "hidi_plus" || productType === "plus";
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         success_url: success,
         cancel_url: cancel,
-        customer_email: decoded.email,
+        customer_email: decoded.email || undefined,
+        client_reference_id: seekerId,
         line_items: priceId
           ? [{ price: priceId, quantity: 1 }]
           : [
@@ -794,7 +818,7 @@ app.post("/api/billing/checkout", async (req, res) => {
                 quantity: 1,
                 price_data: {
                   currency: String(currency).toLowerCase(),
-                  unit_amount: Math.round(Number(amount || 0) * 100),
+                  unit_amount: unitAmount,
                   product_data: {
                     name: blueprintTitle || "HIDI Blueprint",
                     metadata: { blueprintId: blueprintId || "", earnerId: earnerId || "" },
@@ -803,10 +827,11 @@ app.post("/api/billing/checkout", async (req, res) => {
               },
             ],
         metadata: {
-          seekerId: decoded.sub,
+          seekerId,
           blueprintId: blueprintId || "",
           earnerId: earnerId || "",
           blueprintTitle: blueprintTitle || "",
+          productType: isPlus ? "plus" : "blueprint",
         },
       });
 
@@ -857,13 +882,13 @@ app.post("/api/billing/checkout", async (req, res) => {
               },
             ],
         customData: {
-          seekerId: decoded.sub,
+          seekerId,
           blueprintId: blueprintId || "",
           earnerId: earnerId || "",
           blueprintTitle: blueprintTitle || "",
         },
         checkout: {
-          url: success,
+          url: successBase,
         } as any,
       });
 
@@ -888,9 +913,76 @@ app.post("/api/billing/checkout", async (req, res) => {
         transactionId: `sandbox_${Date.now()}`,
       });
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("[BILLING] Checkout error:", error);
-    res.status(500).json({ error: "Failed to create checkout session" });
+    res.status(500).json({
+      error: error?.raw?.message || error?.message || "Failed to create checkout session",
+      code: error?.code || error?.raw?.code,
+    });
+  }
+});
+
+/** Confirm a paid Stripe Checkout Session and grant access (webhook fallback for cold starts). */
+app.post("/api/billing/confirm-session", requireAuth, async (req: any, res) => {
+  try {
+    const stripe = await getStripe();
+    if (!stripe) {
+      return res.status(503).json({ error: "Stripe not configured" });
+    }
+    if (!getFirebaseAdmin()) {
+      return res.status(503).json({ error: "Firebase Admin required to grant entitlements" });
+    }
+
+    const sessionId = String(req.body?.sessionId || "").trim();
+    if (!sessionId.startsWith("cs_")) {
+      return res.status(400).json({ error: "Valid Stripe sessionId required" });
+    }
+
+    const uid = req.user?.uid || req.user?.sub;
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (!session) {
+      return res.status(404).json({ error: "Checkout session not found" });
+    }
+
+    const meta = session.metadata || {};
+    const sessionOwner = meta.seekerId || session.client_reference_id || "";
+    if (!sessionOwner || sessionOwner !== uid) {
+      return res.status(403).json({ error: "This checkout session does not belong to your account" });
+    }
+
+    if (session.payment_status !== "paid" && session.status !== "complete") {
+      return res.status(402).json({
+        error: "Payment not completed yet",
+        payment_status: session.payment_status,
+        status: session.status,
+      });
+    }
+
+    if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
+      await setSubscriptionStatus(uid, "plus_subscriber");
+      return res.json({ ok: true, productType: "plus", blueprintId: "hidi_plus" });
+    }
+
+    if (!meta.blueprintId) {
+      return res.status(400).json({ error: "Session missing blueprint metadata" });
+    }
+
+    await grantBlueprintEntitlement({
+      seekerId: uid,
+      earnerId: meta.earnerId || "marketplace",
+      blueprintId: meta.blueprintId,
+      blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
+      amount: Number(session.amount_total || 0) / 100 || 15,
+      provider: "stripe",
+      providerTransactionId: session.id,
+    });
+
+    return res.json({ ok: true, productType: "blueprint", blueprintId: meta.blueprintId });
+  } catch (error: any) {
+    console.error("[BILLING] confirm-session failed:", error);
+    res.status(500).json({
+      error: error?.raw?.message || error?.message || "Failed to confirm Stripe session",
+    });
   }
 });
 
@@ -1057,12 +1149,13 @@ app.post("/api/webhooks/stripe", async (req, res) => {
     if (event.type === "checkout.session.completed") {
       const session = event.data?.object || {};
       const meta = session.metadata || {};
+      const seekerId = meta.seekerId || session.client_reference_id || "";
       try {
         if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
-          if (meta.seekerId) await setSubscriptionStatus(meta.seekerId, "plus_subscriber");
-        } else if (meta.seekerId && meta.blueprintId) {
+          if (seekerId) await setSubscriptionStatus(seekerId, "plus_subscriber");
+        } else if (seekerId && meta.blueprintId) {
           await grantBlueprintEntitlement({
-            seekerId: meta.seekerId,
+            seekerId,
             earnerId: meta.earnerId || "marketplace",
             blueprintId: meta.blueprintId,
             blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",

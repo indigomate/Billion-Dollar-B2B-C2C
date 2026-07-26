@@ -143,6 +143,7 @@ export function EarnerWorkspace({
           blueprintTitle: 'HIDI Plus Subscription',
           amount: 29,
           currency: 'USD',
+          productType: 'plus',
           earnerId: auth.currentUser?.uid || '',
           successUrl: `${window.location.origin}/dashboard?purchase=success&product=hidi_plus`,
           cancelUrl: `${window.location.origin}/dashboard?purchase=cancelled`,
@@ -163,6 +164,47 @@ export function EarnerWorkspace({
       triggerToast("❌ Failed to start upgrade checkout");
     }
   };
+
+  // After Stripe redirects back, confirm session so Plus unlocks even if webhook was delayed (Render cold start).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("purchase") !== "success") return;
+    const sessionId = params.get("session_id");
+    if (!sessionId) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token || cancelled) return;
+        const res = await fetch(getApiUrl("/api/billing/confirm-session"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ sessionId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) {
+          triggerToast("🔓 HIDI Plus activated — refreshing access.");
+          if (onUpdateProfile && data.productType === "plus") {
+            onUpdateProfile({ subscription_status: "plus_subscriber" });
+          }
+        } else if (!cancelled && data?.error) {
+          console.warn("Plus session confirm:", data.error);
+        }
+      } catch (err) {
+        console.warn("Plus session confirm failed:", err);
+      } finally {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [bioText, setBioText] = useState("Successfully managed job placement from Lagos, Nigeria to London, UK under standard Tech Nation Tier 1 Global Talent Visa routing.");
   
