@@ -70,8 +70,14 @@ export function GoogleMeetManager({
         setTimeout(() => setSuccessMsg(null), 4000);
       }
     } catch (err: any) {
-      console.error(err);
-      setError(err?.message || "Authentication rejected or failed.");
+      if (err?.name === 'GoogleAuthCancelledError') {
+        setError(null);
+        setSuccessMsg('Google sign-in cancelled — try again when ready.');
+        setTimeout(() => setSuccessMsg(null), 3500);
+      } else {
+        console.error(err);
+        setError(err?.message || "Authentication rejected or failed.");
+      }
     } finally {
       setLoading(false);
     }

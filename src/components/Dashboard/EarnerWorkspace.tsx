@@ -52,7 +52,9 @@ import { auth, onAuthStateChanged, User } from "../../lib/firebaseClient";
 import { VerifiedBadge, FileUpload } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { WaitlistManager } from "./WaitlistManager";
+import { AccountSettings } from "./AccountSettings";
 import { getApiUrl } from "../../lib/api-config";
+import { useChartContainerReady } from "../../hooks/useChartContainerReady";
 import { uploadUserFile } from "../../lib/storage";
 import { isAdminEmail } from "../../lib/admin";
 import {
@@ -759,6 +761,7 @@ export function EarnerWorkspace({
 
   // Recharts period state
   const [chartPeriod, setChartPeriod] = useState<"month" | "year" | "all">("month");
+  const { ref: earningsChartRef, ready: earningsChartReady } = useChartContainerReady();
 
   // New track form states (Modal)
   const [showUploadTrack, setShowUploadTrack] = useState(false);
@@ -1236,7 +1239,8 @@ export function EarnerWorkspace({
               </div>
 
               {/* Chart container */}
-              <div className="w-full h-[240px] sm:h-[300px]" id="recharts-wrapper-box">
+              <div ref={earningsChartRef} className="w-full h-[240px] sm:h-[300px] min-h-[200px] min-w-0" id="recharts-wrapper-box">
+                {earningsChartReady ? (
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
                   <AreaChart data={chartData} margin={{ top: 15, right: 10, left: -20, bottom: 0 }}>
                     <defs>
@@ -1293,6 +1297,11 @@ export function EarnerWorkspace({
                     />
                   </AreaChart>
                 </ResponsiveContainer>
+                ) : (
+                  <div className="h-full w-full flex items-center justify-center text-xs text-gray-400 font-medium">
+                    Loading chart…
+                  </div>
+                )}
               </div>
 
               {/* Chart Legend info */}
@@ -2804,6 +2813,10 @@ export function EarnerWorkspace({
                   Undo / Edit Blueprint (4:59)
                 </button>
               </div>
+            </div>
+
+            <div className="bg-white p-6 sm:p-8 rounded-xl border border-gray-200 shadow-sm">
+              <AccountSettings userProfile={userProfile} />
             </div>
 
           </motion.div>

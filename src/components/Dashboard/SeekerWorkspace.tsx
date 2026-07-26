@@ -32,6 +32,8 @@ import { CheckoutModal } from "./CheckoutModal";
 import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
 import { BlueprintPreview } from "./BlueprintPreview";
 import { WaitlistManager } from "./WaitlistManager";
+import { AccountSettings } from "./AccountSettings";
+import { JobIntakesPanel } from "./JobIntakesPanel";
 import pricingData from "../../pricing_tiers.json";
 import { isAdminEmail } from "../../lib/admin";
 import {
@@ -522,8 +524,12 @@ export function SeekerWorkspace({
         triggerToast("🟢 Google Calendar connected safely!");
       }
     } catch (err: any) {
-      console.warn("Calendar integration err:", err);
-      triggerToast("❌ Google Authentication declined.");
+      if (err?.name === "GoogleAuthCancelledError") {
+        triggerToast("Google sign-in cancelled.");
+      } else {
+        console.warn("Calendar integration err:", err);
+        triggerToast("❌ Google Authentication declined.");
+      }
     }
   };
 
@@ -536,7 +542,11 @@ export function SeekerWorkspace({
         triggerToast("🟢 Google Drive integrated successfully!");
       }
     } catch (err: any) {
-      triggerToast("❌ Google Drive connection declined.");
+      triggerToast(
+        err?.code === "auth/popup-closed-by-user" || String(err?.message || "").includes("closed")
+          ? "Google Drive sign-in cancelled."
+          : "❌ Google Drive connection declined."
+      );
     }
   };
 
@@ -549,7 +559,11 @@ export function SeekerWorkspace({
         triggerToast("🟢 Gmail integrated successfully!");
       }
     } catch (err: any) {
-      triggerToast("❌ Gmail connection declined.");
+      triggerToast(
+        err?.code === "auth/popup-closed-by-user" || String(err?.message || "").includes("closed")
+          ? "Gmail sign-in cancelled."
+          : "❌ Gmail connection declined."
+      );
     }
   };
 
@@ -916,6 +930,29 @@ export function SeekerWorkspace({
 
           {activeTab === "waitlist" && isAdminEmail(userProfile?.email) && (
             <WaitlistManager />
+          )}
+
+          {activeTab === "jobs" && (
+            <JobIntakesPanel
+              userProfile={userProfile}
+              blueprints={blueprintCatalog.map((b) => ({
+                id: b.id,
+                title: b.role,
+                company: b.company,
+                role: b.role,
+                tokensCost: b.tokensCost,
+              }))}
+              unlockedIds={purchasedBlueprintIds}
+              isPlus={userProfile?.subscription_status === "plus_subscriber"}
+              onUpgradePlus={() => setActiveTab("wallet")}
+              onUnlockBlueprint={(bp) => {
+                const full = blueprintCatalog.find((b) => b.id === bp.id);
+                if (!full) return;
+                setCheckoutBlueprint(full);
+                setSelectedBlueprint(full);
+                setIsCheckoutOpen(true);
+              }}
+            />
           )}
 
           {/* =========================================
@@ -1967,6 +2004,10 @@ export function SeekerWorkspace({
                     Connecting third-party apps provides HIDI temporary access to related service data. Disconnect anytime from your Google account settings.
                   </div>
                 </div>
+              </div>
+
+              <div className="bg-white p-8 border border-gray-200 rounded-lg shadow-sm max-w-xl">
+                <AccountSettings userProfile={userProfile} />
               </div>
             </div>
           )}

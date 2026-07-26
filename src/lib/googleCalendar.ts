@@ -44,8 +44,9 @@ export const signInWithGoogleCalendar = async (): Promise<{ user: User; accessTo
   } catch (error: any) {
     const code = error?.code || '';
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      console.warn('Google Calendar Sign In notice: The authentication popup was either closed or blocked by browser policy.');
-      throw new Error('Sign-in popup was closed. Please try again and keep the popup open.');
+      const err = new Error('Sign-in cancelled. Keep the Google popup open to finish connecting.');
+      err.name = 'GoogleAuthCancelledError';
+      throw err;
     }
     if (code === 'auth/popup-blocked') {
       throw new Error('Popup blocked. Allow popups for hidijobs.com and try again.');

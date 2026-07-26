@@ -25,7 +25,9 @@ export const setGoogleMeetToken = (token: string | null) => {
 function mapGoogleAuthError(error: any): Error {
   const code = error?.code || '';
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return new Error('Sign-in popup was closed. Please try again and keep the popup open.');
+    const err = new Error('Sign-in cancelled. Keep the Google popup open to finish connecting.');
+    err.name = 'GoogleAuthCancelledError';
+    return err;
   }
   if (code === 'auth/popup-blocked') {
     return new Error('Popup blocked by the browser. Allow popups for hidijobs.com and try again.');
@@ -62,8 +64,11 @@ export const signInWithGoogleMeet = async (): Promise<{ user: User; accessToken:
     setGoogleMeetToken(credential.accessToken);
     return { user: result.user, accessToken: credential.accessToken };
   } catch (error: any) {
-    console.error('Google Meet Sign-In error:', error);
-    throw mapGoogleAuthError(error);
+    const mapped = mapGoogleAuthError(error);
+    if (mapped.name !== 'GoogleAuthCancelledError') {
+      console.error('Google Meet Sign-In error:', error);
+    }
+    throw mapped;
   } finally {
     isLoggingIn = false;
   }

@@ -124,3 +124,50 @@ export async function verifyIdTokenAdmin(token: string): Promise<DecodedIdToken 
     return null;
   }
 }
+
+/** GDPR-style export of the signed-in user's stored HIDI data. */
+export async function exportUserAccountData(uid: string): Promise<Record<string, unknown>> {
+  const adminApp = initAdminApp();
+  if (!adminApp) throw new Error("Firebase Admin not configured");
+  const db = getFirestore(adminApp);
+
+  const [userSnap, salesSnap, engagementsAsSeeker, engagementsAsEarner, verificationSnap] =
+    await Promise.all([
+      db.collection("users").doc(uid).get(),
+      db.collection("sales").where("seeker_id", "==", uid).get(),
+      db.collection("engagements").where("seeker_id", "==", uid).get(),
+      db.collection("engagements").where("earner_id", "==", uid).get(),
+      db.collection("verification_requests").where("user_id", "==", uid).get(),
+    ]);
+
+  return {
+    exported_at: new Date().toISOString(),
+    user: userSnap.exists ? userSnap.data() : null,
+    sales: salesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    engagements: [
+      ...engagementsAsSeeker.docs.map((d) => ({ id: d.id, ...d.data() })),
+      ...engagementsAsEarner.docs.map((d) => ({ id: d.id, ...d.data() })),
+    ],
+    verification_requests: verificationSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+  };
+}
+
+/** Permanently delete Auth user + primary Firestore profile (server-only). */
+export async function deleteUserAccount(uid: string): Promise<void> {
+  const adminApp = initAdminApp();
+  if (!adminApp) throw new Error("Firebase Admin not configured");
+  const db = getFirestore(adminApp);
+  const authApi = getAuth(adminApp);
+
+  const batch = db.batch();
+  batch.delete(db.collection("users").doc(uid));
+
+  const seekers = await db.collection("seekers").where("userId", "==", uid).get();
+  seekers.docs.forEach((d) => batch.delete(d.ref));
+
+  const verifications = await db.collection("verification_requests").where("user_id", "==", uid).get();
+  verifications.docs.forEach((d) => batch.delete(d.ref));
+
+  await batch.commit();
+  await authApi.deleteUser(uid);
+}

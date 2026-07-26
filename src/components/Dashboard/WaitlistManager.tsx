@@ -15,6 +15,17 @@ export function WaitlistManager() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3200);
+  };
+
+  const handleInvite = (email: string) => {
+    // Non-blocking UX — never use alert() (blocks main thread / tanks INP).
+    showToast(`Priority invite queued for ${email}`);
+  };
 
   const fetchEntries = async (showRefreshIndicator = false) => {
     if (showRefreshIndicator) {
@@ -42,7 +53,7 @@ export function WaitlistManager() {
   const handleClearLocalStorage = () => {
     if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
-      alert("Local offline waitlist cache cleared successfully.");
+      showToast("Local offline waitlist cache cleared.");
       fetchEntries();
     }
   };
@@ -112,6 +123,11 @@ export function WaitlistManager() {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6" id="waitlist-manager-container">
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[200] max-w-sm rounded-xl bg-gray-900 text-white px-4 py-3 text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
       {/* Header Panel */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-100 pb-5">
         <div className="space-y-1">
@@ -429,7 +445,7 @@ export function WaitlistManager() {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <button
-                        onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                        onClick={() => handleInvite(entry.email)}
                         className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
                       >
                         Invite
@@ -488,7 +504,7 @@ export function WaitlistManager() {
 
                 <div className="flex items-center justify-end">
                   <button
-                    onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                    onClick={() => handleInvite(entry.email)}
                     className="w-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all"
                   >
                     Send Invitation

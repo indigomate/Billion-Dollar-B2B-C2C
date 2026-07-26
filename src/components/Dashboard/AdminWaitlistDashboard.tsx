@@ -23,6 +23,16 @@ export function AdminWaitlistDashboard() {
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
   const [verificationQueue, setVerificationQueue] = useState<VerificationRequest[]>([]);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3200);
+  };
+
+  const handleInvite = (email: string) => {
+    showToast(`Priority invite queued for ${email}`);
+  };
 
   useEffect(() => {
     if (isReady && (!user || !isAdminEmail(profile?.email))) {
@@ -114,7 +124,7 @@ export function AdminWaitlistDashboard() {
         decision === "rejected" ? "Documents incomplete or unverifiable" : "Credentials verified"
       );
     } catch (err: any) {
-      alert(err?.message || "Failed to update verification request");
+      showToast(err?.message || "Failed to update verification request");
     } finally {
       setReviewingId(null);
     }
@@ -123,7 +133,7 @@ export function AdminWaitlistDashboard() {
   const handleClearLocalStorage = () => {
     if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
-      alert("Local offline waitlist cache cleared successfully.");
+      showToast("Local offline waitlist cache cleared.");
       fetchEntries();
     }
   };
@@ -224,6 +234,11 @@ export function AdminWaitlistDashboard() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-[#0F2934]">
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[200] max-w-sm rounded-xl bg-gray-900 text-white px-4 py-3 text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
       {/* Mini Nav / Header banner */}
       <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between sticky top-0 z-50 shadow-xs">
         <div className="flex items-center gap-3">
@@ -619,7 +634,7 @@ export function AdminWaitlistDashboard() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <button
-                          onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                          onClick={() => handleInvite(entry.email)}
                           className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
                         >
                           Invite

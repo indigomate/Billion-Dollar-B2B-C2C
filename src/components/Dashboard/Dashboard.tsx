@@ -2,55 +2,87 @@ import { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { SeekerWorkspace } from './SeekerWorkspace';
 import { EarnerWorkspace } from './EarnerWorkspace';
+import { useAuth } from '../../hooks/useAuth';
 
 export function Dashboard() {
+  const { profile, updateProfile } = useAuth();
   const [role, setRole] = useState<'seeker' | 'earner'>('seeker');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [userProfile, setUserProfile] = useState<any>(null);
   const [activeTab, setActiveTab] = useState('marketplace');
 
-  const handleUpdateProfile = (newProfile: any) => {
-    const updated = { ...userProfile, ...newProfile };
-    setUserProfile(updated);
-    localStorage.setItem('hidi_user_profile', JSON.stringify(updated));
+  const handleUpdateProfile = async (updates: any) => {
+    // Persist editable account fields to Firestore via Auth context (not localStorage-only).
+    const {
+      fullName,
+      location,
+      bio,
+      skills,
+      socials,
+      roleTitle,
+      company,
+      targetCountry,
+      onboardingData,
+      email: _email,
+      ...rest
+    } = updates || {};
+
+    const nextOnboarding = {
+      ...(profile?.onboardingData || {}),
+      ...(onboardingData || {}),
+      career_target: {
+        ...(profile?.onboardingData?.career_target || {}),
+        ...(onboardingData?.career_target || {}),
+        ...(roleTitle ? { job_role: roleTitle } : {}),
+        ...(company
+          ? { target_companies: [company] }
+          : {}),
+      },
+      ...(targetCountry ? { targetCountry } : {}),
+      ...(company ? { company } : {}),
+      ...(roleTitle ? { jobRole: roleTitle } : {}),
+    };
+
+    await updateProfile({
+      ...rest,
+      ...(fullName !== undefined ? { fullName } : {}),
+      ...(location !== undefined ? { location } : {}),
+      ...(bio !== undefined ? { bio } : {}),
+      ...(skills !== undefined ? { skills } : {}),
+      ...(socials !== undefined ? { socials } : {}),
+      onboardingData: nextOnboarding,
+    });
   };
 
   useEffect(() => {
-    const syncProfileAndRole = () => {
-      const profileStr = localStorage.getItem('hidi_user_profile');
-      let currentRole: 'seeker' | 'earner' = 'seeker';
-      
-      if (profileStr) {
-        const profile = JSON.parse(profileStr);
-        setUserProfile(profile);
-        currentRole = profile.role || 'seeker';
-      }
-      
+    const syncRoleAndTab = () => {
+      const currentRole: 'seeker' | 'earner' = profile?.role || 'seeker';
       setRole(currentRole);
-      // Synchronize appropriate starter tab based on role mapping
+
       if (currentRole === 'seeker') {
         const urlParams = new URLSearchParams(window.location.search);
         const searchTab = urlParams.get('tab');
         if (searchTab) {
           setActiveTab(searchTab);
         } else {
-          setActiveTab('marketplace');
+          setActiveTab((prev) => (prev === 'earnings' || prev === 'blueprints' ? 'marketplace' : prev));
         }
       } else {
-        setActiveTab('earnings');
+        setActiveTab((prev) =>
+          prev === 'marketplace' || prev === 'jobs' || prev === 'saved' ? 'earnings' : prev
+        );
       }
     };
 
-    syncProfileAndRole();
+    syncRoleAndTab();
 
-    window.addEventListener('popstate', syncProfileAndRole);
-    window.addEventListener('pushstate', syncProfileAndRole);
-    
+    window.addEventListener('popstate', syncRoleAndTab);
+    window.addEventListener('pushstate', syncRoleAndTab);
+
     return () => {
-      window.removeEventListener('popstate', syncProfileAndRole);
-      window.removeEventListener('pushstate', syncProfileAndRole);
+      window.removeEventListener('popstate', syncRoleAndTab);
+      window.removeEventListener('pushstate', syncRoleAndTab);
     };
-  }, []);
+  }, [profile?.role]);
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans text-gray-900 selection:bg-gray-900/10 selection:text-gray-900">
@@ -58,7 +90,7 @@ export function Dashboard() {
         isOpen={isSidebarOpen} 
         onClose={() => setIsSidebarOpen(false)} 
         role={role}
-        userProfile={userProfile}
+        userProfile={profile}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
       />
@@ -66,8 +98,8 @@ export function Dashboard() {
         {role === 'seeker' ? (
           <SeekerWorkspace 
             onMenuClick={() => setIsSidebarOpen(true)} 
-            initialFilters={userProfile?.onboardingData}
-            userProfile={userProfile}
+            initialFilters={profile?.onboardingData}
+            userProfile={profile}
             onUpdateProfile={handleUpdateProfile}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
@@ -75,8 +107,8 @@ export function Dashboard() {
         ) : (
           <EarnerWorkspace 
             onMenuClick={() => setIsSidebarOpen(true)} 
-            initialData={userProfile?.onboardingData}
-            userProfile={userProfile}
+            initialData={profile?.onboardingData}
+            userProfile={profile}
             onUpdateProfile={handleUpdateProfile}
             activeTab={activeTab}
             setActiveTab={setActiveTab}

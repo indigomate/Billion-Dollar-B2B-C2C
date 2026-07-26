@@ -23,6 +23,7 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
+import { useChartContainerReady } from '../../hooks/useChartContainerReady';
 
 interface SuccessAnalyticsChartProps {
   purchasedCount: number;
@@ -32,6 +33,7 @@ interface SuccessAnalyticsChartProps {
 
 export function SuccessAnalyticsChart({ purchasedCount, hasBooking, tokenBalance }: SuccessAnalyticsChartProps) {
   const [activeChartTab, setActiveChartTab] = useState<'success' | 'engagement' | 'hours'>('success');
+  const { ref: chartBoxRef, ready: chartReady } = useChartContainerReady();
 
   // Reactivity: compute dynamic data based on actual user states
   const successTrendData = useMemo(() => {
@@ -233,7 +235,8 @@ export function SuccessAnalyticsChart({ purchasedCount, hasBooking, tokenBalance
 
       {/* GRAPH CONTAINER */}
       <div className="p-6 bg-gray-50/50">
-        <div className="h-64 sm:h-72 w-full">
+        <div ref={chartBoxRef} className="h-64 sm:h-72 w-full min-h-[200px] min-w-0">
+          {chartReady ? (
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
             {activeChartTab === 'success' ? (
               <AreaChart data={successTrendData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
@@ -378,6 +381,11 @@ export function SuccessAnalyticsChart({ purchasedCount, hasBooking, tokenBalance
               </LineChart>
             )}
           </ResponsiveContainer>
+          ) : (
+            <div className="h-full w-full flex items-center justify-center text-xs text-gray-400 font-medium">
+              Loading chart…
+            </div>
+          )}
         </div>
 
         {/* Dynamic Contextual Advisory Tip */}

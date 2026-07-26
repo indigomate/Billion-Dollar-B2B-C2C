@@ -5,7 +5,7 @@ import { auth, signOut } from "../../lib/firebaseClient";
 import { isAdminEmail } from "../../lib/admin";
 import { 
   Search, LayoutGrid, Bookmark, Calendar, Wallet, TrendingUp, Settings,
-  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users
+  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users, Briefcase
 } from "lucide-react";
 
 interface SidebarProps {
@@ -25,7 +25,8 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
     { icon: LayoutGrid, label: "Overview", id: "dashboard" },
     { icon: User, label: "Profile", id: "profile" },
     { icon: Compass, label: "Marketplace", id: "marketplace" },
-    { icon: Bookmark, label: "Saved bluepints", id: "saved" },
+    { icon: Briefcase, label: "Live Jobs", id: "jobs" },
+    { icon: Bookmark, label: "Saved blueprints", id: "saved" },
     { icon: Calendar, label: "Consultations", id: "consultations" },
     { icon: Wallet, label: "Billing", id: "wallet" },
     { icon: TrendingUp, label: "Progress", id: "progress" },

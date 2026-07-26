@@ -15,6 +15,8 @@ import {
   grantBlueprintEntitlement,
   setSubscriptionStatus,
   verifyIdTokenAdmin,
+  exportUserAccountData,
+  deleteUserAccount,
 } from "./src/lib/firebaseAdmin";
 import { getFirestore } from "firebase-admin/firestore";
 
@@ -130,7 +132,9 @@ async function authenticateBearer(req: any): Promise<(DecodedToken & { uid?: str
       exp: Number(adminDecoded.exp || 0),
     };
   }
-  return verifyFirebaseIdToken(token);
+  const fallback = await verifyFirebaseIdToken(token);
+  if (!fallback) return null;
+  return { ...fallback, uid: fallback.sub };
 }
 
 async function requireAdmin(req: any, res: any, next: any) {
@@ -317,6 +321,101 @@ app.get("/api/health", (req, res) => {
     stripe: Boolean(process.env.STRIPE_SECRET_KEY),
     email: Boolean(process.env.SENDGRID_API_KEY || process.env.POSTMARK_SERVER_TOKEN),
   });
+});
+
+// --- Account privacy (export / delete) ---
+app.get("/api/account/export", requireAuth, async (req: any, res) => {
+  try {
+    if (!getFirebaseAdmin()) {
+      return res.status(503).json({ error: "Account export unavailable — Admin SDK not configured" });
+    }
+    const uid = req.user.uid || req.user.sub;
+    const data = await exportUserAccountData(uid);
+    res.json(data);
+  } catch (err: any) {
+    console.error("[ACCOUNT] export failed:", err);
+    res.status(500).json({ error: err?.message || "Export failed" });
+  }
+});
+
+app.post("/api/account/delete", requireAuth, async (req: any, res) => {
+  try {
+    if (!getFirebaseAdmin()) {
+      return res.status(503).json({ error: "Account deletion unavailable — Admin SDK not configured" });
+    }
+    const confirmation = String(req.body?.confirmation || "").trim().toUpperCase();
+    if (confirmation !== "DELETE") {
+      return res.status(400).json({ error: "Type DELETE to confirm permanent account removal" });
+    }
+    const uid = req.user.uid || req.user.sub;
+    await deleteUserAccount(uid);
+    res.json({ ok: true, deleted: true });
+  } catch (err: any) {
+    console.error("[ACCOUNT] delete failed:", err);
+    res.status(500).json({ error: err?.message || "Delete failed" });
+  }
+});
+
+// --- Live jobs proxy (Remotive free API) — avoids CORS + short cache ---
+let remotiveJobsCache: { at: number; jobs: any[] } | null = null;
+const REMOTIVE_CACHE_MS = 10 * 60 * 1000;
+
+app.get("/api/jobs", requireAuth, async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const category = String(req.query.category || "").trim().toLowerCase();
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
+
+    const now = Date.now();
+    if (!remotiveJobsCache || now - remotiveJobsCache.at > REMOTIVE_CACHE_MS) {
+      const upstream = await fetch("https://remotive.com/api/remote-jobs", {
+        headers: { Accept: "application/json" },
+      });
+      if (!upstream.ok) {
+        return res.status(502).json({ error: "Upstream job API unavailable" });
+      }
+      const payload = await upstream.json();
+      const raw = Array.isArray(payload?.jobs) ? payload.jobs : [];
+      remotiveJobsCache = {
+        at: now,
+        jobs: raw.map((j: any) => ({
+          id: String(j.id),
+          title: j.title || "Open role",
+          company: j.company_name || "Company",
+          location: j.candidate_required_location || "Remote",
+          salary: j.salary || "",
+          url: j.url || j.job_url || "#",
+          category: j.category || "General",
+          tags: Array.isArray(j.tags) ? j.tags : [],
+          publishedAt: j.publication_date || "",
+          remote: true,
+          source: "remotive",
+        })),
+      };
+    }
+
+    let jobs = remotiveJobsCache.jobs;
+    if (category) {
+      jobs = jobs.filter((j) => String(j.category).toLowerCase().includes(category));
+    }
+    if (q) {
+      const terms = q.split(/\s+/).filter(Boolean);
+      jobs = jobs.filter((j) => {
+        const hay = `${j.title} ${j.company} ${j.category} ${(j.tags || []).join(" ")}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
+
+    res.json({
+      jobs: jobs.slice(0, limit),
+      attribution: "Job data via Remotive (https://remotive.com)",
+      cached: now - remotiveJobsCache.at < REMOTIVE_CACHE_MS,
+      totalMatched: jobs.length,
+    });
+  } catch (err: any) {
+    console.error("[JOBS] proxy failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load jobs" });
+  }
 });
 
 // Secure Gemini Proxy — auth required to stop open billable abuse
