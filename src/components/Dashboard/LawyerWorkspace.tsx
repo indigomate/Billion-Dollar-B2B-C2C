@@ -17,18 +17,22 @@ import {
   Menu
 } from 'lucide-react';
 import { UserProfile } from '../../types';
+import { AccountSettings } from './AccountSettings';
+import { CORRIDORS } from '../../data/corridors';
 
 interface LawyerWorkspaceProps {
   profile: UserProfile;
   onMenuClick?: () => void;
+  activeTab?: string;
+  setActiveTab?: (tab: string) => void;
 }
 
 const INBOUND_SEEKER_INQUIRIES = [
   {
     id: 'inq-1',
     seekerName: 'Emmanuel O.',
-    origin: 'Nigeria',
-    destination: 'United Kingdom',
+    origin: '🇳🇬 Nigeria',
+    destination: '🇬🇧 United Kingdom',
     visaRoute: 'Skilled Worker Visa (ISL - Healthcare)',
     stage: 'Blueprint Delivered',
     message: 'Looking for a solicitor to review my NHS Trust visa sponsorship documents and dependent visa paperwork.',
@@ -37,8 +41,8 @@ const INBOUND_SEEKER_INQUIRIES = [
   {
     id: 'inq-2',
     seekerName: 'Grace A.',
-    origin: 'Ghana',
-    destination: 'Canada',
+    origin: '🇬🇭 Ghana',
+    destination: '🇨🇦 Canada',
     visaRoute: 'Express Entry (STEM Category Draw)',
     stage: 'Application Submitted',
     message: 'Need legal representation for WES credential verification and ITA document submission to IRCC.',
@@ -47,8 +51,8 @@ const INBOUND_SEEKER_INQUIRIES = [
   {
     id: 'inq-3',
     seekerName: 'David K.',
-    origin: 'Kenya',
-    destination: 'Germany',
+    origin: '🇰🇪 Kenya',
+    destination: '🇩🇪 Germany',
     visaRoute: 'EU Blue Card (Senior Developer)',
     stage: 'First Call Completed',
     message: 'Seeking advice on fast-tracked Blue Card processing and Anabin degree equivalence recognition.',
@@ -56,8 +60,13 @@ const INBOUND_SEEKER_INQUIRIES = [
   }
 ];
 
-export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<'inquiries' | 'corridors' | 'verification'>('inquiries');
+export function LawyerWorkspace({ profile, onMenuClick, activeTab: controlledTab, setActiveTab }: LawyerWorkspaceProps) {
+  const [internalTab, setInternalTab] = useState<'inquiries' | 'corridors' | 'verification' | 'settings'>('inquiries');
+  const activeTab = (controlledTab as typeof internalTab) || internalTab;
+  const changeTab = (tab: typeof internalTab) => {
+    setInternalTab(tab);
+    setActiveTab?.(tab);
+  };
   const onboarding = profile?.onboardingData || {};
 
   const barNumber = onboarding.barNumber || 'SRA-628491';
@@ -131,7 +140,7 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-gray-200 overflow-x-auto no-scrollbar max-w-full pb-0.5">
         <button
-          onClick={() => setActiveTab('inquiries')}
+          onClick={() => changeTab('inquiries')}
           className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
             activeTab === 'inquiries' 
               ? 'border-[#107A65] text-[#107A65]' 
@@ -141,7 +150,7 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
           Inbound Seeker Inquiries ({INBOUND_SEEKER_INQUIRIES.length})
         </button>
         <button
-          onClick={() => setActiveTab('corridors')}
+          onClick={() => changeTab('corridors')}
           className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
             activeTab === 'corridors' 
               ? 'border-[#107A65] text-[#107A65]' 
@@ -151,7 +160,7 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
           Corridors & Visa Routes Covered
         </button>
         <button
-          onClick={() => setActiveTab('verification')}
+          onClick={() => changeTab('verification')}
           className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
             activeTab === 'verification' 
               ? 'border-[#107A65] text-[#107A65]' 
@@ -159,6 +168,16 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
           }`}
         >
           Bar Ethics & Subscription Terms
+        </button>
+        <button
+          onClick={() => changeTab('settings')}
+          className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
+            activeTab === 'settings' 
+              ? 'border-[#107A65] text-[#107A65]' 
+              : 'border-transparent text-gray-500 hover:text-gray-800'
+          }`}
+        >
+          Account Settings
         </button>
       </div>
 
@@ -219,21 +238,21 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
           </p>
 
           <div className="space-y-3">
-            <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between text-xs">
-              <div>
-                <p className="font-bold text-[#0F2934]">Nigeria / Kenya → United Kingdom</p>
-                <p className="text-gray-500 mt-0.5">UK Skilled Worker Visa & Health & Care Worker Route</p>
+            {CORRIDORS.map((c) => (
+              <div key={c.id} className="p-4 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between text-xs gap-3">
+                <div>
+                  <p className="font-bold text-[#0F2934]">
+                    <span className="mr-1">{c.originFlags}</span>
+                    {c.origin}
+                    <span className="mx-1 text-gray-400">→</span>
+                    <span className="mr-1">{c.destinationFlag}</span>
+                    {c.destination}
+                  </p>
+                  <p className="text-gray-500 mt-0.5">{c.visaRoute}</p>
+                </div>
+                <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px] shrink-0">ACTIVE</span>
               </div>
-              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]">ACTIVE</span>
-            </div>
-
-            <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between text-xs">
-              <div>
-                <p className="font-bold text-[#0F2934]">Nigeria / Ghana → Canada</p>
-                <p className="text-gray-500 mt-0.5">Express Entry (Healthcare/Tech Draws) & PNP Routes</p>
-              </div>
-              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]">ACTIVE</span>
-            </div>
+            ))}
           </div>
         </div>
       )}
@@ -251,6 +270,12 @@ export function LawyerWorkspace({ profile, onMenuClick }: LawyerWorkspaceProps) 
               HIDI strictly adheres to jurisdiction bar ethics guidelines. Your firm pays a predictable flat monthly subscription fee ($149/mo Basic or $349/mo Featured). HIDI never takes per-referral commissions, referral fees, or percentage fee splits.
             </p>
           </div>
+        </div>
+      )}
+
+      {activeTab === 'settings' && (
+        <div className="bg-white rounded-2xl p-6 border border-gray-200">
+          <AccountSettings userProfile={profile} />
         </div>
       )}
 

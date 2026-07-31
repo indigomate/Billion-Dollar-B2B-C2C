@@ -27,6 +27,8 @@ import { GoogleMeetManager } from "./GoogleMeetManager";
 import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
+import { AccountSettings } from "./AccountSettings";
+import { PipelineTracker } from "./PipelineTracker";
 import { PlusBadge } from "../ui/PlusBadge";
 import { CheckoutModal } from "./CheckoutModal";
 import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
@@ -34,6 +36,7 @@ import { BlueprintPreview } from "./BlueprintPreview";
 import { WaitlistManager } from "./WaitlistManager";
 import { fetchAllActiveBlueprints, recordEngagement } from "../../lib/db-service";
 import pricingData from "../../pricing_tiers.json";
+import { getApiUrl } from "../../lib/api-config";
 
 // Dynamic Blueprint objects for high conversion
 export interface Blueprint {
@@ -1784,6 +1787,20 @@ export function SeekerWorkspace({
                 <p className="text-sm font-medium text-gray-500">Track your milestones and job placement timeline.</p>
               </div>
 
+              <PipelineTracker
+                currentStage={
+                  transactions.some((t: any) => t.type === "Vetting Booking")
+                    ? "interview"
+                    : purchasedBlueprintIds.length > 0
+                      ? "blueprint_delivered"
+                      : "matched"
+                }
+                corridorName={`${initialFilters?.originCountry || "Nigeria / Kenya"} → ${initialFilters?.targetCountry || initialFilters?.destinationCountry || "United Kingdom"}`}
+                visaRoute={initialFilters?.visaRoute || initialFilters?.visaStatus || "UK Skilled Worker Visa"}
+                earnerName="Matched corridor earner"
+                lawyerName="Licensed corridor counsel"
+              />
+
               <div className="bg-white p-8 border border-gray-200 rounded-lg space-y-8 max-w-2xl shadow-sm">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
@@ -1915,6 +1932,10 @@ export function SeekerWorkspace({
                   <div className="p-4 bg-amber-50 border border-amber-200 text-xs text-amber-900 rounded-md font-medium leading-relaxed">
                     Connecting third-party apps provides HIDI temporary access to related service data. Disconnect anytime from your Google account settings.
                   </div>
+                </div>
+
+                <div className="pt-6 border-t border-gray-100">
+                  <AccountSettings userProfile={userProfile} />
                 </div>
               </div>
             </div>

@@ -10,7 +10,7 @@ const SAMPLE_LAWYER_PARTNERS = [
     managingAttorney: 'Sarah Jenkins, Esq.',
     jurisdiction: 'United Kingdom (SRA Registered)',
     barNumber: 'SRA-628491',
-    corridors: ['Nigeria / Kenya → UK'],
+    corridors: ['🇳🇬 🇰🇪 Nigeria / Kenya → 🇬🇧 UK'],
     visaRoutes: ['Skilled Worker Visa', 'Health & Care Worker Route'],
     badge: 'Verified SRA Solicitor'
   },
@@ -19,7 +19,7 @@ const SAMPLE_LAWYER_PARTNERS = [
     managingAttorney: 'Kofi Mensah, LL.M.',
     jurisdiction: 'Canada (Law Society of Ontario)',
     barNumber: 'LSO-884102',
-    corridors: ['Nigeria / Ghana → Canada'],
+    corridors: ['🇳🇬 🇬🇭 Nigeria / Ghana → 🇨🇦 Canada'],
     visaRoutes: ['Express Entry (Healthcare/Tech)', 'Provincial Nominee (PNP)'],
     badge: 'Verified LSO Attorney'
   },
@@ -28,7 +28,7 @@ const SAMPLE_LAWYER_PARTNERS = [
     managingAttorney: 'Dr. Michael Kruse',
     jurisdiction: 'Germany (Rechtsanwaltskammer Berlin)',
     barNumber: 'RAK-94021',
-    corridors: ['Kenya / Ghana → Germany'],
+    corridors: ['🇰🇪 🇬🇭 Kenya / Ghana → 🇩🇪 Germany'],
     visaRoutes: ['EU Blue Card', 'Chancenkarte (Opportunity Card)'],
     badge: 'Verified RAK Rechtsanwalt'
   }
