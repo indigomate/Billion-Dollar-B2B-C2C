@@ -7,6 +7,7 @@ export interface DecodedToken {
   iss: string;
   aud: string;
   sub: string;
+  uid?: string;
   email: string;
   email_verified: boolean;
   exp: number;
@@ -101,20 +102,40 @@ export async function verifyFirebaseIdToken(token: string): Promise<DecodedToken
   }
 }
 
+import { verifyIdTokenAdmin } from "../../lib/firebaseAdmin";
+import { getAdminEmails, isAdminEmail } from "../../lib/admin";
+
+export async function authenticateBearer(
+  req: Request
+): Promise<(DecodedToken & { uid?: string }) | null> {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.substring(7);
+
+  const adminDecoded = await verifyIdTokenAdmin(token);
+  if (adminDecoded) {
+    return {
+      iss: String(adminDecoded.iss || ""),
+      aud: String(adminDecoded.aud || ""),
+      sub: adminDecoded.uid,
+      uid: adminDecoded.uid,
+      email: String(adminDecoded.email || ""),
+      email_verified: Boolean(adminDecoded.email_verified),
+      exp: Number(adminDecoded.exp || 0),
+    };
+  }
+
+  const fallback = await verifyFirebaseIdToken(token);
+  if (!fallback) return null;
+  return { ...fallback, uid: fallback.sub };
+}
+
 export async function authenticateToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const authHeader = req.headers.authorization || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Unauthorized: Missing authentication token" });
-    }
-
-    const token = authHeader.substring(7);
-    const decoded = await verifyFirebaseIdToken(token);
-
+    const decoded = await authenticateBearer(req);
     if (!decoded) {
       return res.status(401).json({ error: "Unauthorized: Invalid or expired token" });
     }
-
     req.user = decoded;
     next();
   } catch (err) {
@@ -125,23 +146,15 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
 
 export async function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const authHeader = req.headers.authorization || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Unauthorized: Missing auth token" });
+    const decoded = await authenticateBearer(req);
+    if (!decoded || !isAdminEmail(decoded.email)) {
+      if (getAdminEmails().length === 0) {
+        return res.status(503).json({ error: "ADMIN_EMAILS not configured on server" });
+      }
+      return res.status(decoded ? 403 : 401).json({
+        error: decoded ? "Forbidden: Admin access required" : "Unauthorized: Missing auth token",
+      });
     }
-
-    const token = authHeader.substring(7);
-    const decoded = await verifyFirebaseIdToken(token);
-
-    const adminEmails = (process.env.ADMIN_EMAILS || process.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-
-    if (!decoded || !decoded.email || !adminEmails.includes(decoded.email.toLowerCase())) {
-      return res.status(403).json({ error: "Forbidden: Admin access required" });
-    }
-
     req.user = decoded;
     next();
   } catch (err) {

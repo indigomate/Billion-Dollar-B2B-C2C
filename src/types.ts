@@ -15,6 +15,8 @@ export interface Corridor {
   id: string;
   origin: string;
   destination: string;
+  originFlags?: string;
+  destinationFlag?: string;
   visaRoute: string;
   description: string;
   category: 'Healthcare' | 'Tech & Engineering' | 'Finance & Business' | 'Legal & Executive';

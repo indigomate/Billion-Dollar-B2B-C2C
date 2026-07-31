@@ -1,27 +1,21 @@
 import { Router, Request, Response } from "express";
 import { GoogleGenAI } from "@google/genai";
-import { requireAdmin, AuthenticatedRequest } from "../middleware/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { requireAdmin, AuthenticatedRequest, authenticateToken } from "../middleware/auth";
 import { db } from "../../db/index";
 import { waitlist } from "../../db/schema";
-
-export interface AutomatedEmailLog {
-  id: string;
-  email: string;
-  fullName: string;
-  subject: string;
-  body: string;
-  sentAt: string;
-  status: "dispatched" | "delivered";
-}
+import {
+  automatedEmailLogs,
+  dispatchTransactionalEmail,
+} from "../lib/email";
+import { getFirebaseAdmin } from "../../lib/firebaseAdmin";
 
 const router = Router();
-export const automatedEmailLogs: AutomatedEmailLog[] = [];
 
-// Waitlist welcome automation email endpoint
 router.post("/welcome", async (req: Request, res: Response) => {
   try {
     const { email, full_name, role, target_role, target_company } = req.body;
-    
+
     if (!email) {
       return res.status(400).json({ error: "Email is required for welcome automation" });
     }
@@ -35,17 +29,16 @@ router.post("/welcome", async (req: Request, res: Response) => {
     let subject = `Welcome to HIDI, ${sanitizedName}! Your Priority Queue Spot is Verified`;
     let body = "";
 
-    // Generate custom text via Gemini if key is active, or use robust template
     if (process.env.GEMINI_API_KEY) {
       try {
         const ai = new GoogleGenAI({
           apiKey: process.env.GEMINI_API_KEY,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
         });
 
         const prompt = `Write a professional, warm, and highly engaging welcome email for a user joining the waitlist for HIDI (The Insider Job Intake Blueprint Marketplace).
 Name: ${sanitizedName}
-Role type: ${userRole === "seeker" ? "Job Placement Seeker" : "Industry Expert / Mentor (Earner)"}
+Role type: ${userRole === "seeker" ? "Job Placement Seeker" : userRole === "legal_partner" ? "Licensed Immigration Lawyer" : "Industry Expert / Mentor (Earner)"}
 Target Role/Title: ${userTargetRole}
 Target/Current Company: ${userTargetCompany}
 
@@ -62,7 +55,6 @@ In corporate/expert style, outline how HIDI enables users to copy placement blue
       }
     }
 
-    // Fallback template if Gemini is offline/disabled
     if (!body) {
       if (userRole === "seeker") {
         body = `Dear ${sanitizedName},
@@ -77,6 +69,17 @@ Here are a few quick tips for your upcoming placement strategy:
 3. Keep an eye on your inbox—we will dispatch first-priority invitation keys as soon as additional placement cohort slots open up.
 
 We are thrilled to support you on this journey.
+
+Sincerely,
+The HIDI Executive Team`;
+      } else if (userRole === "legal_partner") {
+        body = `Dear ${sanitizedName},
+
+Thank you for joining the HIDI Legal Partner waitlist.
+
+Your firm interest covering ${userTargetRole} / ${userTargetCompany} corridors is noted. HIDI lists licensed counsel on a flat monthly subscription — never per-referral commissions — so bar ethics stay clean across UK, Canada, and Germany routes.
+
+We will notify you when partner onboarding opens.
 
 Sincerely,
 The HIDI Executive Team`;
@@ -96,37 +99,144 @@ The HIDI Executive Team`;
       }
     }
 
-    const emailLog: AutomatedEmailLog = {
-      id: `EML-${Math.floor(100000 + Math.random() * 900000)}`,
-      email: sanitizedEmail,
-      fullName: sanitizedName,
+    const emailLog = await dispatchTransactionalEmail({
+      to: sanitizedEmail,
       subject,
       body,
-      sentAt: new Date().toISOString(),
-      status: "dispatched"
-    };
+      fullName: sanitizedName,
+      type: "waitlist_welcome",
+    });
 
-    automatedEmailLogs.push(emailLog);
-    console.log(`[EMAIL AUTOMATION DISPATCHED] Sent welcome message to ${sanitizedEmail}`);
-
-    // Direct database persistence into PostgreSQL waitlist table
     try {
-      await db.insert(waitlist).values({
-        email: sanitizedEmail,
-        fullName: sanitizedName,
-        role: userRole,
-        targetRole: userTargetRole,
-        targetCompany: userTargetCompany,
-      }).onConflictDoNothing();
-      console.log(`[DB PERSISTENCE SUCCESS] Saved waitlist entry for ${sanitizedEmail} to PostgreSQL waitlist table.`);
+      await db
+        .insert(waitlist)
+        .values({
+          email: sanitizedEmail,
+          fullName: sanitizedName,
+          role: userRole,
+          targetRole: userTargetRole,
+          targetCompany: userTargetCompany,
+        })
+        .onConflictDoNothing();
+      console.log(`[DB PERSISTENCE SUCCESS] Saved waitlist entry for ${sanitizedEmail}`);
     } catch (dbErr) {
-      console.error("[DB PERSISTENCE ERROR] Failed to save waitlist entry to PostgreSQL database:", dbErr);
+      console.error("[DB PERSISTENCE ERROR] Failed to save waitlist entry:", dbErr);
+    }
+
+    if (emailLog.status === "failed") {
+      // Waitlist persistence still succeeded — surface email failure without blocking signup sync.
+      return res.status(200).json({
+        success: true,
+        warning: emailLog.error || "Welcome email failed to send. Entry was saved.",
+        emailLog,
+      });
     }
 
     res.json({ success: true, emailLog });
   } catch (error) {
     console.error("Welcome email automation error:", error);
     res.status(500).json({ error: "Failed to dispatch email automation" });
+  }
+});
+
+router.post("/invite", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { email, full_name, role, target_role, target_company } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    const sanitizedEmail = String(email).trim().toLowerCase();
+    const sanitizedName = String(full_name || "HIDI Member").trim();
+    const userRole = role || "seeker";
+    const userTargetRole = target_role || "your target role";
+    const userTargetCompany = target_company || "your target company";
+
+    const subject = `You're invited — HIDI priority access is open`;
+    const body = `Dear ${sanitizedName},
+
+You have a priority invitation to HIDI.
+
+Your waitlist profile (${userRole}) targeting ${userTargetRole} at ${userTargetCompany} is ready for the next step.
+
+Open HIDI and sign in with this email to claim your place:
+https://hidijobs.com/dashboard
+
+If you have any trouble signing in, reply to this email and our team will help.
+
+— The HIDI Team`;
+
+    const emailLog = await dispatchTransactionalEmail({
+      to: sanitizedEmail,
+      subject,
+      body,
+      fullName: sanitizedName,
+      type: "priority_invite",
+    });
+
+    try {
+      const adminApp = getFirebaseAdmin();
+      if (adminApp) {
+        await getFirestore(adminApp).collection("email_logs").add({
+          ...emailLog,
+          type: "priority_invite",
+          invited_by: req.user?.email || "",
+        });
+      }
+    } catch (persistErr) {
+      console.warn("[EMAIL] Failed to persist invite log:", persistErr);
+    }
+
+    if (emailLog.status === "failed") {
+      return res.status(502).json({
+        success: false,
+        error: emailLog.error || "Invite email failed. Verify SendGrid sender identity.",
+        emailLog,
+      });
+    }
+
+    res.json({ success: true, emailLog });
+  } catch (error: any) {
+    console.error("Priority invite email error:", error);
+    res.status(500).json({ error: error?.message || "Failed to send invite" });
+  }
+});
+
+router.post("/session-confirmation", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { email, full_name, session_title, meet_link, starts_at, guide_name } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    const name = (full_name || "HIDI Member").trim();
+    const subject = `Session confirmed: ${session_title || "1-on-1 Mentorship"}`;
+    const body = `Dear ${name},
+
+Your HIDI session is confirmed.
+
+Guide: ${guide_name || "Your industry insider"}
+Session: ${session_title || "1-on-1 Mentorship"}
+Starts: ${starts_at || "See your calendar invite"}
+Meet link: ${meet_link || "Will appear in your Google Calendar event"}
+
+Please join 2 minutes early and bring the role/company you are targeting.
+
+— The HIDI Team`;
+
+    const emailLog = await dispatchTransactionalEmail({
+      to: String(email).trim().toLowerCase(),
+      subject,
+      body,
+      fullName: name,
+      type: "session_confirmation",
+    });
+
+    if (emailLog.status === "failed") {
+      return res.status(502).json({ success: false, error: emailLog.error, emailLog });
+    }
+    res.json({ success: true, emailLog });
+  } catch (error: any) {
+    console.error("Session confirmation email error:", error);
+    res.status(500).json({ error: error?.message || "Failed to send confirmation" });
   }
 });
 
@@ -140,11 +250,11 @@ router.get("/entries", async (_req: Request, res: Response) => {
   }
 });
 
-router.get("/welcome-logs", requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+router.get("/welcome-logs", requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
   res.json(automatedEmailLogs);
 });
 
-router.post("/clear-logs", requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+router.post("/clear-logs", requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
   automatedEmailLogs.length = 0;
   res.json({ success: true, message: "Email logs cleared" });
 });

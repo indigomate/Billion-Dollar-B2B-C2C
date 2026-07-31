@@ -12,6 +12,7 @@ import {
   db,
   auth
 } from './supabaseClient'; // Points to our Firebase Client
+import { getApiUrl } from './api-config';
 
 // --- TYPES & SCHEMAS ---
 
@@ -422,7 +423,7 @@ export async function syncPendingWaitlist(): Promise<void> {
           await withTimeout(
             retryWithBackoff(
               async () => {
-                const response = await fetch('/api/waitlist/welcome', {
+                const response = await fetch(getApiUrl('/api/waitlist/welcome'), {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json'
@@ -624,7 +625,7 @@ export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {
 
   // 1. Try fetching from backend API (PostgreSQL DB table)
   try {
-    const res = await fetch('/api/waitlist/entries');
+    const res = await fetch(getApiUrl('/api/waitlist/entries'));
     if (res.ok) {
       const serverEntries = await res.json();
       if (Array.isArray(serverEntries)) {

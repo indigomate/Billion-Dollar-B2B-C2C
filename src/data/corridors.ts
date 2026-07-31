@@ -5,6 +5,8 @@ export const CORRIDORS: Corridor[] = [
     id: 'ng-ke-uk',
     origin: 'Nigeria / Kenya',
     destination: 'United Kingdom',
+    originFlags: '🇳🇬 🇰🇪',
+    destinationFlag: '🇬🇧',
     visaRoute: 'Skilled Worker Visa (Immigration Salary List)',
     description: 'Nursing, allied health, IT, software engineering, financial auditing & management roles.',
     category: 'Healthcare',
@@ -14,6 +16,8 @@ export const CORRIDORS: Corridor[] = [
     id: 'ng-gh-ca',
     origin: 'Nigeria / Ghana',
     destination: 'Canada',
+    originFlags: '🇳🇬 🇬🇭',
+    destinationFlag: '🇨🇦',
     visaRoute: 'Express Entry Category-Based Draws',
     description: 'Healthcare professionals, tech leads, STEM practitioners & skilled trade specialists.',
     category: 'Tech & Engineering',
@@ -23,12 +27,18 @@ export const CORRIDORS: Corridor[] = [
     id: 'ke-gh-de',
     origin: 'Kenya / Ghana',
     destination: 'Germany',
+    originFlags: '🇰🇪 🇬🇭',
+    destinationFlag: '🇩🇪',
     visaRoute: 'EU Blue Card & Opportunity Card (Chancenkarte)',
     description: 'Engineering, IT specialists (including 3+ yrs experience route), & industrial ops.',
     category: 'Tech & Engineering',
     priority: 3,
   },
 ];
+
+export function corridorLabel(c: Corridor): string {
+  return `${c.originFlags || ''} ${c.origin} → ${c.destinationFlag || ''} ${c.destination}`.trim();
+}
 
 export const LEGAL_COMPLIANCE_NOTICE = {
   title: 'Strict Practice & Ethics Boundary',

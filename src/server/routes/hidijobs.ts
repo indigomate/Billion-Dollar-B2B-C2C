@@ -4,6 +4,68 @@ import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 
 const router = Router();
 
+// Live jobs proxy (Remotive) — avoids CORS + short cache
+let remotiveJobsCache: { at: number; jobs: any[] } | null = null;
+const REMOTIVE_CACHE_MS = 10 * 60 * 1000;
+
+router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const category = String(req.query.category || "").trim().toLowerCase();
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
+
+    const now = Date.now();
+    if (!remotiveJobsCache || now - remotiveJobsCache.at > REMOTIVE_CACHE_MS) {
+      const upstream = await fetch("https://remotive.com/api/remote-jobs", {
+        headers: { Accept: "application/json" },
+      });
+      if (!upstream.ok) {
+        return res.status(502).json({ error: "Upstream job API unavailable" });
+      }
+      const payload = await upstream.json();
+      const raw = Array.isArray(payload?.jobs) ? payload.jobs : [];
+      remotiveJobsCache = {
+        at: now,
+        jobs: raw.map((j: any) => ({
+          id: String(j.id),
+          title: j.title || "Open role",
+          company: j.company_name || "Company",
+          location: j.candidate_required_location || "Remote",
+          salary: j.salary || "",
+          url: j.url || j.job_url || "#",
+          category: j.category || "General",
+          tags: Array.isArray(j.tags) ? j.tags : [],
+          publishedAt: j.publication_date || "",
+          remote: true,
+          source: "remotive",
+        })),
+      };
+    }
+
+    let jobs = remotiveJobsCache.jobs;
+    if (category) {
+      jobs = jobs.filter((j) => String(j.category).toLowerCase().includes(category));
+    }
+    if (q) {
+      const terms = q.split(/\s+/).filter(Boolean);
+      jobs = jobs.filter((j) => {
+        const hay = `${j.title} ${j.company} ${j.category} ${(j.tags || []).join(" ")}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
+
+    res.json({
+      jobs: jobs.slice(0, limit),
+      attribution: "Job data via Remotive (https://remotive.com)",
+      cached: now - remotiveJobsCache.at < REMOTIVE_CACHE_MS,
+      totalMatched: jobs.length,
+    });
+  } catch (err: any) {
+    console.error("[JOBS] proxy failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load jobs" });
+  }
+});
+
 // Helper to sanitize prompt text against prompt injection attacks
 function sanitizePrompt(input: string): string {
   if (typeof input !== "string") return "";

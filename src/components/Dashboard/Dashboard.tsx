@@ -106,7 +106,9 @@ export function Dashboard() {
         ) : role === 'legal_partner' ? (
           <LawyerWorkspace 
             profile={userProfile || { role: 'legal_partner' }} 
-            onMenuClick={() => setIsSidebarOpen(true)} 
+            onMenuClick={() => setIsSidebarOpen(true)}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
           />
         ) : (
           <EarnerWorkspace 

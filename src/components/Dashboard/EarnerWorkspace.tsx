@@ -52,6 +52,7 @@ import { auth, onAuthStateChanged, User } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { WaitlistManager } from "./WaitlistManager";
+import { AccountSettings } from "./AccountSettings";
 import { getApiUrl } from "../../lib/api-config";
 import { uploadBlueprint, fetchEngagementsByRole } from "../../lib/db-service";
 
@@ -2665,6 +2666,10 @@ export function EarnerWorkspace({
                   Undo / Edit Blueprint (4:59)
                 </button>
               </div>
+            </div>
+
+            <div className="bg-white p-6 sm:p-8 rounded-xl border border-gray-200 shadow-sm">
+              <AccountSettings userProfile={userProfile} />
             </div>
 
           </motion.div>

@@ -8,6 +8,8 @@ import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagno
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
 import { auth } from "../../lib/supabaseClient";
+import { getApiUrl } from "../../lib/api-config";
+import { isAdminEmail } from "../../lib/admin";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -26,7 +28,7 @@ export function AdminWaitlistDashboard() {
     .map((e: string) => e.trim().toLowerCase());
 
   useEffect(() => {
-    if (isReady && (!user || !profile?.email || !adminEmails.includes(profile.email.toLowerCase()))) {
+    if (isReady && (!user || !profile?.email || !isAdminEmail(profile.email))) {
       navigate("/");
     }
   }, [user, profile, isReady]);
@@ -34,7 +36,7 @@ export function AdminWaitlistDashboard() {
   const fetchEmailLogs = async () => {
     try {
       const token = await auth.currentUser?.getIdToken();
-      const res = await fetch("/api/waitlist/welcome-logs", {
+      const res = await fetch(getApiUrl("/api/waitlist/welcome-logs"), {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -52,7 +54,7 @@ export function AdminWaitlistDashboard() {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
         const token = await auth.currentUser?.getIdToken();
-        const res = await fetch("/api/waitlist/clear-logs", { 
+        const res = await fetch(getApiUrl("/api/waitlist/clear-logs"), { 
           method: "POST",
           headers: {
             "Authorization": `Bearer ${token}`

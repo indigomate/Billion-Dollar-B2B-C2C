@@ -17,7 +17,7 @@ import {
 export interface UserProfile {
   uid: string;
   email: string;
-  role: "seeker" | "earner";
+  role: "seeker" | "earner" | "legal_partner";
   fullName: string;
   isFirstTimeOnboarding: boolean;
   onboardingData?: any;
