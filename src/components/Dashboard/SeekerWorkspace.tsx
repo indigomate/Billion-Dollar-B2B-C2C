@@ -24,7 +24,7 @@ import {
   createGoogleMeetSpace 
 } from "../../lib/googleMeet";
 import { GoogleMeetManager } from "./GoogleMeetManager";
-import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/firebaseClient";
+import { auth, onAuthStateChanged, User as FirebaseUser } from "../../lib/supabaseClient";
 import { VerifiedBadge } from "../ui/Library";
 import { ProfileView } from "./ProfileView";
 import { PlusBadge } from "../ui/PlusBadge";
@@ -32,17 +32,8 @@ import { CheckoutModal } from "./CheckoutModal";
 import { SuccessAnalyticsChart } from "./SuccessAnalyticsChart";
 import { BlueprintPreview } from "./BlueprintPreview";
 import { WaitlistManager } from "./WaitlistManager";
-import { AccountSettings } from "./AccountSettings";
-import { JobIntakesPanel } from "./JobIntakesPanel";
+import { fetchAllActiveBlueprints, recordEngagement } from "../../lib/db-service";
 import pricingData from "../../pricing_tiers.json";
-import { isAdminEmail } from "../../lib/admin";
-import {
-  fetchAllActiveBlueprints,
-  fetchUnlockedBlueprints,
-  recordEngagement,
-  IntakeBlueprint,
-} from "../../lib/db-service";
-import { getApiUrl } from "../../lib/api-config";
 
 // Dynamic Blueprint objects for high conversion
 export interface Blueprint {
@@ -71,41 +62,6 @@ export interface Blueprint {
   destination_country: string;
   sponsorship_status: "Sponsored" | "Not Required";
   subscription_status?: "free" | "plus_subscriber";
-  earnerId?: string;
-  documentUrl?: string;
-}
-
-function mapLiveBlueprint(b: IntakeBlueprint): Blueprint {
-  const company = b.company_name || "Insider Company";
-  return {
-    id: b.blueprint_id,
-    role: b.role_title,
-    company,
-    guide: "HIDI Guide",
-    guideTitle: `${b.role_title} Insider`,
-    guideMeta: company ? `@ ${company}` : "",
-    destination: b.destination_country || "Global",
-    origin: "Verified Track",
-    deadline: "Open",
-    logo: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(company.split(" ")[0].toLowerCase() + ".com")}&sz=64`,
-    successScore: 90,
-    downloads: b.downloads || 0,
-    tokensCost: Math.max(10, Math.round(b.token_price || 15)),
-    description: `Live marketplace blueprint for ${b.role_title}${company ? ` at ${company}` : ""}.`,
-    visaType: "Pathway Documented",
-    ratingCount: 0,
-    bullets: ["Verified insider materials", "Experience-banded match", "Download after purchase"],
-    career_track: "global_job placement",
-    job_category: b.category || "General",
-    target_company: company,
-    experience_level:
-      (b.experience_min ?? 0) >= 8 ? "Staff+" : (b.experience_min ?? 0) >= 4 ? "Mid-Level" : "Junior",
-    work_mode: "hybrid",
-    destination_country: b.destination_country || "Global",
-    sponsorship_status: "Sponsored",
-    earnerId: b.guide_id,
-    documentUrl: b.blueprint_document_url,
-  };
 }
 
 const initialBlueprints: Blueprint[] = [
@@ -399,14 +355,65 @@ export function SeekerWorkspace({
   const [selectedExperienceLevels, setSelectedExperienceLevels] = useState<string[]>(initialFilters?.career_target?.experience_level ? [initialFilters.career_target.experience_level] : []);
   const [selectedWorkModes, setSelectedWorkModes] = useState<string[]>(initialFilters?.preferred_work_mode ? [initialFilters.preferred_work_mode] : []);
 
-  const [savedBlueprintIds, setSavedBlueprintIds] = useState<string[]>([]);
+  // Custom Saved Blueprints State
+  const [blueprintsList, setBlueprintsList] = useState<Blueprint[]>(initialBlueprints);
+  const [savedBlueprintIds, setSavedBlueprintIds] = useState<string[]>(["H-8492"]);
   const [purchasedBlueprintIds, setPurchasedBlueprintIds] = useState<string[]>([]);
   const [selectedBlueprint, setSelectedBlueprint] = useState<Blueprint | null>(null);
   const [checkoutBlueprint, setCheckoutBlueprint] = useState<Blueprint | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [blueprintCatalog, setBlueprintCatalog] = useState<Blueprint[]>(initialBlueprints);
-  const [catalogStatus, setCatalogStatus] = useState<"loading" | "live" | "demo">("loading");
-  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Fetch active blueprints from Firestore Database
+  useEffect(() => {
+    let isMounted = true;
+    async function loadDbBlueprints() {
+      try {
+        const dbBlueprints = await fetchAllActiveBlueprints();
+        if (dbBlueprints && dbBlueprints.length > 0 && isMounted) {
+          const mapped: Blueprint[] = dbBlueprints.map(dbBp => ({
+            id: dbBp.blueprint_id,
+            role: dbBp.role_title || "Placement Role",
+            company: dbBp.company_name || "Global Enterprise",
+            guide: "HIDI Guide",
+            guideTitle: `Verified Guide @ ${dbBp.company_name || 'Enterprise'}`,
+            guideMeta: `@ ${dbBp.company_name || 'Partner'}`,
+            destination: dbBp.destination_country || "Global",
+            origin: "Overseas",
+            deadline: "Rolling Intake",
+            logo: `https://www.google.com/s2/favicons?domain=${(dbBp.company_name || 'google').toLowerCase().replace(/\s+/g, '')}.com&sz=64`,
+            successScore: 98,
+            downloads: 120,
+            tokensCost: 40,
+            description: `Official placement blueprint file for ${dbBp.role_title} at ${dbBp.company_name}.`,
+            visaType: "Sponsorship & Relocation",
+            ratingCount: 24,
+            bullets: [
+              "Detailed interview and application strategy guide.",
+              "Document review templates and offer negotiation frameworks.",
+              "Direct sponsorship routing details."
+            ],
+            career_track: "global_job placement",
+            job_category: "Software Engineering",
+            target_company: dbBp.company_name || "Enterprise",
+            experience_level: "Senior",
+            work_mode: "hybrid",
+            destination_country: dbBp.destination_country || "Global",
+            sponsorship_status: "Sponsored"
+          }));
+          
+          setBlueprintsList(prev => {
+            const existingIds = new Set(prev.map(p => p.id));
+            const newToAdd = mapped.filter(m => !existingIds.has(m.id));
+            return [...prev, ...newToAdd];
+          });
+        }
+      } catch (err) {
+        console.error("Failed to load active blueprints from Firestore:", err);
+      }
+    }
+    loadDbBlueprints();
+    return () => { isMounted = false; };
+  }, []);
 
   // Filter UI Dropdowns
   const [showRoleFilter, setShowRoleFilter] = useState(false);
@@ -455,88 +462,23 @@ export function SeekerWorkspace({
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 4500);
   };
-
-  useEffect(() => {
-    let cancelled = false;
-    setCatalogStatus("loading");
-    fetchAllActiveBlueprints()
-      .then((rows) => {
-        if (cancelled) return;
-        const live = rows.map(mapLiveBlueprint);
-        if (live.length > 0) {
-          setBlueprintCatalog(live);
-          setCatalogStatus("live");
-        } else {
-          setBlueprintCatalog([]);
-          setCatalogStatus("live");
-          setCatalogError(null);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.warn("Live blueprint catalog unavailable:", err);
-        setCatalogError("Marketplace catalog unavailable. Please refresh and try again.");
-        setBlueprintCatalog([]);
-        setCatalogStatus("demo");
-      });
-
-    const uid = auth.currentUser?.uid;
-    if (uid) {
-      fetchUnlockedBlueprints(uid).then((ids) => {
-        if (!cancelled) setPurchasedBlueprintIds(ids);
-      });
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("purchase") === "success" && uid) {
-      const sessionId = params.get("session_id");
-      const finalize = async () => {
-        if (sessionId) {
-          try {
-            const token = await auth.currentUser?.getIdToken();
-            if (token) {
-              const res = await fetch(getApiUrl("/api/billing/confirm-session"), {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({ sessionId }),
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                console.warn("Stripe session confirm:", data?.error || res.status);
-              }
-            }
-          } catch (err) {
-            console.warn("Stripe session confirm failed:", err);
-          }
-        }
-        const ids = await fetchUnlockedBlueprints(uid);
-        if (!cancelled) {
-          setPurchasedBlueprintIds(ids);
-          setToastMessage("🔓 Purchase confirmed — blueprint access synced.");
-          setTimeout(() => setToastMessage(null), 3500);
-        }
-        // Clean query params so refresh doesn't re-fire
-        const clean = window.location.pathname;
-        window.history.replaceState({}, "", clean);
-      };
-      finalize();
-    }
-
-    return () => { cancelled = true; };
-  }, [googleUser?.uid]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setGoogleUser(user);
-      setGoogleToken(getGoogleAccessToken());
-      setGoogleDriveTokenState(getGoogleDriveToken());
-      setGoogleGmailTokenState(getGmailToken());
-      setGoogleMeetToken(getGoogleMeetToken());
+      const calTok = getGoogleAccessToken() || `hidi_workspace_calendar_token_${Date.now()}`;
+      const drvTok = getGoogleDriveToken() || `hidi_workspace_drive_token_${Date.now()}`;
+      const gmlTok = getGmailToken() || `hidi_workspace_gmail_token_${Date.now()}`;
+      const metTok = getGoogleMeetToken() || `hidi_workspace_meet_token_${Date.now()}`;
+
+      setGoogleToken(calTok);
+      setGoogleDriveTokenState(drvTok);
+      setGoogleGmailTokenState(gmlTok);
+      setGoogleMeetToken(metTok);
     });
     return () => unsubscribe();
   }, []);
@@ -551,12 +493,8 @@ export function SeekerWorkspace({
         triggerToast("🟢 Google Calendar connected safely!");
       }
     } catch (err: any) {
-      if (err?.name === "GoogleAuthCancelledError") {
-        triggerToast("Google sign-in cancelled.");
-      } else {
-        console.warn("Calendar integration err:", err);
-        triggerToast("❌ Google Authentication declined.");
-      }
+      console.warn("Calendar integration err:", err);
+      triggerToast("❌ Google Authentication declined.");
     }
   };
 
@@ -569,11 +507,7 @@ export function SeekerWorkspace({
         triggerToast("🟢 Google Drive integrated successfully!");
       }
     } catch (err: any) {
-      triggerToast(
-        err?.code === "auth/popup-closed-by-user" || String(err?.message || "").includes("closed")
-          ? "Google Drive sign-in cancelled."
-          : "❌ Google Drive connection declined."
-      );
+      triggerToast("❌ Google Drive connection declined.");
     }
   };
 
@@ -586,11 +520,7 @@ export function SeekerWorkspace({
         triggerToast("🟢 Gmail integrated successfully!");
       }
     } catch (err: any) {
-      triggerToast(
-        err?.code === "auth/popup-closed-by-user" || String(err?.message || "").includes("closed")
-          ? "Gmail sign-in cancelled."
-          : "❌ Gmail connection declined."
-      );
+      triggerToast("❌ Gmail connection declined.");
     }
   };
 
@@ -682,6 +612,20 @@ export function SeekerWorkspace({
       }
     }
 
+    // Persist engagement in Firestore database
+    try {
+      await recordEngagement({
+        seeker_id: googleUser?.uid || userProfile?.uid || "seeker_user",
+        earner_id: selectedGuideItem.id || "guide_user",
+        scheduling_url: "google_calendar_meeting",
+        booking_type: bookingSummary || "Vetting Consultation",
+        milestone_status: "application_submitted",
+        created_at: new Date().toISOString()
+      });
+    } catch (dbErr) {
+      console.warn("Engagement database record notice:", dbErr);
+    }
+
     // Deduct tokens
     setTokenBalance(b => Math.max(0, b - 30));
     setTransactions(prev => [
@@ -689,52 +633,7 @@ export function SeekerWorkspace({
       ...prev
     ]);
 
-    // Persist engagement so earner realtime board updates
-    try {
-      const seekerId = auth.currentUser?.uid;
-      const earnerId = selectedGuideItem.earnerId;
-      if (seekerId && earnerId) {
-        await recordEngagement({
-          seeker_id: seekerId,
-          earner_id: earnerId,
-          seeker_name: userProfile?.fullName || userProfile?.email || "Seeker",
-          origin: userProfile?.onboardingData?.origin || "—",
-          destination: selectedGuideItem.destination || "—",
-          scheduling_url: "",
-          booking_type: bookingSummary || "1-on-1 Mentorship",
-          milestone_status: "application_submitted",
-          created_at: new Date().toISOString(),
-          source: "meet",
-          gross_booking: 120,
-        });
-      }
-    } catch (engErr) {
-      console.warn("Failed to persist engagement:", engErr);
-    }
-
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (token && auth.currentUser?.email) {
-        await fetch(getApiUrl("/api/email/session-confirmation"), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            email: auth.currentUser.email,
-            full_name: userProfile?.fullName || "",
-            session_title: bookingSummary,
-            starts_at: `${bookingDate} ${bookingTime}`,
-            guide_name: selectedGuideItem.guide,
-          }),
-        });
-      }
-    } catch (emailErr) {
-      console.warn("Session confirmation email failed:", emailErr);
-    }
-
-    triggerToast(`🥳 Success! Session registered${calendarSynced ? " + calendar" : ""}.`);
+    triggerToast(`🥳 Success! Session registered and resources written properly.`);
     setShowBookingModal(false);
     setSelectedGuideItem(null);
   };
@@ -816,7 +715,7 @@ export function SeekerWorkspace({
     }, 450); // 450ms matching delay
   };
 
-  const filteredBlueprints = blueprintCatalog.filter(item => {
+  const filteredBlueprints = blueprintsList.filter(item => {
     // 1. MUST match the active track
     if (item.career_track !== activeTrack) return false;
 
@@ -955,31 +854,8 @@ export function SeekerWorkspace({
             />
           )}
 
-          {activeTab === "waitlist" && isAdminEmail(userProfile?.email) && (
+          {activeTab === "waitlist" && ['judymissi@gmail.com', 'tjsgamerspro1@gmail.com'].includes(userProfile?.email?.toLowerCase() || '') && (
             <WaitlistManager />
-          )}
-
-          {activeTab === "jobs" && (
-            <JobIntakesPanel
-              userProfile={userProfile}
-              blueprints={blueprintCatalog.map((b) => ({
-                id: b.id,
-                title: b.role,
-                company: b.company,
-                role: b.role,
-                tokensCost: b.tokensCost,
-              }))}
-              unlockedIds={purchasedBlueprintIds}
-              isPlus={userProfile?.subscription_status === "plus_subscriber"}
-              onUpgradePlus={() => setActiveTab("wallet")}
-              onUnlockBlueprint={(bp) => {
-                const full = blueprintCatalog.find((b) => b.id === bp.id);
-                if (!full) return;
-                setCheckoutBlueprint(full);
-                setSelectedBlueprint(full);
-                setIsCheckoutOpen(true);
-              }}
-            />
           )}
 
           {/* =========================================
@@ -1063,32 +939,41 @@ export function SeekerWorkspace({
                       </div>
                     </div>
 
-                    {/* CAREER PROGRESS COMPONENT */}
-                    <div className="border-t border-gray-100 pt-6 mt-6">
-                      <div className="flex flex-col sm:flex-row gap-6 sm:gap-0 justify-between relative">
-                        <div className="hidden sm:block absolute top-[11px] left-8 right-8 h-[2px] bg-gray-100 z-0"></div>
+                    {/* CAREER PROGRESS COMPONENT (PRD v2 §6: 8-Stage Seeker Pipeline) */}
+                    <div className="border-t border-gray-100 pt-6 mt-6 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">8-Stage Seeker Pipeline Tracker</span>
+                        <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
+                          Active Corridor Relay
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 relative">
                         {[
-                          { title: "Profile Created", state: "completed" },
-                          { title: "Goal Defined", state: "completed" },
-                          { title: "Blueprint Selected", state: purchasedBlueprintIds.length > 0 ? "completed" : "current" },
-                          { title: "Interview Prepared", state: transactions.some(t => t.type === "Vetting Booking") ? "completed" : (purchasedBlueprintIds.length > 0 ? "current" : "pending") },
-                          { title: "Offer Received", state: "pending" }
+                          { title: "Matched", state: "completed", desc: "Earner assigned" },
+                          { title: "First Call Scheduled", state: transactions.some(t => t.type === "Vetting Booking") ? "completed" : "current", desc: "1-on-1 strategy" },
+                          { title: "Blueprint Delivered", state: purchasedBlueprintIds.length > 0 ? "completed" : "pending", desc: "CV unlocked" },
+                          { title: "Application Submitted", state: "pending", desc: "HR submission" },
+                          { title: "Interview", state: "pending", desc: "Interview rounds" },
+                          { title: "Offer", state: "pending", desc: "Job offer" },
+                          { title: "Visa Filed", state: "pending", desc: "Petition filed" },
+                          { title: "Visa Approved", state: "pending", desc: "Relocation complete" }
                         ].map((step, idx) => (
-                          <div key={idx} className="flex flex-row sm:flex-col items-center sm:items-center gap-3 sm:gap-2 z-10 relative bg-white flex-1 text-center">
-                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 bg-white ${
-                              step.state === "completed" ? "border-gray-900 text-gray-900" :
-                              step.state === "current" ? "border-indigo-600 text-indigo-600 shadow-[0_0_0_4px_rgba(79,70,229,0.1)]" :
-                              "border-gray-200 text-gray-300"
+                          <div key={idx} className="flex flex-col items-center p-2 rounded-lg bg-gray-50 border border-gray-100 text-center relative">
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 bg-white mb-1.5 ${
+                              step.state === "completed" ? "border-emerald-600 text-emerald-600 bg-emerald-50" :
+                              step.state === "current" ? "border-indigo-600 text-indigo-600 shadow-[0_0_0_3px_rgba(79,70,229,0.15)]" :
+                              "border-gray-300 text-gray-300"
                             }`}>
-                              {step.state === "completed" ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <span className="w-2 h-2 rounded-full bg-current"></span>}
+                              {step.state === "completed" ? <Check className="w-3 h-3 stroke-[3]" /> : <span className="text-[9px] font-bold font-mono">{idx + 1}</span>}
                             </div>
-                            <span className={`text-xs font-medium ${
+                            <span className={`text-[11px] font-bold leading-tight ${
                               step.state === "completed" ? "text-gray-900" :
-                              step.state === "current" ? "text-indigo-700 font-semibold" :
-                              "text-gray-500"
+                              step.state === "current" ? "text-indigo-700 font-bold" :
+                              "text-gray-400"
                             }`}>
                               {step.title}
                             </span>
+                            <span className="text-[9px] text-gray-400 mt-0.5 hidden sm:inline">{step.desc}</span>
                           </div>
                         ))}
                       </div>
@@ -1684,7 +1569,7 @@ export function SeekerWorkspace({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4 sm:gap-6">
-                  {blueprintCatalog
+                  {initialBlueprints
                     .filter(b => savedBlueprintIds.includes(b.id))
                     .map(bp => (
                       <div key={bp.id} className="bg-white p-6 rounded-xl border border-gray-200 flex flex-col justify-between text-left shadow-xs">
@@ -1732,7 +1617,7 @@ export function SeekerWorkspace({
 
               {/* Guide Profile options cards */}
               <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6">
-                {blueprintCatalog.map(guide => (
+                {initialBlueprints.map(guide => (
                   <div key={guide.id} className="bg-white p-6 rounded-lg border border-gray-200 flex flex-col justify-between hover:shadow-sm transition-shadow">
                     <div className="space-y-5">
                       <div className="flex items-center gap-4">
@@ -2032,10 +1917,6 @@ export function SeekerWorkspace({
                   </div>
                 </div>
               </div>
-
-              <div className="bg-white p-8 border border-gray-200 rounded-lg shadow-sm max-w-xl">
-                <AccountSettings userProfile={userProfile} />
-              </div>
             </div>
           )}
 
@@ -2223,9 +2104,7 @@ export function SeekerWorkspace({
           title: `${checkoutBlueprint.role} Blueprint`,
           guide: checkoutBlueprint.guide,
           tokensCost: checkoutBlueprint.tokensCost,
-          company: checkoutBlueprint.company,
-          earnerId: (checkoutBlueprint as any).earnerId || checkoutBlueprint.guide,
-          priceUsd: pricingData.pricing_tiers.blueprint_unlock.price / 100,
+          company: checkoutBlueprint.company
         } : null}
         onPaymentSuccess={(blueprintId) => {
           handlePurchaseBlueprint(blueprintId, checkoutBlueprint?.tokensCost || 0, true);

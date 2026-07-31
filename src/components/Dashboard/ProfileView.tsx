@@ -3,13 +3,45 @@ import { motion } from 'motion/react';
 import { 
   User, Mail, MapPin, Briefcase, Globe, Award, ShieldCheck, 
   Settings, Save, CheckCircle2, Star, Clock, ArrowUpRight, Camera,
-  Twitter, Linkedin, Github, ExternalLink, LucideIcon, FileText
+  Twitter, Linkedin, Github, ExternalLink, LucideIcon
 } from 'lucide-react';
 
 interface ProfileViewProps {
   role: 'seeker' | 'earner';
   userProfile: any;
-  onUpdate: (data: any) => void | Promise<void>;
+  onUpdate: (data: any) => void;
+}
+
+interface InfoItemProps {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  onChange?: (val: string) => void;
+  isEditing: boolean;
+  type?: string;
+}
+
+function InfoItem({ icon: Icon, label, value, onChange, isEditing, type = 'text' }: InfoItemProps) {
+  return (
+    <div className="space-y-1.5 text-left">
+      <label className="text-xs font-medium text-gray-500 tracking-normal flex items-center gap-2">
+        <Icon className="w-3 h-3" />
+        {label}
+      </label>
+      {isEditing ? (
+        <input 
+          type={type}
+          value={value || ''}
+          onChange={(e) => onChange?.(e.target.value)}
+          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-medium text-gray-900 focus:outline-none focus:border-gray-800 transition-all"
+        />
+      ) : (
+        <div className="bg-gray-50/50 px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-900">
+          {value || 'Not specified'}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
@@ -21,77 +53,45 @@ export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
       roleTitle: ob.career_target?.job_role || ob.jobRole || (role === 'earner' ? 'Staff Product Manager' : 'Software Engineer'),
       company: ob.career_target?.target_companies?.[0] || ob.company || (role === 'earner' ? 'Google' : ''),
       location: userProfile?.location || (role === 'earner' ? 'London, UK' : 'Mumbai, India'),
+      targetCountry: userProfile?.targetCountry || (role === 'earner' ? 'Global' : 'United Kingdom'),
       bio: userProfile?.bio || (role === 'earner' 
         ? 'Product leader with 10+ years experience in global tech hubs. I specialize in helping talent relocate to the UK and EU through specialized visa sponsorship pathways.'
         : 'Ambitious developer looking to transition into the UK tech scene. Focused on Full Stack Engineering and Cloud Architecture.'),
       skills: userProfile?.skills || (role === 'earner' 
         ? ['Product Strategy', 'Visa Endorsement', 'Interview Vetting', 'Team Leadership']
         : ['React', 'Node.js', 'Typescript', 'AWS']),
-      socials: userProfile?.socials || {
-        linkedin: ob.linkedin || 'linkedin.com/in/hidi-user',
-        twitter: ob.twitter || '@hidi_official',
-        github: ob.github || 'github.com/hidi'
-      },
-      targetCountry: userProfile?.targetCountry || ob.targetCountry || (role === 'earner' ? 'Global' : 'United Kingdom'),
+      socials: {
+        linkedin: userProfile?.socials?.linkedin || ob.linkedin || 'linkedin.com/in/hidi-user',
+        twitter: userProfile?.socials?.twitter || ob.twitter || '@hidi_official',
+        github: userProfile?.socials?.github || ob.github || 'github.com/hidi'
+      }
     };
   };
 
   const [profileData, setProfileData] = useState(getInitialValue());
+  const [isEditing, setIsEditing] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   useEffect(() => {
-    setProfileData(getInitialValue());
-  }, [userProfile, role]);
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [saveError, setSaveError] = useState<string | null>(null);
+    if (!isEditing) {
+      setProfileData(getInitialValue());
+    }
+  }, [userProfile, role, isEditing]);
 
   const handleSave = async () => {
     setSaveStatus('saving');
-    setSaveError(null);
     try {
-      await onUpdate({
-        fullName: profileData.fullName,
-        location: profileData.location,
-        bio: profileData.bio,
-        skills: profileData.skills,
-        socials: profileData.socials,
-        roleTitle: profileData.roleTitle,
-        company: profileData.company,
-        targetCountry: profileData.targetCountry,
-      });
+      if (onUpdate) {
+        await onUpdate(profileData);
+      }
       setSaveStatus('saved');
       setIsEditing(false);
       setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch (e: any) {
-      setSaveStatus('error');
-      setSaveError(e?.message || 'Could not save profile');
+    } catch (err) {
+      console.error("Failed to update profile:", err);
+      setSaveStatus('idle');
     }
   };
-
-  const InfoItem = ({ icon: Icon, label, value, field, type = 'text', readOnly = false }: { icon: LucideIcon, label: string, value: string, field: string, type?: string, readOnly?: boolean }) => (
-    <div className="space-y-1.5 text-left">
-      <label className="text-xs font-medium text-gray-500 tracking-normal flex items-center gap-2">
-        <Icon className="w-3 h-3" />
-        {label}
-      </label>
-      {isEditing && !readOnly ? (
-        <input 
-          type={type}
-          value={value}
-          onChange={(e) => setProfileData(prev => ({ ...prev, [field]: e.target.value }))}
-          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-medium text-gray-900 focus:outline-none focus:border-gray-800 transition-all"
-        />
-      ) : (
-        <div className="bg-gray-50/50 px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-900">
-          {value || 'Not specified'}
-          {readOnly && isEditing && (
-            <span className="ml-2 text-[10px] font-medium text-gray-400 uppercase tracking-wider">Locked</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -198,24 +198,36 @@ export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <InfoItem icon={User} label="Full Legal Name" value={profileData.fullName} field="fullName" />
-              <InfoItem icon={Mail} label="Professional Email" value={profileData.email} field="email" type="email" readOnly />
-              <InfoItem icon={MapPin} label="Current Location" value={profileData.location} field="location" />
-              <InfoItem icon={Globe} label="Target Destination" value={profileData.targetCountry} field="targetCountry" />
-              <InfoItem icon={Briefcase} label="Target / Current Role" value={profileData.roleTitle} field="roleTitle" />
-              <InfoItem icon={Award} label="Company Focus" value={profileData.company} field="company" />
+              <InfoItem 
+                icon={User} 
+                label="Full Legal Name" 
+                value={profileData.fullName} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, fullName: val }))} 
+              />
+              <InfoItem 
+                icon={Mail} 
+                label="Professional Email" 
+                value={profileData.email} 
+                type="email"
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, email: val }))} 
+              />
+              <InfoItem 
+                icon={MapPin} 
+                label="Current Location" 
+                value={profileData.location} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, location: val }))} 
+              />
+              <InfoItem 
+                icon={Globe} 
+                label="Target Destination" 
+                value={role === 'earner' ? 'Global' : profileData.targetCountry} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, targetCountry: val }))} 
+              />
             </div>
-
-            {saveError && (
-              <p className="text-xs font-medium text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
-                {saveError}
-              </p>
-            )}
-            {saveStatus === 'saved' && (
-              <p className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Profile saved to your HIDI account.
-              </p>
-            )}
 
             <div className="space-y-2 text-left">
               <label className="text-xs font-medium text-gray-500 tracking-normal flex items-center gap-2">
@@ -281,9 +293,27 @@ export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
             </h3>
             
             <div className="space-y-4">
-              <InfoItem icon={Linkedin} label="LinkedIn" value={profileData.socials.linkedin} field="socials.linkedin" />
-              <InfoItem icon={Twitter} label="Twitter / X" value={profileData.socials.twitter} field="socials.twitter" />
-              <InfoItem icon={Github} label="GitHub" value={profileData.socials.github} field="socials.github" />
+              <InfoItem 
+                icon={Linkedin} 
+                label="LinkedIn" 
+                value={profileData.socials.linkedin} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, socials: { ...p.socials, linkedin: val } }))} 
+              />
+              <InfoItem 
+                icon={Twitter} 
+                label="Twitter / X" 
+                value={profileData.socials.twitter} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, socials: { ...p.socials, twitter: val } }))} 
+              />
+              <InfoItem 
+                icon={Github} 
+                label="GitHub" 
+                value={profileData.socials.github} 
+                isEditing={isEditing}
+                onChange={(val) => setProfileData(p => ({ ...p, socials: { ...p.socials, github: val } }))} 
+              />
             </div>
           </div>
 
@@ -332,5 +362,27 @@ export function ProfileView({ role, userProfile, onUpdate }: ProfileViewProps) {
         </motion.div>
       )}
     </div>
+  );
+}
+
+// Helper icons that were missing
+function FileText(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/1999/xlink"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
+      <line x1="10" y1="9" x2="8" y2="9" />
+    </svg>
   );
 }

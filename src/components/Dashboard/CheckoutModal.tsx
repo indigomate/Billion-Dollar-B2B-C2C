@@ -2,8 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
 import pricingData from "../../pricing_tiers.json";
-import { auth } from "../../lib/firebaseClient";
-import { getApiUrl } from "../../lib/api-config";
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -14,8 +12,6 @@ interface CheckoutModalProps {
     guide: string;
     tokensCost: number;
     company: string;
-    earnerId?: string;
-    priceUsd?: number;
   } | null;
   onPaymentSuccess: (blueprintId: string) => void;
 }
@@ -39,9 +35,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [processStep, setProcessStep] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [checkoutMode, setCheckoutMode] = useState<'sandbox' | 'live'>('live');
-  const [providerLabel, setProviderLabel] = useState('Stripe');
-  const [runSandboxFlow, setRunSandboxFlow] = useState(false);
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
@@ -105,132 +98,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  // Processing simulation sequence (sandbox fallback)
+  // Processing simulation sequence
   const processSteps = [
     'Initiating secure payment gateway connection...',
     'Performing tokenized 3D Secure verification...',
-    'Writing blueprint access entitlement to Firestore...',
-    'Confirming royalty credit for the insider guide...'
+    'Writing blueprint access token to Supabase users collection...',
+    'Double checking credentials signature matches...'
   ];
 
   useEffect(() => {
-    if (!runSandboxFlow) return;
-    setProcessStep(0);
-    const timer1 = setTimeout(() => setProcessStep(1), 1200);
-    const timer2 = setTimeout(() => setProcessStep(2), 2400);
-    const timer3 = setTimeout(() => setProcessStep(3), 3600);
-    const timer4 = setTimeout(async () => {
-      try {
-        await finalizeEntitlement(`sandbox_${Date.now()}`);
+    if (isProcessing) {
+      setProcessStep(0);
+      const timer1 = setTimeout(() => setProcessStep(1), 1200);
+      const timer2 = setTimeout(() => setProcessStep(2), 2400);
+      const timer3 = setTimeout(() => setProcessStep(3), 3600);
+      const timer4 = setTimeout(() => {
         setIsProcessing(false);
-        setRunSandboxFlow(false);
         setIsSuccess(true);
-      } catch (err: any) {
-        setIsProcessing(false);
-        setRunSandboxFlow(false);
-        setErrorMessage(err?.message || 'Failed to unlock blueprint after payment.');
-      }
-    }, 4800);
+      }, 4800);
 
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      clearTimeout(timer4);
-    };
-  }, [runSandboxFlow]);
-
-  const amountUsd = blueprint?.priceUsd ?? (pricingData.pricing_tiers.blueprint_unlock.price / 100);
-
-  const finalizeEntitlement = async (transactionId: string) => {
-    if (!blueprint) return;
-    const token = await auth.currentUser?.getIdToken();
-    if (!token) throw new Error('Sign in required to complete purchase.');
-
-    const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        blueprintId: blueprint.id,
-        blueprintTitle: blueprint.title,
-        amount: amountUsd,
-        earnerId: blueprint.earnerId || '',
-        transactionId,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to grant blueprint access');
+      return () => {
+        clearTimeout(timer1);
+        clearTimeout(timer2);
+        clearTimeout(timer3);
+        clearTimeout(timer4);
+      };
     }
-  };
+  }, [isProcessing]);
 
-  const startSandboxCheckout = () => {
-    setCheckoutMode('sandbox');
-    setIsProcessing(true);
-    setRunSandboxFlow(true);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
+      setErrorMessage('Please enter a valid credit card number.');
+      return;
+    }
+    if (!cardHolder.trim()) {
+      setErrorMessage('Please enter the cardholder name.');
+      return;
+    }
+    if (expiry.length < 5) {
+      setErrorMessage('Please enter card expiry (MM/YY).');
+      return;
+    }
+    if (cvc.length < 3) {
+      setErrorMessage('Please enter a valid CVV.');
+      return;
+    }
+
     setErrorMessage('');
     setIsProcessing(true);
-
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token || !blueprint) {
-        setIsProcessing(false);
-        setErrorMessage('Sign in required to checkout.');
-        return;
-      }
-
-      const preferredProvider = (import.meta as any).env?.VITE_PAYMENT_PROVIDER || 'stripe';
-      const res = await fetch(getApiUrl('/api/billing/checkout'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          provider: preferredProvider,
-          blueprintId: blueprint.id,
-          blueprintTitle: blueprint.title,
-          amount: amountUsd,
-          currency: 'USD',
-          earnerId: blueprint.earnerId || '',
-          successUrl: `${window.location.origin}/dashboard?purchase=success&blueprint=${encodeURIComponent(blueprint.id)}`,
-          cancelUrl: `${window.location.origin}/dashboard?purchase=cancelled`,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || data.message || 'Checkout failed');
-      }
-
-      if (data.mode === 'live' && data.checkoutUrl) {
-        setCheckoutMode('live');
-        setProviderLabel(data.provider === 'stripe' ? 'Stripe' : 'Paddle');
-        window.location.href = data.checkoutUrl;
-        return;
-      }
-
-      if (data.mode === 'unavailable' || data.mode !== 'sandbox') {
-        setIsProcessing(false);
-        setErrorMessage(data.error || 'Payments are not configured yet. Please try again shortly.');
-        return;
-      }
-
-      // Sandbox only when API explicitly allows it (non-production / ALLOW_SANDBOX_CHECKOUT)
-      setProviderLabel('Sandbox Gateway');
-      startSandboxCheckout();
-    } catch (err: any) {
-      console.warn('Checkout failed:', err);
-      setIsProcessing(false);
-      setErrorMessage(err?.message || 'Checkout unavailable. Please try again.');
-    }
   };
 
   const handleSuccessClose = () => {
@@ -279,12 +195,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">
-                      {checkoutMode === 'live' ? 'Secure Checkout' : 'Secure Checkout'}
-                    </h3>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                      Powered by {providerLabel}
-                    </p>
+                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">Secure Sandbox Checkout</h3>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Powered by Stripe Connect</p>
                   </div>
                 </div>
                 {!isProcessing && !isSuccess && (
@@ -314,7 +226,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       Blueprint Access Unlocked Successfully!
                     </p>
                     <p className="text-xs text-gray-500 max-w-sm leading-relaxed mx-auto mt-2">
-                      Your purchase entitlement was written to Firestore and the guide royalty ledger. You can now access the full application guides, resumes, and interview strategies.
+                      Your transactional record was synchronized in our secure Supabase schema. You can now access the full application guides, resumes, and interview strategies.
                     </p>
                   </div>
                   <button
@@ -359,7 +271,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 </div>
               ) : (
-                /* Hosted Stripe checkout — no card data collected on HIDI */
+                /* Card Input View */
                 <form onSubmit={handleSubmit} className="space-y-6">
                   {errorMessage && (
                     <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">
@@ -368,19 +280,80 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
 
-                  <div className="rounded-2xl border border-gray-100 bg-gray-50/80 p-5 space-y-3 text-left">
-                    <div className="flex items-center gap-2 text-emerald-700">
-                      <ShieldCheck className="w-4 h-4" />
-                      <span className="text-xs font-bold uppercase tracking-widest">Stripe Secure Checkout</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Card Number */}
+                    <div className="col-span-1 sm:col-span-2 space-y-1.5 text-left">
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex justify-between items-center">
+                        <span>Card Number</span>
+                        <span className="text-gray-500 font-medium">Any simulated digits work</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={cardNumber}
+                          onChange={handleCardNumberChange}
+                          onFocus={() => { setIsFlipped(false); setActiveFocus('number'); }}
+                          placeholder="4111 2222 3333 4444"
+                          className="w-full bg-gray-50/50 border border-gray-200 focus:border-gray-800 rounded-xl pl-11 pr-4 py-3 text-xs font-bold font-mono text-gray-900 focus:outline-hidden transition-colors"
+                        />
+                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
+                          <CreditCard className="w-4 h-4" />
+                        </div>
+                        {cardType !== 'generic' && (
+                          <div className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                            {cardType}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-sm text-gray-600 leading-relaxed">
-                      You will be redirected to Stripe to enter card details. HIDI never stores your payment information.
-                    </p>
-                    <ul className="text-xs text-gray-500 space-y-1.5 list-disc pl-4">
-                      <li>Instant blueprint unlock after payment confirms</li>
-                      <li>TLS-encrypted hosted payment page</li>
-                      <li>Receipt emailed by Stripe</li>
-                    </ul>
+
+                    {/* Card Holder */}
+                    <div className="space-y-1.5 text-left">
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Cardholder Name</label>
+                      <input
+                        ref={cardHolderRef}
+                        type="text"
+                        required
+                        value={cardHolder}
+                        onChange={(e) => setCardHolder(e.target.value.toUpperCase())}
+                        onFocus={() => { setIsFlipped(false); setActiveFocus('holder'); }}
+                        placeholder="JANE DOE"
+                        className="w-full bg-gray-50/50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider text-gray-900 focus:outline-hidden transition-colors"
+                      />
+                    </div>
+
+                    {/* Expiry & CVC Group */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Expiration</label>
+                        <input
+                          ref={expiryRef}
+                          type="text"
+                          required
+                          value={expiry}
+                          onChange={handleExpiryChange}
+                          onFocus={() => { setIsFlipped(false); setActiveFocus('expiry'); }}
+                          placeholder="MM/YY"
+                          className="w-full bg-gray-50/50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-bold font-mono text-gray-900 focus:outline-hidden transition-colors text-center"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">CVC / CVV</label>
+                        <input
+                          ref={cvcRef}
+                          type="password"
+                          required
+                          value={cvc}
+                          onChange={handleCvcChange}
+                          onFocus={() => { setIsFlipped(true); setActiveFocus('cvc'); }}
+                          onBlur={() => setIsFlipped(false)}
+                          placeholder="•••"
+                          className="w-full bg-gray-50/50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-bold font-mono text-gray-900 focus:outline-hidden transition-colors text-center"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   <button
@@ -388,7 +361,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs uppercase tracking-widest py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-gray-900/10 cursor-pointer hover:shadow-lg active:scale-98"
                   >
                     <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                    Continue to Stripe · ${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD
+                    Verify & Pay ${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD
                   </button>
                 </form>
               )}
@@ -398,7 +371,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {!isSuccess && (
               <div className="mt-8 border-t border-gray-50 pt-4 flex items-center gap-2 justify-center text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
                 <Lock className="w-3.5 h-3.5 text-gray-400" />
-                <span>Secure Checkout Session</span>
+                <span>Simulated Secure Session</span>
                 <span className="text-gray-300">•</span>
                 <span>TLS 1.3 Key Exchange</span>
               </div>
@@ -489,7 +462,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <div className="px-5 flex justify-between items-center text-left">
                     <div className="space-y-0.5">
                       <span className="text-[5px] text-gray-400 block font-semibold leading-normal">NOT VALID UNLESS SIGNED • FOR SECURITY PURPOSES ONLY</span>
-                      <span className="text-[5px] text-gray-500 block font-semibold">SECURE CHECKOUT VIA STRIPE</span>
+                      <span className="text-[5px] text-gray-500 block font-semibold">CVC SECURITY ALGORITHM VERIFIED BY STRIPE SANDBOX</span>
                     </div>
                     <div className="w-6 h-6 rounded-full bg-radial from-emerald-400/20 via-blue-500/10 to-transparent border border-white/10" />
                   </div>
@@ -531,7 +504,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <span>Verified Safe</span>
                 </div>
                 <p className="text-[9.5px] font-medium text-emerald-600 leading-normal">
-                  Card details are collected securely on Stripe after you continue to checkout.
+                  Sandbox transactions simulate full credit authorization without charging real accounts.
                 </p>
               </div>
             </div>

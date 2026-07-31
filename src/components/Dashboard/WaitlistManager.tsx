@@ -5,8 +5,6 @@ import {
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, Info, Trash2
 } from "lucide-react";
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
-import { getApiUrl } from "../../lib/api-config";
-import { auth } from "../../lib/firebaseClient";
 
 export function WaitlistManager() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
@@ -17,49 +15,6 @@ export function WaitlistManager() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const [invitingEmail, setInvitingEmail] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 4200);
-  };
-
-  const handleInvite = async (entry: WaitlistEntry) => {
-    if (!entry?.email) return;
-    setInvitingEmail(entry.email);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        showToast("Sign in required to send invites.");
-        return;
-      }
-      const res = await fetch(getApiUrl("/api/waitlist/invite"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          email: entry.email,
-          full_name: entry.full_name,
-          role: entry.role,
-          target_role: entry.target_role,
-          target_company: entry.target_company,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data.error || `Invite failed for ${entry.email}`);
-        return;
-      }
-      showToast(`Invite emailed to ${entry.email}`);
-    } catch (err: any) {
-      showToast(err?.message || "Invite failed");
-    } finally {
-      setInvitingEmail(null);
-    }
-  };
 
   const fetchEntries = async (showRefreshIndicator = false) => {
     if (showRefreshIndicator) {
@@ -87,7 +42,7 @@ export function WaitlistManager() {
   const handleClearLocalStorage = () => {
     if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
-      showToast("Local offline waitlist cache cleared.");
+      alert("Local offline waitlist cache cleared successfully.");
       fetchEntries();
     }
   };
@@ -157,11 +112,6 @@ export function WaitlistManager() {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6" id="waitlist-manager-container">
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[200] max-w-sm rounded-xl bg-gray-900 text-white px-4 py-3 text-xs font-medium shadow-lg">
-          {toast}
-        </div>
-      )}
       {/* Header Panel */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-100 pb-5">
         <div className="space-y-1">
@@ -249,7 +199,7 @@ export function WaitlistManager() {
                       Operating in Local Offline / Storage Fallback Mode
                     </h3>
                     <p className="text-xs text-amber-700 leading-relaxed">
-                      The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to Firestore could not be fully established. 
+                      The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to your Supabase Cloud Database could not be fully established. 
                     </p>
                     {diagnostics.lastError && (
                       <div className="mt-2 p-2 bg-amber-100/50 rounded-lg text-[11px] font-mono text-amber-900 max-w-3xl break-all">
@@ -270,14 +220,14 @@ export function WaitlistManager() {
               <div className="border-t border-amber-200/60 pt-3.5 flex items-start gap-2 text-xs text-amber-800">
                 <Info className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-bold">Why does the app say my email already exists?</p>
+                  <p className="font-bold">Why is my Supabase table empty but the app says my email already exists?</p>
                   <p className="text-[11px] text-amber-700 leading-relaxed">
-                    Sign-ups were saved locally in this browser. Clear the local cache below, then try again so new entries write to Firestore.
+                    Because the Supabase credentials are missing or failing, your sign-ups were saved locally in your browser cache. When you try to sign up again with the same email, the local cache rejects it, even though your remote Supabase cloud table remains empty. To fix this:
                   </p>
                   <ol className="list-decimal pl-4 text-[11px] text-amber-700 space-y-0.5">
-                    <li>Confirm Firebase/Firestore access for this project.</li>
-                    <li>Click the <strong>Clear Local Cache</strong> button above.</li>
-                    <li>Try registering again.</li>
+                    <li>Configure your <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> credentials in your development environment.</li>
+                    <li>Click the <strong>Clear Local Cache</strong> button above to empty your browser's local test data.</li>
+                    <li>Try registering again; it will write directly to your cloud Supabase database!</li>
                   </ol>
                 </div>
               </div>
@@ -479,9 +429,8 @@ export function WaitlistManager() {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <button
-                        onClick={() => handleInvite(entry)}
-                        disabled={invitingEmail === entry.email}
-                        className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors disabled:opacity-50"
+                        onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                        className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
                       >
                         Invite
                       </button>
@@ -539,11 +488,10 @@ export function WaitlistManager() {
 
                 <div className="flex items-center justify-end">
                   <button
-                    onClick={() => handleInvite(entry)}
-                    disabled={invitingEmail === entry.email}
-                    className="w-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all disabled:opacity-50"
+                    onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                    className="w-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all"
                   >
-                    {invitingEmail === entry.email ? "Sending…" : "Send Invitation"}
+                    Send Invitation
                   </button>
                 </div>
               </div>

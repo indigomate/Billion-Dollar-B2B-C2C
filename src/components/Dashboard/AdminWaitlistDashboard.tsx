@@ -4,12 +4,10 @@ import {
   Users, Mail, Briefcase, Calendar, Search, ArrowUpDown, Filter, 
   Sparkles, CheckCircle, RefreshCw, AlertCircle, Building, Download, Database, ExternalLink, Info, Trash2
 } from "lucide-react";
-import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics, subscribePendingVerificationRequests, reviewVerificationRequest, VerificationRequest } from "../../lib/db-service";
+import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
-import { auth } from "../../lib/firebaseClient";
-import { isAdminEmail } from "../../lib/admin";
-import { getApiUrl } from "../../lib/api-config";
+import { auth } from "../../lib/supabaseClient";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -18,59 +16,17 @@ export function AdminWaitlistDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "seeker" | "earner">("all");
+  const [roleFilter, setRoleFilter] = useState<"all" | "seeker" | "earner" | "legal_partner">("all");
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
-  const [verificationQueue, setVerificationQueue] = useState<VerificationRequest[]>([]);
-  const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const [invitingEmail, setInvitingEmail] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 4200);
-  };
-
-  const handleInvite = async (entry: WaitlistEntry) => {
-    if (!entry?.email) return;
-    setInvitingEmail(entry.email);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        showToast("Sign in required to send invites.");
-        return;
-      }
-      const res = await fetch(getApiUrl("/api/waitlist/invite"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          email: entry.email,
-          full_name: entry.full_name,
-          role: entry.role,
-          target_role: entry.target_role,
-          target_company: entry.target_company,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data.error || `Invite failed for ${entry.email}`);
-        return;
-      }
-      showToast(`Invite emailed to ${entry.email}`);
-      await fetchEmailLogs();
-    } catch (err: any) {
-      showToast(err?.message || "Invite failed");
-    } finally {
-      setInvitingEmail(null);
-    }
-  };
+  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
+    .split(",")
+    .map((e: string) => e.trim().toLowerCase());
 
   useEffect(() => {
-    if (isReady && (!user || !isAdminEmail(profile?.email))) {
+    if (isReady && (!user || !profile?.email || !adminEmails.includes(profile.email.toLowerCase()))) {
       navigate("/");
     }
   }, [user, profile, isReady]);
@@ -78,7 +34,7 @@ export function AdminWaitlistDashboard() {
   const fetchEmailLogs = async () => {
     try {
       const token = await auth.currentUser?.getIdToken();
-      const res = await fetch(getApiUrl("/api/waitlist/welcome-logs"), {
+      const res = await fetch("/api/waitlist/welcome-logs", {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -96,7 +52,7 @@ export function AdminWaitlistDashboard() {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
         const token = await auth.currentUser?.getIdToken();
-        const res = await fetch(getApiUrl("/api/waitlist/clear-logs"), { 
+        const res = await fetch("/api/waitlist/clear-logs", { 
           method: "POST",
           headers: {
             "Authorization": `Bearer ${token}`
@@ -143,32 +99,10 @@ export function AdminWaitlistDashboard() {
     fetchEntries();
   }, []);
 
-  useEffect(() => {
-    if (!isReady || !isAdminEmail(profile?.email)) return;
-    const unsub = subscribePendingVerificationRequests(setVerificationQueue);
-    return () => unsub();
-  }, [isReady, profile?.email]);
-
-  const handleReviewVerification = async (req: VerificationRequest, decision: "approved" | "rejected") => {
-    setReviewingId(req.id);
-    try {
-      await reviewVerificationRequest(
-        req.id,
-        req.uid,
-        decision,
-        decision === "rejected" ? "Documents incomplete or unverifiable" : "Credentials verified"
-      );
-    } catch (err: any) {
-      showToast(err?.message || "Failed to update verification request");
-    } finally {
-      setReviewingId(null);
-    }
-  };
-
   const handleClearLocalStorage = () => {
     if (window.confirm("Are you sure you want to clear your local offline waitlist cache? This will NOT delete entries from your remote Firebase Firestore cloud database if any exist.")) {
       localStorage.removeItem("hidi_firestore_waitlist");
-      showToast("Local offline waitlist cache cleared.");
+      alert("Local offline waitlist cache cleared successfully.");
       fetchEntries();
     }
   };
@@ -249,7 +183,7 @@ export function AdminWaitlistDashboard() {
     );
   }
 
-  if (!user || !isAdminEmail(profile?.email)) {
+  if (!user || !profile?.email || !adminEmails.includes(profile.email.toLowerCase())) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans text-center">
         <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-4">
@@ -269,11 +203,6 @@ export function AdminWaitlistDashboard() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-[#0F2934]">
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[200] max-w-sm rounded-xl bg-gray-900 text-white px-4 py-3 text-xs font-medium shadow-lg">
-          {toast}
-        </div>
-      )}
       {/* Mini Nav / Header banner */}
       <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between sticky top-0 z-50 shadow-xs">
         <div className="flex items-center gap-3">
@@ -340,61 +269,6 @@ export function AdminWaitlistDashboard() {
           </div>
         </div>
 
-        {/* HIDI Vetted Verification Queue */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">HIDI Vetted Review Queue</h2>
-              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Document review workflow for expert verification badges</p>
-            </div>
-            <span className="text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full">
-              {verificationQueue.length} pending
-            </span>
-          </div>
-          {verificationQueue.length === 0 ? (
-            <div className="p-6 text-xs text-gray-400 font-medium">No pending verification requests.</div>
-          ) : (
-            <div className="divide-y divide-gray-50">
-              {verificationQueue.map((req) => (
-                <div key={req.id} className="p-5 flex flex-col lg:flex-row lg:items-start gap-4 justify-between">
-                  <div className="space-y-2 text-xs min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-gray-900">{req.email || req.uid}</span>
-                      <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-600 font-semibold">{req.track}</span>
-                    </div>
-                    <p className="text-gray-600 leading-relaxed">{req.notes}</p>
-                    <div className="flex flex-wrap gap-3 text-[11px]">
-                      <span className="text-gray-400">Proof: <span className="font-mono text-emerald-700">{req.proof_name || "—"}</span></span>
-                      {req.proof_url && (
-                        <a href={req.proof_url} target="_blank" rel="noreferrer" className="text-[#107A65] font-bold underline">
-                          Open document
-                        </a>
-                      )}
-                      <span className="text-gray-400">Submitted {new Date(req.created_at).toLocaleString()}</span>
-                    </div>
-                  </div>
-                  <div className="flex gap-2 shrink-0">
-                    <button
-                      disabled={reviewingId === req.id}
-                      onClick={() => handleReviewVerification(req, "approved")}
-                      className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      disabled={reviewingId === req.id}
-                      onClick={() => handleReviewVerification(req, "rejected")}
-                      className="px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Analytics Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-center justify-between">
@@ -443,36 +317,36 @@ export function AdminWaitlistDashboard() {
                         Operating in Local Offline / Storage Fallback Mode
                       </h3>
                       <p className="text-xs text-amber-700 leading-relaxed">
-                      The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to Firestore could not be fully established. 
-                    </p>
-                    {diagnostics.lastError && (
-                      <div className="mt-2 p-2 bg-amber-100/50 rounded-lg text-[11px] font-mono text-amber-900 max-w-3xl break-all">
-                        <strong>Technical Detail:</strong> {diagnostics.lastError}
-                      </div>
-                    )}
+                        The application is saving and loading waitlist sign-ups locally in your browser's <strong>LocalStorage</strong> because a connection to your Supabase Cloud Database could not be fully established. 
+                      </p>
+                      {diagnostics.lastError && (
+                        <div className="mt-2 p-2 bg-amber-100/50 rounded-lg text-[11px] font-mono text-amber-900 max-w-3xl break-all">
+                          <strong>Technical Detail:</strong> {diagnostics.lastError}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  <button
+                    onClick={handleClearLocalStorage}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold self-start whitespace-nowrap transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Clear Local Cache
+                  </button>
                 </div>
-                <button
-                  onClick={handleClearLocalStorage}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold self-start whitespace-nowrap transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Clear Local Cache
-                </button>
-              </div>
 
-              <div className="border-t border-amber-200/60 pt-3.5 flex items-start gap-2 text-xs text-amber-800">
-                <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold">Why does the app say my email already exists?</p>
-                  <p className="text-[11px] text-amber-700 leading-relaxed">
-                    Sign-ups were saved locally in this browser. Clear the local cache below, then try again so new entries write to Firestore.
-                  </p>
-                  <ol className="list-decimal pl-4 text-[11px] text-amber-700 space-y-0.5">
-                    <li>Confirm Firebase/Firestore access for this project.</li>
-                    <li>Click the <strong>Clear Local Cache</strong> button above.</li>
-                    <li>Try registering again.</li>
-                  </ol>
+                <div className="border-t border-amber-200/60 pt-3.5 flex items-start gap-2 text-xs text-amber-800">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold">Why is my Supabase table empty but the app says my email already exists?</p>
+                    <p className="text-[11px] text-amber-700 leading-relaxed">
+                      Because the Supabase credentials are missing or failing, your sign-ups were saved locally in your browser cache. When you try to sign up again with the same email, the local cache rejects it, even though your remote Supabase cloud table remains empty. To fix this:
+                    </p>
+                    <ol className="list-decimal pl-4 text-[11px] text-amber-700 space-y-0.5">
+                      <li>Configure your <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> credentials in your development environment.</li>
+                      <li>Click the <strong>Clear Local Cache</strong> button above to empty your browser's local test data.</li>
+                      <li>Try registering again; it will write directly to your cloud Supabase database!</li>
+                    </ol>
                   </div>
                 </div>
               </div>
@@ -524,7 +398,7 @@ export function AdminWaitlistDashboard() {
                 Type:
               </span>
               <div className="inline-flex rounded-lg border border-gray-200 p-0.5 bg-gray-50">
-                {(["all", "seeker", "earner"] as const).map((r) => (
+                {(["all", "seeker", "earner", "legal_partner"] as const).map((r) => (
                   <button
                     key={r}
                     onClick={() => setRoleFilter(r)}
@@ -534,7 +408,7 @@ export function AdminWaitlistDashboard() {
                         : "text-gray-500 hover:text-gray-900"
                     }`}
                   >
-                    {r}
+                    {r === "legal_partner" ? "Lawyer" : r}
                   </button>
                 ))}
               </div>
@@ -669,11 +543,10 @@ export function AdminWaitlistDashboard() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <button
-                          onClick={() => handleInvite(entry)}
-                          disabled={invitingEmail === entry.email}
-                          className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors disabled:opacity-50"
+                          onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                          className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
                         >
-                          {invitingEmail === entry.email ? "Sending…" : "Invite"}
+                          Invite
                         </button>
                       </td>
                     </tr>

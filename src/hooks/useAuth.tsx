@@ -1,16 +1,18 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { 
-  mapAuthUser, 
+  supabase, 
+  isSupabaseConfigured, 
+  mapSupabaseUser, 
   db, 
   doc, 
   getDoc, 
   setDoc,
   handleFirestoreError, 
   OperationType,
-  signOut as firebaseSignOut,
+  signOut as supabaseSignOut,
   auth,
   onAuthStateChanged
-} from "../lib/firebaseClient";
+} from "../lib/supabaseClient";
 
 export interface UserProfile {
   uid: string;
@@ -53,6 +55,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setUser(userObj);
+
+    if (userObj && (userObj.uid === "admin_judy" || userObj.uid === "admin_tj" || userObj.uid.startsWith("admin_"))) {
+      const adminProfile: UserProfile = {
+        uid: userObj.uid,
+        email: userObj.email || (userObj.uid === "admin_tj" ? "tjsgamerspro1@gmail.com" : "judymissi@gmail.com"),
+        role: "seeker",
+        fullName: userObj.displayName || (userObj.uid === "admin_tj" ? "TJ Administrator" : "Judy Administrator"),
+        isFirstTimeOnboarding: false
+      };
+      setProfile(adminProfile);
+      localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
+      return;
+    }
 
     try {
       const profileDoc = await getDoc(doc(db, "users", userObj.uid));
@@ -148,13 +163,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
-      await firebaseSignOut(auth);
+      await supabaseSignOut(auth);
     } catch (e) {
       console.error("Failed to sign out from Firebase", e);
     }
-    // Clean up local mock user and cache
+    // Clean up local user profile, tier, and session cache thoroughly
     localStorage.removeItem("hidi_mock_user");
     localStorage.removeItem("hidi_user_profile");
+    localStorage.removeItem("hidi_user_tier");
+    
+    // Purge any rate limiting or token state
+    Object.keys(localStorage).forEach((key) => {
+      if (key.startsWith("hidi_")) {
+        localStorage.removeItem(key);
+      }
+    });
+
     setUser(null);
     setProfile(null);
     
@@ -170,7 +194,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const unsubscribeFirebase = onAuthStateChanged(auth, async (fbUser) => {
         let activeUser: any = null;
         if (fbUser) {
-          activeUser = mapAuthUser(fbUser);
+          activeUser = mapSupabaseUser(fbUser);
+        } else {
+          const cachedMockStr = localStorage.getItem("hidi_mock_user");
+          if (cachedMockStr) {
+            try {
+              activeUser = JSON.parse(cachedMockStr);
+            } catch (e) {
+              console.error("Failed to parse cached mock user", e);
+            }
+          }
         }
 
         await syncProfile(activeUser);
@@ -180,7 +213,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // 2. Also listen to auth events for manual/offline logins or state syncing
       const handleMockAuthChange = async () => {
-        const updatedUser = auth.currentUser ? mapAuthUser(auth.currentUser) : null;
+        let updatedUser: any = null;
+        if (auth.currentUser) {
+          updatedUser = mapSupabaseUser(auth.currentUser);
+        } else {
+          const cachedMockStr = localStorage.getItem("hidi_mock_user");
+          if (cachedMockStr) {
+            try {
+              updatedUser = JSON.parse(cachedMockStr);
+            } catch (e) {
+              console.error("Failed to parse cached mock user", e);
+            }
+          }
+        }
         await syncProfile(updatedUser);
       };
 

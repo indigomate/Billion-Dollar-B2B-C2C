@@ -12,8 +12,8 @@ import {
 import { 
   getFirestore, 
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
+  memoryLruGarbageCollector,
   doc as fbDoc, 
   getDoc as fbGetDoc, 
   getDocFromServer as fbGetDocFromServer,
@@ -26,37 +26,39 @@ import {
   where as fbWhere, 
   addDoc as fbAddDoc, 
   onSnapshot as fbOnSnapshot,
-  orderBy as fbOrderBy,
-  limit as fbLimit,
   DocumentReference,
   CollectionReference
 } from 'firebase/firestore';
-import {
-  getStorage as fbGetStorage,
-  ref as fbStorageRef,
-  uploadBytes as fbUploadBytes,
-  getDownloadURL as fbGetDownloadURL
-} from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize the real Firebase App and services
 const app = initializeApp(firebaseConfig);
 
-// Force connection to the default/standard database as requested by the user, with local offline persistence
+// Force connection to the default/standard database with in-memory cache to ensure stability across sandboxed environments
 export let db: any;
 try {
   db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager()
+    localCache: memoryLocalCache({
+      garbageCollector: memoryLruGarbageCollector()
     })
   });
 } catch (error) {
-  console.warn("Failed to initialize Firestore with persistent local cache, falling back to default:", error);
+  console.warn("Failed to initialize Firestore with memory local cache, falling back to default:", error);
   db = getFirestore(app);
 }
 
 export const auth = getAuth(app);
-export const storage = fbGetStorage(app);
+
+async function testConnection() {
+  try {
+    await fbGetDocFromServer(fbDoc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error("Please check your Firebase configuration.");
+    }
+  }
+}
+testConnection();
 
 // Re-export standard Firestore functions
 export { 
@@ -72,17 +74,8 @@ export {
   fbWhere as where, 
   fbAddDoc as addDoc, 
   fbOnSnapshot as onSnapshot,
-  fbOrderBy as orderBy,
-  fbLimit as limit,
   DocumentReference,
   CollectionReference
-};
-
-// Re-export Storage helpers
-export {
-  fbStorageRef as storageRef,
-  fbUploadBytes as uploadBytes,
-  fbGetDownloadURL as getDownloadURL
 };
 
 // Re-export standard Auth functions and classes
@@ -130,11 +123,23 @@ export interface FirestoreErrorInfo {
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  console.error('Firestore operation failed:', { operationType, path, error });
-  throw error;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
 }
 
-export function mapAuthUser(user: any) {
+// Compatibility exports to allow a gradual deprecation of Supabase references
+export const isSupabaseConfigured = false;
+export const supabase = null;
+export function mapSupabaseUser(user: any) {
   if (!user) return null;
   return {
     uid: user.uid || user.id,

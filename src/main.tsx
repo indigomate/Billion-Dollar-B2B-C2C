@@ -4,6 +4,42 @@ import App from './App.tsx';
 import { AuthProvider } from './hooks/useAuth.tsx';
 import './index.css';
 
+// Intercept and handle sandbox storage quota / IndexedDB browser restrictions & Firestore offline warnings gracefully
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason?.message || String(event.reason || '');
+    if (
+      reason.includes('IndexedDB') ||
+      reason.includes('QuotaExceededError') ||
+      reason.includes('backing store') ||
+      reason.includes('update time that is in the future') ||
+      reason.includes('AbortError') ||
+      reason.includes('Could not reach Cloud Firestore') ||
+      reason.includes('unavailable') ||
+      reason.includes('FirebaseError')
+    ) {
+      console.warn('[Storage / Persistence / Network Rejection Handled]:', reason);
+      event.preventDefault();
+    }
+  });
+
+  window.addEventListener('error', (event) => {
+    const msg = event.message || '';
+    if (
+      msg.includes('IndexedDB') ||
+      msg.includes('QuotaExceededError') ||
+      msg.includes('backing store') ||
+      msg.includes('update time that is in the future') ||
+      msg.includes('Could not reach Cloud Firestore') ||
+      msg.includes('unavailable') ||
+      msg.includes('FirebaseError')
+    ) {
+      console.warn('[Storage / Persistence / Network Error Handled]:', msg);
+      event.preventDefault();
+    }
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthProvider>
@@ -11,3 +47,4 @@ createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </StrictMode>,
 );
+

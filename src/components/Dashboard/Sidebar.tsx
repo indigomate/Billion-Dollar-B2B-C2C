@@ -1,17 +1,16 @@
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { navigate } from "../../App";
-import { auth, signOut } from "../../lib/firebaseClient";
-import { isAdminEmail } from "../../lib/admin";
+import { auth, signOut } from "../../lib/supabaseClient";
 import { 
   Search, LayoutGrid, Bookmark, Calendar, Wallet, TrendingUp, Settings,
-  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users, Briefcase
+  Compass, Award, ShieldCheck, DollarSign, X, Inbox, User, Users
 } from "lucide-react";
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  role: 'seeker' | 'earner';
+  role: 'seeker' | 'earner' | 'legal_partner';
   userProfile?: any;
   activeTab?: string;
   setActiveTab?: (tab: string) => void;
@@ -19,33 +18,40 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActiveTab }: SidebarProps) {
   
-  const isAuthorizedUser = isAdminEmail(userProfile?.email);
+  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
+    .split(",")
+    .map((e: string) => e.trim().toLowerCase());
+  const isAuthorizedUser = userProfile?.email && adminEmails.includes(userProfile.email.toLowerCase());
 
   const seekerItems = [
     { icon: LayoutGrid, label: "Overview", id: "dashboard" },
-    { icon: User, label: "Profile", id: "profile" },
-    { icon: Compass, label: "Marketplace", id: "marketplace" },
-    { icon: Briefcase, label: "Live Jobs", id: "jobs" },
-    { icon: Bookmark, label: "Saved blueprints", id: "saved" },
-    { icon: Calendar, label: "Consultations", id: "consultations" },
-    { icon: Wallet, label: "Billing", id: "wallet" },
-    { icon: TrendingUp, label: "Progress", id: "progress" },
+    { icon: Compass, label: "Corridor Blueprints", id: "marketplace" },
+    { icon: ShieldCheck, label: "Pipeline Progress", id: "progress" },
+    { icon: Users, label: "Corridor Earners", id: "consultations" },
+    { icon: Bookmark, label: "Saved Blueprints", id: "saved" },
     ...(isAuthorizedUser ? [{ icon: Users, label: "Waitlist Registry", id: "waitlist" }] : []),
     { icon: Settings, label: "Settings", id: "settings" },
   ];
 
   const earnerItems = [
     { icon: LayoutGrid, label: "Overview", id: "earnings" },
-    { icon: User, label: "Public profile", id: "profile" },
-    { icon: Compass, label: "Blueprints", id: "blueprints" },
-    { icon: Calendar, label: "Bookings", id: "queue" },
-    { icon: Inbox, label: "Inbox", id: "gmail" }, 
-    { icon: Award, label: "Success score", id: "success" },
+    { icon: Compass, label: "My Blueprints", id: "blueprints" },
+    { icon: Calendar, label: "Seeker Consultations", id: "queue" },
     { icon: DollarSign, label: "Payouts", id: "payouts" },
-    { icon: ShieldCheck, label: "Verification", id: "verification" },
+    { icon: ShieldCheck, label: "Verification Status", id: "verification" },
     ...(isAuthorizedUser ? [{ icon: Users, label: "Waitlist Registry", id: "waitlist" }] : []),
     { icon: Settings, label: "Settings", id: "settings" },
   ];
+
+  const lawyerItems = [
+    { icon: LayoutGrid, label: "Inbound Inquiries", id: "inquiries" },
+    { icon: Compass, label: "Active Corridors", id: "corridors" },
+    { icon: ShieldCheck, label: "Bar Ethics & Terms", id: "verification" },
+    ...(isAuthorizedUser ? [{ icon: Users, label: "Waitlist Registry", id: "waitlist" }] : []),
+    { icon: Settings, label: "Settings", id: "settings" },
+  ];
+
+  const currentItems = role === 'legal_partner' ? lawyerItems : role === 'earner' ? earnerItems : seekerItems;
 
   return (
     <>
@@ -69,7 +75,10 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
         {/* Top Header & Brand */}
         <div className="h-16 flex items-center justify-between px-5 shrink-0 border-b border-[#E5E7EB] bg-[#FAFAFA]">
           <button 
-            onClick={() => navigate("/")}
+            onClick={() => {
+              if (setActiveTab) setActiveTab(role === 'earner' ? 'earnings' : 'dashboard');
+              navigate("/dashboard");
+            }}
             className="flex items-center gap-2 group cursor-pointer hover:opacity-80 transition-opacity"
           >
             <div className="flex items-end gap-[3px] shrink-0 h-5">
@@ -102,49 +111,26 @@ export function Sidebar({ isOpen, onClose, role, userProfile, activeTab, setActi
 
         {/* Navigation Area Frame */}
         <div className="flex-1 overflow-y-auto px-3 pb-6 mt-2 scrollbar-hide bg-[#FAFAFA] py-2 flex flex-col gap-0.5">
-          {role === 'seeker' ? (
-            seekerItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    if (setActiveTab) setActiveTab(item.id);
-                    onClose();
-                  }}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all text-left group ${
-                    isActive 
-                      ? "text-[#111827] bg-[#F3F4F6] font-medium" 
-                      : "text-[#6B7280] bg-transparent hover:text-[#111827] hover:bg-[#F3F4F6] font-medium"
-                  }`}
-                >
-                  <item.icon className={`w-4 h-4 transition-colors ${isActive ? 'text-[#111827]' : 'text-[#9CA3AF] group-hover:text-[#6B7280]'}`} />
-                  <span className="text-sm">{item.label}</span>
-                </button>
-              );
-            })
-          ) : (
-            earnerItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button 
-                  key={item.id}
-                  onClick={() => {
-                    if (setActiveTab) setActiveTab(item.id);
-                    onClose();
-                  }}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all text-left group ${
-                    isActive 
-                      ? "text-[#111827] bg-[#F3F4F6] font-medium" 
-                      : "text-[#6B7280] bg-transparent hover:text-[#111827] hover:bg-[#F3F4F6] font-medium"
-                  }`}
-                >
-                  <item.icon className={`w-4 h-4 transition-colors ${isActive ? 'text-[#111827]' : 'text-[#9CA3AF] group-hover:text-[#6B7280]'}`} />
-                  <span className="text-sm">{item.label}</span>
-                </button>
-              );
-            })
-          )}
+          {currentItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  if (setActiveTab) setActiveTab(item.id);
+                  onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all text-left group ${
+                  isActive 
+                    ? "text-[#111827] bg-[#F3F4F6] font-medium" 
+                    : "text-[#6B7280] bg-transparent hover:text-[#111827] hover:bg-[#F3F4F6] font-medium"
+                }`}
+              >
+                <item.icon className={`w-4 h-4 transition-colors ${isActive ? 'text-[#111827]' : 'text-[#9CA3AF] group-hover:text-[#6B7280]'}`} />
+                <span className="text-sm">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Bottom profile area */}

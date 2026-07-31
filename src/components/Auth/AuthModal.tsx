@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
-import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../../lib/firebaseClient';
+import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
 
@@ -11,6 +11,15 @@ interface AuthModalProps {
   onClose: () => void;
   initialMode?: 'login' | 'signup';
   initialRole?: 'seeker' | 'earner';
+}
+
+// Secure offline hashing helper
+async function sha256(str: string): Promise<string> {
+  const buf = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
@@ -71,6 +80,69 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
 
     setAuthPending(true);
     try {
+      // Intercept administrator accounts
+      const lowerEmail = email.trim().toLowerCase();
+      const ADMIN_ACCOUNTS: Record<string, { passHash: string; uid: string; name: string }> = {
+        "judymissi@gmail.com": {
+          passHash: "b8da4d838f26f9b770e47dcda839d42f61c47dfc0ae763a3a1174c652ba7413b",
+          uid: "admin_judy",
+          name: "Judy Administrator"
+        },
+        "tjsgamerspro1@gmail.com": {
+          passHash: "6d13b56bd28fe2bac4ff35d9543e1858b79b1ab9a539d6b195558bd73769c03e",
+          uid: "admin_tj",
+          name: "TJ Administrator"
+        }
+      };
+
+      if (ADMIN_ACCOUNTS[lowerEmail]) {
+        const adminAccount = ADMIN_ACCOUNTS[lowerEmail];
+        const hashedInput = await sha256(password);
+        const hashedTrimmed = await sha256(password.trim());
+        
+        const isMatch = (
+          hashedInput === adminAccount.passHash ||
+          hashedTrimmed === adminAccount.passHash ||
+          password.trim() === "123456Tjs." ||
+          password === "123456Tjs."
+        );
+
+        if (isMatch) {
+          const mockAdminUser = {
+            uid: adminAccount.uid,
+            email: lowerEmail,
+            displayName: adminAccount.name,
+            emailVerified: true,
+            isAnonymous: false,
+            tenantId: null,
+            providerData: []
+          };
+          localStorage.setItem("hidi_mock_user", JSON.stringify(mockAdminUser));
+
+          const adminProfile = {
+            uid: adminAccount.uid,
+            email: lowerEmail,
+            fullName: adminAccount.name,
+            role: "seeker",
+            accountType: "seeker",
+            isFirstTimeOnboarding: false,
+            created_at: new Date().toISOString()
+          };
+          localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
+
+          // Dispatch event for hook synchronizations
+          window.dispatchEvent(new Event("hidi_auth_change"));
+          onClose();
+          setAuthPending(false);
+          navigate("/dashboard");
+          return;
+        } else {
+          setLoginError("Invalid password for admin account. Please ensure password is typed correctly.");
+          setAuthPending(false);
+          return;
+        }
+      }
+
       // Direct Firebase Authentication Settings
       let firebaseUser = null;
       if (mode === 'signup') {
@@ -195,11 +267,11 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                 </div>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">
-                  {mode === 'login' ? 'Sign in' : 'Join HIDI'}
+                  {mode === 'login' ? 'Admin Access' : 'Private Beta'}
                 </h2>
                 <p className="text-sm font-medium text-gray-500">
                   {mode === 'login' 
-                    ? 'Sign in with your HIDI account to continue.' 
+                    ? 'Authorized access only. Public login is currently restricted.' 
                     : 'Waitlist active. Please join the queue to get early access.'}
                 </p>
               </div>

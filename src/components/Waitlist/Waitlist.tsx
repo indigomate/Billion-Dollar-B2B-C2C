@@ -6,40 +6,25 @@ import {
   Briefcase, 
   ArrowRight, 
   CheckCircle2, 
-  Timer, 
-  ChevronRight,
-  Send,
   Building,
   UserCheck,
   Sparkles,
-  Share2,
   Copy,
   Check,
-  HelpCircle,
   Lock,
   Compass,
   FileText,
-  BadgeAlert,
   GraduationCap,
   Globe,
-  Plus
+  Plus,
+  Send
 } from "lucide-react";
 import { joinWaitlist, syncPendingWaitlist } from "../../lib/db-service";
-
-// Predefined list of real-time simulated activities to establish instant credibility
-const SIMULATED_SIGNUPS = [
-  { role: "Senior Accountant", company: "Deloitte", location: "Toronto, Canada", time: "just now" },
-  { role: "VP of Engineering", company: "Meta", location: "London, United Kingdom", time: "2 minutes ago" },
-  { role: "Product Manager", company: "Stripe", location: "Dublin, Ireland", time: "5 minutes ago" },
-  { role: "Management Consultant", company: "McKinsey", location: "New York, USA", time: "11 minutes ago" },
-  { role: "Staff Engineer", company: "Google", location: "Singapore", time: "18 minutes ago" },
-  { role: "Investment Analyst", company: "Goldman Sachs", location: "London, United Kingdom", time: "24 minutes ago" }
-];
 
 const FAQS = [
   {
     question: "What is HIDI and how does the waitlist work?",
-    answer: "HIDI is a secure, peer-to-peer career marketplace connecting global job seekers (Seekers) with verified professionals (Earners) who have already successfully cleared the intake. By joining the waitlist, you secure priority placement for the official launch, ensuring first access to CV blueprints and insider screening simulations."
+    answer: "HIDI is a secure, peer-to-peer career marketplace connecting global job seekers (Seekers) with verified professionals (Earners) who have already successfully navigated the intake process. By joining the waitlist, you secure priority placement for the official launch, ensuring early access to CV blueprints and insider screening simulations."
   },
   {
     question: "Are there any upfront fees to join the waitlist?",
@@ -57,14 +42,21 @@ const FAQS = [
 
 export function Waitlist() {
   const searchParams = new URLSearchParams(window.location.search);
-  const initialRole = searchParams.get('role') === 'earner' ? 'earner' : 'seeker';
+  const initialRoleParam = searchParams.get('role');
+  const initialRole = (initialRoleParam === 'earner' || initialRoleParam === 'legal_partner') 
+    ? initialRoleParam 
+    : 'seeker';
   const initialEmail = searchParams.get('email') || "";
   
-  const [role, setRole] = useState<'seeker' | 'earner'>(initialRole);
+  const [role, setRole] = useState<'seeker' | 'earner' | 'legal_partner'>(initialRole);
   const [email, setEmail] = useState(initialEmail);
   const [fullName, setFullName] = useState("");
   const [targetRole, setTargetRole] = useState("");
   const [targetCompany, setTargetCompany] = useState("");
+  const [firmName, setFirmName] = useState("");
+  const [barNumber, setBarNumber] = useState("");
+  const [jurisdiction, setJurisdiction] = useState("United Kingdom (SRA)");
+  const [corridorId, setCorridorId] = useState("ng-ke-uk");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isAlreadyOnList, setIsAlreadyOnList] = useState(false);
@@ -73,47 +65,6 @@ export function Waitlist() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
-  
-  const [currentSignup, setCurrentSignup] = useState(SIMULATED_SIGNUPS[0]);
-
-  // Live target calculations based on user instructions
-  const getTimerData = () => {
-    const now = new Date();
-    const START_DATE = new Date("2026-07-13T00:00:00");
-    const END_DATE = new Date("2026-07-27T00:00:00"); // End of the 14 days
-
-    let targetDate = START_DATE;
-    let state: 'upcoming' | 'live' | 'ended' = 'upcoming';
-
-    if (now.getTime() < START_DATE.getTime()) {
-      targetDate = START_DATE;
-      state = 'upcoming';
-    } else if (now.getTime() < END_DATE.getTime()) {
-      targetDate = END_DATE;
-      state = 'live';
-    } else {
-      state = 'ended';
-    }
-
-    const distance = state === 'ended' ? 0 : targetDate.getTime() - now.getTime();
-
-    return {
-      state,
-      days: Math.floor(distance / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-      minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-      seconds: Math.floor((distance % (1000 * 60)) / 1000)
-    };
-  };
-
-  const initialTimer = getTimerData();
-  const [campaignState, setCampaignState] = useState<'upcoming' | 'live' | 'ended'>(initialTimer.state);
-  const [timeLeft, setTimeLeft] = useState({
-    days: initialTimer.days,
-    hours: initialTimer.hours,
-    minutes: initialTimer.minutes,
-    seconds: initialTimer.seconds
-  });
 
   // Unique referral link generated upon submission
   const referralCode = `HIDI-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -122,32 +73,6 @@ export function Waitlist() {
   // Background offline sync check on mount
   useEffect(() => {
     syncPendingWaitlist().catch(err => console.warn("Background sync error:", err));
-  }, []);
-
-  // Countdown timer logic
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const data = getTimerData();
-      setCampaignState(data.state);
-      setTimeLeft({
-        days: data.days,
-        hours: data.hours,
-        minutes: data.minutes,
-        seconds: data.seconds
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // Active signups simulation to make waitlist page highly dynamic
-  useEffect(() => {
-    const spotInterval = setInterval(() => {
-      const randomSignup = SIMULATED_SIGNUPS[Math.floor(Math.random() * SIMULATED_SIGNUPS.length)];
-      setCurrentSignup(randomSignup);
-    }, 8000);
-
-    return () => clearInterval(spotInterval);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -174,7 +99,11 @@ export function Waitlist() {
         full_name: fullName,
         role,
         target_role: targetRole || "General Intake",
-        target_company: targetCompany || "Elite Companies"
+        target_company: targetCompany || "Elite Companies",
+        firm_name: firmName,
+        bar_number: barNumber,
+        jurisdiction: jurisdiction,
+        corridor_id: corridorId
       });
       setIsSubmitted(true);
     } catch (err: any) {
@@ -205,21 +134,6 @@ export function Waitlist() {
       </div>
 
       <div className="max-w-4xl w-full relative z-10 space-y-12">
-        
-        {/* Dynamic Signup News Ticker Banner */}
-        <div className="flex justify-center">
-          <motion.div 
-            key={currentSignup.role}
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-gray-100 shadow-[0_4px_20px_rgba(0,0,0,0.02)] text-xs font-semibold text-gray-600"
-          >
-            <div className="w-2 h-2 rounded-full bg-[#1ABC9C] animate-pulse" />
-            <span className="text-[#1ABC9C] font-bold">Live:</span>
-            <span>{currentSignup.role} from {currentSignup.company} ({currentSignup.location}) secured their spot {currentSignup.time}</span>
-          </motion.div>
-        </div>
 
         {/* Master Header */}
         <div className="text-center space-y-6">
@@ -228,10 +142,8 @@ export function Waitlist() {
             animate={{ opacity: 1, y: 0 }}
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1ABC9C]/10 border border-[#1ABC9C]/20 text-[#1ABC9C] text-xs font-bold uppercase tracking-wider"
           >
-            <Timer className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '6s' }} />
-            {campaignState === 'upcoming' && "Rollout Starts Monday July 13th (12:00 AM)"}
-            {campaignState === 'live' && "Phase 1 Countdown - Live Network Access"}
-            {campaignState === 'ended' && "Rollout Closed"}
+            <Sparkles className="w-3.5 h-3.5 text-[#1ABC9C]" />
+            Now Accepting Waitlist Signups
           </motion.div>
           
           <motion.h1 
@@ -240,19 +152,7 @@ export function Waitlist() {
             transition={{ delay: 0.1 }}
             className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[#0F2934] leading-[1.1] font-display"
           >
-            {campaignState === 'upcoming' && "HIDI Campaign Launches in"}
-            {campaignState === 'live' && "HIDI Priority Access Ends in"}
-            {campaignState === 'ended' && "HIDI Priority Access Rollout concluded"}
-            <br />
-            {campaignState !== 'ended' ? (
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1ABC9C] to-[#0A6B56] font-extrabold tabular-nums">
-                {timeLeft.days}d : {timeLeft.hours.toString().padStart(2, '0')}h : {timeLeft.minutes.toString().padStart(2, '0')}m : {timeLeft.seconds.toString().padStart(2, '0')}s
-              </span>
-            ) : (
-              <span className="text-gray-400 font-extrabold">
-                Closed to new registrations
-              </span>
-            )}
+            Join HIDI's Priority Waitlist
           </motion.h1>
           
           <motion.p 
@@ -261,10 +161,8 @@ export function Waitlist() {
             transition={{ delay: 0.2 }}
             className="text-base sm:text-lg text-gray-500 max-w-2xl mx-auto leading-relaxed"
           >
-            We are opening a direct, secure route for global job seekers to photocopy placement blueprints from insiders who have already navigated the system. Claim priority onboarding queue spots.
+            We are opening a direct, secure route for global job seekers to learn from placement blueprints from insiders who have already navigated the system. Claim priority onboarding queue spots.
           </motion.p>
-
-
         </div>
 
         {/* Dynamic Multi-State Card (Form vs. Success) */}
@@ -280,8 +178,8 @@ export function Waitlist() {
             <div className="flex-1 p-8 md:p-12 space-y-8 bg-gray-50/50 flex flex-col justify-between border-b md:border-b-0 md:border-r border-gray-100">
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <span className="text-[10px] uppercase font-bold text-[#1ABC9C] tracking-[0.2em]">Verified Integrity</span>
                   <h2 className="text-2xl font-bold text-[#0F2934] font-display">Waitlist Priority Advantage</h2>
+                  <p className="text-xs text-gray-500 font-normal">Early access to verified corridor blueprints and priority mentor allocations.</p>
                 </div>
                 
                 <div className="space-y-4">
@@ -351,51 +249,62 @@ export function Waitlist() {
                     {/* Role selector tabs */}
                     <div className="space-y-2">
                       <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Select Platform Role</label>
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => setRole('seeker')}
-                          className={`flex items-center gap-2.5 p-3.5 rounded-2xl border-2 transition-all text-left ${
+                          className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center ${
                             role === 'seeker' 
-                              ? "border-[#1ABC9C] bg-[#1ABC9C]/5 text-[#1ABC9C]" 
+                              ? "border-[#107A65] bg-[#107A65]/5 text-[#107A65]" 
                               : "border-gray-100 hover:border-gray-200 text-gray-500 bg-white"
                           }`}
                         >
-                          <Target className="w-5 h-5 shrink-0" />
-                          <div>
-                            <p className="text-xs font-bold uppercase tracking-wider leading-none">Seeker</p>
-                            <span className="text-[9px] text-gray-400 font-semibold">Copy successful blueprints</span>
-                          </div>
+                          <Target className="w-4 h-4 mb-1" />
+                          <p className="text-[11px] font-bold uppercase tracking-wider leading-none">Seeker</p>
+                          <span className="text-[8px] text-gray-400 font-semibold mt-1">Get Hired Abroad</span>
                         </button>
+                        
                         <button
                           type="button"
                           onClick={() => setRole('earner')}
-                          className={`flex items-center gap-2.5 p-3.5 rounded-2xl border-2 transition-all text-left ${
+                          className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center ${
                             role === 'earner' 
                               ? "border-[#2C3E50] bg-[#2C3E50]/5 text-[#2C3E50]" 
                               : "border-gray-100 hover:border-gray-200 text-gray-500 bg-white"
                           }`}
                         >
-                          <Users className="w-5 h-5 shrink-0" />
-                          <div>
-                            <p className="text-xs font-bold uppercase tracking-wider leading-none">Earner</p>
-                            <span className="text-[9px] text-gray-400 font-semibold">Monetize intake blueprints</span>
-                          </div>
+                          <Users className="w-4 h-4 mb-1" />
+                          <p className="text-[11px] font-bold uppercase tracking-wider leading-none">Earner</p>
+                          <span className="text-[8px] text-gray-400 font-semibold mt-1">Share Experience</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setRole('legal_partner')}
+                          className={`flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center ${
+                            role === 'legal_partner' 
+                              ? "border-[#107A65] bg-[#107A65]/10 text-[#107A65] font-bold" 
+                              : "border-gray-100 hover:border-gray-200 text-gray-500 bg-white"
+                          }`}
+                        >
+                          <GraduationCap className="w-4 h-4 mb-1 text-[#107A65]" />
+                          <p className="text-[11px] font-bold uppercase tracking-wider leading-none">Lawyer / Firm</p>
+                          <span className="text-[8px] text-gray-400 font-semibold mt-1">Immigration Counsel</span>
                         </button>
                       </div>
                     </div>
 
-                    {/* Form Inputs with exact fields matching the Supabase Waitlist model */}
+                    {/* Form Inputs with role-aware fields */}
                     <div className="space-y-3.5">
                       <div className="relative">
                         <UserCheck className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <input
                           type="text"
                           required
-                          placeholder="Full Name"
+                          placeholder={role === 'legal_partner' ? "Managing Attorney Full Name *" : "Full Name *"}
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#1ABC9C] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#1ABC9C]/5 outline-none transition-all text-xs font-medium"
+                          className="w-full pl-11 pr-4 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
                         />
                       </div>
 
@@ -404,35 +313,64 @@ export function Waitlist() {
                         <input
                           type="email"
                           required
-                          placeholder="Email Address"
+                          placeholder={role === 'legal_partner' ? "Work Email Address *" : "Email Address *"}
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#1ABC9C] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#1ABC9C]/5 outline-none transition-all text-xs font-medium"
+                          className="w-full pl-11 pr-4 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="relative">
-                          <Briefcase className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                          <input
-                            type="text"
-                            placeholder={role === 'seeker' ? "Target Job Title" : "Current Job Title"}
-                            value={targetRole}
-                            onChange={(e) => setTargetRole(e.target.value)}
-                            className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#1ABC9C] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#1ABC9C]/5 outline-none transition-all text-xs font-medium"
-                          />
+                      {role === 'legal_partner' ? (
+                        <>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="relative">
+                              <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                              <input
+                                type="text"
+                                required
+                                placeholder="Law Firm Name *"
+                                value={firmName}
+                                onChange={(e) => setFirmName(e.target.value)}
+                                className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
+                              />
+                            </div>
+                            <div className="relative">
+                              <FileText className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                              <input
+                                type="text"
+                                required
+                                placeholder="Bar License No. *"
+                                value={barNumber}
+                                onChange={(e) => setBarNumber(e.target.value)}
+                                className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="relative">
+                            <Briefcase className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <input
+                              type="text"
+                              placeholder={role === 'seeker' ? "Target Job Title" : "Current Job Title"}
+                              value={targetRole}
+                              onChange={(e) => setTargetRole(e.target.value)}
+                              className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
+                            />
+                          </div>
+                          <div className="relative">
+                            <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <input
+                              type="text"
+                              placeholder={role === 'seeker' ? "Target Country/Company" : "Current Company"}
+                              value={targetCompany}
+                              onChange={(e) => setTargetCompany(e.target.value)}
+                              className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#107A65] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#107A65]/5 outline-none transition-all text-xs font-medium"
+                            />
+                          </div>
                         </div>
-                        <div className="relative">
-                          <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                          <input
-                            type="text"
-                            placeholder={role === 'seeker' ? "Target Company" : "Current Company"}
-                            value={targetCompany}
-                            onChange={(e) => setTargetCompany(e.target.value)}
-                            className="w-full pl-10 pr-3 py-3.5 bg-gray-50/50 border border-gray-100 focus:border-[#1ABC9C] focus:bg-white rounded-xl focus:ring-4 focus:ring-[#1ABC9C]/5 outline-none transition-all text-xs font-medium"
-                          />
-                        </div>
-                      </div>
+                      )}
                     </div>
 
                     {error && (

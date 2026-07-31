@@ -1,7 +1,20 @@
+import { useEffect } from "react";
+import { 
+  BrowserRouter, 
+  Routes, 
+  Route, 
+  Navigate, 
+  useLocation, 
+  useNavigate 
+} from "react-router-dom";
+import { motion, AnimatePresence } from "motion/react";
+import { Loader2 } from "lucide-react";
+
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { PartnerLogos } from "./components/PartnerLogos";
 import { InteractiveSandbox } from "./components/InteractiveSandbox";
+import { LegalPartnersSection } from "./components/LegalPartnersSection";
 import { Features } from "./components/Features";
 import { Stats } from "./components/Stats";
 import { Pricing } from "./components/Pricing";
@@ -9,34 +22,184 @@ import { Footer } from "./components/Footer";
 import { Dashboard } from "./components/Dashboard/Dashboard";
 import { Onboarding } from "./components/Onboarding/Onboarding";
 import { Waitlist } from "./components/Waitlist/Waitlist";
+import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
 import { AdminWaitlistDashboard } from "./components/Dashboard/AdminWaitlistDashboard";
 import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
-import { useEffect, useState } from "react";
+
 import { useAuth } from "./hooks/useAuth";
-import { motion, AnimatePresence } from "motion/react";
-import { Loader2 } from "lucide-react";
 import { syncPendingWaitlist } from "./lib/db-service";
-import { isAdminEmail } from "./lib/admin";
+
+// Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
+let globalNavigate: ((url: string) => void) | null = null;
 
 export const navigate = (url: string) => {
-  window.history.pushState({}, '', url);
-  window.dispatchEvent(new Event('pushstate'));
+  if (globalNavigate) {
+    globalNavigate(url);
+  } else {
+    window.history.pushState({}, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }
 };
 
-export default function App() {
-  const { user, profile, isReady, isAuthPending } = useAuth();
-  const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ""));
+function NavigationSetter() {
+  const routerNavigate = useNavigate();
+  useEffect(() => {
+    globalNavigate = (url: string) => {
+      routerNavigate(url);
+    };
+    return () => {
+      globalNavigate = null;
+    };
+  }, [routerNavigate]);
+  return null;
+}
+
+function ScrollToTopAndSection() {
+  const { pathname } = useLocation();
 
   useEffect(() => {
-    // Attempt initial sync on mount
+    if (pathname.replace(/\/$/, "") === "/pricing") {
+      setTimeout(() => {
+        document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname]);
+
+  return null;
+}
+
+// Landing & Auth modal view wrapper
+function LandingPage() {
+  const { user, profile, isReady } = useAuth();
+  const location = useLocation();
+  const path = location.pathname.replace(/\/$/, "");
+
+  // If user is already signed in and landing on home or auth routes, route them to their workspace
+  if (isReady && user) {
+    if (path === "" || path === "/" || path === "/login" || path === "/signup" || path === "/auth") {
+      const destination = (profile && profile.isFirstTimeOnboarding === false) ? "/dashboard" : "/onboarding";
+      return <Navigate to={destination} replace />;
+    }
+  }
+
+  const isAuthModalOpen = path === "/auth" || path === "/signup" || path === "/login";
+  const initialAuthMode = path === "/signup" ? "signup" : "login";
+  const searchParams = new URLSearchParams(location.search);
+  const initialRole = searchParams.get("role") === "earner" ? "earner" : "seeker";
+
+  return (
+    <SmoothScroll>
+      <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
+        <Helmet 
+          title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+          description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
+          ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
+          ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
+          canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
+        />
+        <Header />
+        <main className="flex-1 flex flex-col pt-16">
+          <Hero />
+          <PartnerLogos />
+          <InteractiveSandbox />
+          <LegalPartnersSection />
+          <Features />
+          <Stats />
+          <Pricing />
+        </main>
+        <Footer />
+        <AuthModal 
+          isOpen={isAuthModalOpen} 
+          onClose={() => navigate("/")} 
+          initialMode={initialAuthMode}
+          initialRole={initialRole}
+        />
+      </div>
+    </SmoothScroll>
+  );
+}
+
+// Protected route guard for Dashboard
+function ProtectedDashboardGuard({ children }: { children: React.ReactNode }) {
+  const { user, profile } = useAuth();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (profile && profile.isFirstTimeOnboarding !== false) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// Protected route guard for Onboarding
+function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
+  const { user, profile } = useAuth();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (profile && profile.isFirstTimeOnboarding === false) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// Protected route guard for Admin Waitlist Dashboard
+function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
+  const { user, profile } = useAuth();
+
+  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
+    .split(",")
+    .map((e: string) => e.trim().toLowerCase());
+
+  if (!user || !profile || !profile.email || !adminEmails.includes(profile.email.toLowerCase())) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// 404 Fallback page
+function NotFoundPage() {
+  return (
+    <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-center font-sans">
+      <div className="max-w-md space-y-6">
+        <div className="text-6xl font-black text-gray-900 tracking-tight">404</div>
+        <h2 className="text-2xl font-bold text-gray-800">Page Not Found</h2>
+        <p className="text-sm text-gray-600 leading-relaxed">
+          The page or blueprint pathway you are looking for does not exist or has been moved.
+        </p>
+        <button
+          onClick={() => navigate("/")}
+          className="px-6 py-3 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
+        >
+          Return to Home
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const { isReady, isAuthPending } = useAuth();
+
+  useEffect(() => {
+    // Attempt initial waitlist sync on mount
     syncPendingWaitlist().catch(err => {
       console.warn("Background waitlist sync check failed:", err);
     });
 
-    // Set up a continuous sync runner that triggers every 30 seconds to sync any offline signups in the background 24/7
+    // Set up a continuous sync runner that triggers every 30 seconds
     const syncInterval = setInterval(() => {
       syncPendingWaitlist().catch(err => {
         console.warn("[HIDI BACKGROUND SYNC] Periodic auto-sync check failed:", err);
@@ -55,32 +218,6 @@ export default function App() {
     return () => {
       clearInterval(syncInterval);
       window.removeEventListener('online', handleOnline);
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleLocationChange = () => {
-      const currentPath = window.location.pathname.replace(/\/$/, "");
-      setPath(currentPath);
-      if (currentPath === '/pricing') {
-        setTimeout(() => {
-          document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-        }, 150);
-      }
-    };
-
-    window.addEventListener('pushstate', handleLocationChange);
-    window.addEventListener('popstate', handleLocationChange);
-    
-    if (window.location.pathname.replace(/\/$/, "") === '/pricing') {
-      setTimeout(() => {
-        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-      }, 300);
-    }
-    
-    return () => {
-      window.removeEventListener('pushstate', handleLocationChange);
-      window.removeEventListener('popstate', handleLocationChange);
     };
   }, []);
 
@@ -113,92 +250,98 @@ export default function App() {
     );
   }
 
-  // --- COMPLIANCE ROUTE GUARDS ---
-  
-  // 1. Unauthenticated route guard: protect private workspace sub-paths
-  if (!user && (path === '/dashboard' || path === '/seeker/dashboard' || path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding')) {
-    setTimeout(() => navigate('/login'), 0);
-    return null;
-  }
-
-  // 2. Onboarding route guard: protect dashboard if onboarding is not completed
-  if (user && profile && profile.isFirstTimeOnboarding !== false && (path === '/dashboard' || path === '/seeker/dashboard')) {
-    setTimeout(() => navigate('/onboarding'), 0);
-    return null;
-  }
-
-  // 3. Reverse route guard: protect login/onboarding if already logged in and completed
-  if (user && profile && profile.isFirstTimeOnboarding === false && (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding' || path === '/login' || path === '/signup' || path === '/auth')) {
-    setTimeout(() => navigate('/dashboard'), 0);
-    return null;
-  }
-
-  // 4. Admin route guard: protect admin-only pathways from unauthorized users
-  if (path === '/admin' || path === '/admin/waitlist') {
-    if (!user || !profile || !isAdminEmail(profile.email)) {
-      setTimeout(() => navigate('/'), 0);
-      return null;
-    }
-  }
-
-  let content;
-
-  if (path === '/dashboard' || path === '/seeker/dashboard') {
-    content = <Dashboard />;
-  } else if (path === '/onboarding' || path === '/seeker/onboarding' || path === '/earner/onboarding') {
-    content = <Onboarding />;
-  } else if (path === '/waitlist') {
-    content = <Waitlist />;
-  } else if (path === '/admin' || path === '/admin/waitlist') {
-    content = <AdminWaitlistDashboard />;
-  } else if (
-    path === '/info' || path.startsWith('/info/') ||
-    path === '/privacy' || path.startsWith('/privacy/') ||
-    path === '/terms' || path.startsWith('/terms/') ||
-    path === '/support' || path.startsWith('/support/') ||
-    path === '/security' || path.startsWith('/security/')
-  ) {
-    content = <InfoPage />;
-  } else {
-    const isAuthModalOpen = path === '/auth' || path === '/signup' || path === '/login';
-    const initialAuthMode = path === '/signup' ? 'signup' : 'login';
-    const searchParams = new URLSearchParams(window.location.search);
-    const initialRole = searchParams.get('role') === 'earner' ? 'earner' : 'seeker';
-
-    content = (
-      <SmoothScroll>
-        <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
-          <Helmet 
-            title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-            description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
-            ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-            ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
-            canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
-          />
-          <Header />
-          <main className="flex-1 flex flex-col pt-16">
-            <Hero />
-            <PartnerLogos />
-            <InteractiveSandbox />
-            <Features />
-            <Stats />
-            <Pricing />
-          </main>
-          <Footer />
-          <AuthModal 
-            isOpen={isAuthModalOpen} 
-            onClose={() => navigate("/")} 
-            initialMode={initialAuthMode}
-            initialRole={initialRole}
-          />
-        </div>
-      </SmoothScroll>
-    );
-  }
-
   return (
-    <>
-      {content}
+    <BrowserRouter>
+      <NavigationSetter />
+      <ScrollToTopAndSection />
+      
+      <Routes>
+        {/* Public Landing & Auth Modal routes */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/pricing" element={<LandingPage />} />
+        <Route path="/login" element={<LandingPage />} />
+        <Route path="/signup" element={<LandingPage />} />
+        <Route path="/auth" element={<LandingPage />} />
+
+        {/* Protected Onboarding routes */}
+        <Route
+          path="/onboarding"
+          element={
+            <ProtectedOnboardingGuard>
+              <Onboarding />
+            </ProtectedOnboardingGuard>
+          }
+        />
+        <Route
+          path="/seeker/onboarding"
+          element={
+            <ProtectedOnboardingGuard>
+              <Onboarding />
+            </ProtectedOnboardingGuard>
+          }
+        />
+        <Route
+          path="/earner/onboarding"
+          element={
+            <ProtectedOnboardingGuard>
+              <Onboarding />
+            </ProtectedOnboardingGuard>
+          }
+        />
+
+        {/* Protected Dashboard routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedDashboardGuard>
+              <Dashboard />
+            </ProtectedDashboardGuard>
+          }
+        />
+        <Route
+          path="/seeker/dashboard"
+          element={
+            <ProtectedDashboardGuard>
+              <Dashboard />
+            </ProtectedDashboardGuard>
+          }
+        />
+
+        {/* Public Waitlist */}
+        <Route path="/waitlist" element={<Waitlist />} />
+
+        {/* Legal Partner Network Page */}
+        <Route path="/for-lawyers" element={<ForLawyers />} />
+
+        {/* Admin Dashboard */}
+        <Route
+          path="/admin"
+          element={
+            <ProtectedAdminGuard>
+              <AdminWaitlistDashboard />
+            </ProtectedAdminGuard>
+          }
+        />
+        <Route
+          path="/admin/waitlist"
+          element={
+            <ProtectedAdminGuard>
+              <AdminWaitlistDashboard />
+            </ProtectedAdminGuard>
+          }
+        />
+
+        {/* Info & Legal Pages */}
+        <Route path="/info/*" element={<InfoPage />} />
+        <Route path="/privacy/*" element={<InfoPage />} />
+        <Route path="/terms/*" element={<InfoPage />} />
+        <Route path="/support/*" element={<InfoPage />} />
+        <Route path="/security/*" element={<InfoPage />} />
+
+        {/* Fallback 404 Route */}
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+
       <AnimatePresence>
         {isAuthPending && (
           <motion.div
@@ -223,6 +366,6 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </BrowserRouter>
   );
 }

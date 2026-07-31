@@ -1,183 +1,178 @@
 import React from "react";
 import { 
   FileText, 
-  BellRing, 
-  Video, 
   Target, 
   Users2, 
   TrendingUp, 
   ArrowRight,
   ShieldCheck,
-  CheckCircle2
+  CheckCircle2,
+  Compass,
+  Award,
+  Scale
 } from "lucide-react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
 
 export function Features() {
-  const specs = [
-    {
-      icon: <FileText className="w-5 h-5 text-[#107A65]" />,
-      title: "Verified Blueprints",
-      desc: "Clone authentic, successful resume modifications, timeline strategies, and cover letter formulas proven to secure offers.",
-      badge: "DATASET"
-    },
-    {
-      icon: <BellRing className="w-5 h-5 text-indigo-600" />,
-      title: "Intake Monitoring",
-      desc: "Access a daily filtered index of active corporate and university global recruitment intakes, direct to your inbox.",
-      badge: "REAL-TIME"
-    },
-    {
-      icon: <Video className="w-5 h-5 text-amber-600" />,
-      title: "Direct Screening",
-      desc: "Schedule mock video run-throughs and storytelling reviews directly with the active professionals who hold your target jobs.",
-      badge: "MOCK SESSIONS"
-    }
-  ];
-
-  const processSteps = [
-    {
-      num: "01",
-      title: "State Your Target",
-      desc: "Specify your dream company, exact role title, and relocation constraints or visa sponsorships required.",
-      icon: <Target className="w-4 h-4 text-gray-700" />
-    },
-    {
-      num: "02",
-      title: "Match with Insiders",
-      desc: "Our high-precision matching engine pairs you with a working professional who ran that exact pathway.",
-      icon: <Users2 className="w-4 h-4 text-[#107A65]" />
-    },
-    {
-      num: "03",
-      title: "Optimize & Simulate",
-      desc: "Unlock their vetted document structures and book an active video screen to refine your narrative before HR interviews.",
-      icon: <TrendingUp className="w-4 h-4 text-indigo-600" />
-    }
+  const pipelineStages = [
+    { num: "01", name: "Corridor Match", desc: "Paired with verified earner" },
+    { num: "02", name: "1-on-1 Call", desc: "Strategy & interview prep" },
+    { num: "03", name: "Blueprint Unlock", desc: "Proven CV & application" },
+    { num: "04", name: "Application", desc: "Direct sponsor HR submission" },
+    { num: "05", name: "Interviews", desc: "Technical & panel rounds" },
+    { num: "06", name: "Job Offer", desc: "Employment contract" },
+    { num: "07", name: "Visa Filing", desc: "Processed by Legal Partner" },
+    { num: "08", name: "Relocation", desc: "Visa approved & onboarding" },
   ];
 
   return (
     <section id="how-it-works" className="py-20 md:py-28 px-4 sm:px-6 lg:px-8 bg-white shrink-0 border-b border-gray-100">
       <div className="max-w-7xl mx-auto">
         
-        {/* SECTION 1: CORE CAPABILITIES */}
-        <div className="text-center mb-16 max-w-3xl mx-auto">
-          <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#107A65] mb-3 block">
-            Capabilities
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0F2934] tracking-tight mb-4 font-display">
-            A platform built for high-trust global job placements.
+        {/* SECTION 1: THE THREE SIDES */}
+        <div className="mb-16 max-w-3xl">
+          <h2 className="text-3xl sm:text-5xl font-extrabold text-[#0F2934] tracking-tight mb-4 font-display">
+            Aligning Seekers, Earners, and Legal Partners.
           </h2>
-          <p className="text-sm sm:text-base text-gray-500 font-medium leading-relaxed">
-            HIDI removes the guesswork from executive hiring. We combine verified data structures with direct, human-to-human interview coaching.
+          <p className="text-base sm:text-lg text-gray-500 font-normal leading-relaxed">
+            HIDI connects candidates with verified working insiders for practical career guidance, and licensed immigration lawyers for formal visa filings.
           </p>
         </div>
 
-        {/* Specs Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 mb-24">
-          {specs.map((spec, idx) => (
-            <div 
-              key={idx}
-              className="bg-gray-50 p-6 sm:p-8 rounded-2xl border border-gray-100/80 hover:bg-white hover:border-gray-200 hover:shadow-xl hover:shadow-gray-200/20 transition-all duration-300 group flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    idx === 0 ? "bg-[#107A65]/10" :
-                    idx === 1 ? "bg-indigo-50" :
-                    "bg-amber-50"
-                  }`}>
-                    {spec.icon}
-                  </div>
-                  <span className="text-[8px] font-mono font-bold uppercase tracking-wider text-gray-400 bg-white border border-gray-200/60 px-2 py-0.5 rounded-md">
-                    {spec.badge}
-                  </span>
-                </div>
-                <h3 className="font-bold text-base text-[#0F2934] mb-2">{spec.title}</h3>
-                <p className="text-xs sm:text-sm text-gray-500 leading-relaxed font-medium">
-                  {spec.desc}
-                </p>
+        {/* Asymmetric Marketplace Layout (Col-span 7 + Col-span 5) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 mb-20">
+          
+          {/* Main Panel: Seekers & Earners (Col-span 7) */}
+          <div className="lg:col-span-7 bg-gray-50 rounded-2xl border border-gray-200/80 p-8 sm:p-10 flex flex-col justify-between">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-gray-200/60 pb-4">
+                <span className="text-xs font-semibold text-gray-900 font-display">Career & Peer Marketplace</span>
+                <span className="text-xs text-[#107A65] font-semibold">70/30 Net Payout Split</span>
               </div>
-              
-              <div className="pt-6 mt-6 border-t border-gray-200/50 flex items-center justify-between text-xs text-gray-400 font-semibold">
-                <span className="flex items-center gap-1.5 text-[11px]">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  GDPR Redacted
-                </span>
-                <span className="text-[10px] text-[#107A65] font-bold group-hover:translate-x-0.5 transition-transform">
-                  100% Secure
-                </span>
+
+              <div className="grid sm:grid-cols-2 gap-6">
+                <div>
+                  <div className="w-8 h-8 rounded-lg bg-[#107A65]/10 flex items-center justify-center text-[#107A65] mb-3">
+                    <Compass className="w-4 h-4" />
+                  </div>
+                  <h3 className="font-semibold text-base text-[#0F2934] mb-1.5">For Job Seekers</h3>
+                  <p className="text-xs text-gray-500 leading-relaxed font-normal">
+                    Access verified CV blueprints and book 1-on-1 interview walkthroughs with mentors who successfully relocated to your target country.
+                  </p>
+                </div>
+
+                <div>
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600 mb-3">
+                    <Award className="w-4 h-4" />
+                  </div>
+                  <h3 className="font-semibold text-base text-[#0F2934] mb-1.5">For Earner Mentors</h3>
+                  <p className="text-xs text-gray-500 leading-relaxed font-normal">
+                    Monetize your relocation experience. Earn 70% net royalties on CV blueprint unlocks and 1-on-1 consultation calls.
+                  </p>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
 
-        {/* SECTION 2: THE PROCESS FLOW */}
-        <div className="bg-[#0F2934] text-white rounded-[2.5rem] p-8 sm:p-12 lg:p-16 relative overflow-hidden">
-          {/* Accent decoration */}
-          <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center relative z-10">
-            {/* Column 1: Header Context */}
-            <div className="lg:col-span-4 space-y-4 text-center lg:text-left">
-              <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 px-3 py-1 rounded-full text-[9px] font-bold text-emerald-400 uppercase tracking-wider">
-                <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Vetting Framework
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-display text-white">
-                The 3-Step Success Loop.
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-300 font-medium leading-relaxed">
-                A streamlined, highly structured sprint to align your application with insider standards and bypass generic HR filters.
-              </p>
-              
-              <div className="pt-4 hidden lg:block">
+            <div className="pt-8 mt-8 border-t border-gray-200/60 flex items-center justify-between">
+              <div className="flex items-center gap-4 text-xs font-semibold">
                 <button
+                  id="feature-btn-seeker"
                   onClick={() => navigate("/waitlist?role=seeker")}
-                  className="inline-flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-500/15"
+                  className="text-[#107A65] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
-                  Join Seeker Waitlist
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Join as Seeker <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  id="feature-btn-earner"
+                  onClick={() => navigate("/waitlist?role=earner")}
+                  className="text-gray-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  Apply as Earner <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
+          </div>
 
-            {/* Column 2: Process Steps Grid */}
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-5">
-              {processSteps.map((step, idx) => (
+          {/* Secondary Panel: Legal Partners (Col-span 5) */}
+          <div className="lg:col-span-5 bg-[#0F2934] text-white rounded-2xl p-8 sm:p-10 flex flex-col justify-between">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <span className="text-xs font-semibold text-emerald-400 font-display">Bar Registered Network</span>
+                <span className="text-[11px] text-gray-300 font-mono">Bar Compliant</span>
+              </div>
+
+              <div>
+                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-amber-400 mb-3">
+                  <Scale className="w-4 h-4" />
+                </div>
+                <h3 className="font-semibold text-lg text-white mb-2">For Legal Partners</h3>
+                <p className="text-xs text-gray-300 leading-relaxed font-normal">
+                  Licensed immigration attorneys access corporate candidate referrals when official visa filings, appeals, or sponsor contracts begin.
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-2 text-xs text-gray-300 border-t border-white/10">
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>SRA, LSO & RAK registered firms</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Flat subscription (0% referral commissions)</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/10">
+              <button
+                id="feature-btn-lawyer"
+                onClick={() => navigate("/for-lawyers")}
+                className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                Join Legal Directory <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        {/* SECTION 2: THE 8-STAGE SEEKER PIPELINE */}
+        <div className="bg-[#0F2934] text-white rounded-2xl p-8 sm:p-12 relative overflow-hidden">
+          <div className="relative z-10 space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-display text-white">
+                The 8-Stage Seeker Pipeline
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-300 font-normal leading-relaxed">
+                A transparent progression lifecycle from initial corridor matching to final visa approval.
+              </p>
+            </div>
+
+            {/* 8-Stage Pipeline Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              {pipelineStages.map((stage, idx) => (
                 <div 
                   key={idx}
-                  className="bg-white/5 border border-white/10 p-6 rounded-2xl hover:bg-white/[0.08] hover:border-white/20 transition-all duration-300 flex flex-col justify-between"
+                  className="bg-white/5 border border-white/10 p-3.5 rounded-xl"
                 >
-                  <div>
-                    <div className="flex justify-between items-center mb-6">
-                      <span className="text-2xl font-extrabold text-white/30 font-display">
-                        {step.num}
-                      </span>
-                      <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                        {step.icon}
-                      </div>
-                    </div>
-                    <h4 className="font-bold text-sm text-white mb-2">{step.title}</h4>
-                    <p className="text-xs text-gray-300 font-medium leading-relaxed">
-                      {step.desc}
-                    </p>
-                  </div>
+                  <div className="text-[11px] font-mono text-emerald-400 font-bold mb-1">{stage.num}</div>
+                  <h4 className="font-semibold text-xs sm:text-sm text-white mb-1">{stage.name}</h4>
+                  <p className="text-[11px] text-gray-400 font-normal leading-normal">{stage.desc}</p>
                 </div>
               ))}
             </div>
 
-            {/* Mobile View CTA */}
-            <div className="lg:hidden text-center mt-4 w-full">
+            <div className="pt-2">
               <button
+                id="pipeline-cta-btn"
                 onClick={() => navigate("/waitlist?role=seeker")}
-                className="w-full inline-flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-3 rounded-xl text-xs font-bold transition-all"
+                className="inline-flex items-center gap-2 bg-[#107A65] hover:bg-[#0c5d4d] text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-xs"
               >
-                Join Seeker Waitlist
+                Start Candidate Pipeline
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-
           </div>
         </div>
 

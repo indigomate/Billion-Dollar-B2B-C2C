@@ -2,10 +2,10 @@
   "projectId": "hidi-career-market",
   "appId": "1:1009614307224:web:ba0db997b4c149c1b4b5ed",
   "apiKey": "AIzaSyAoVg3Wfd0qtFx6WPsHKUH3uozYiCvbE8I",
-  "authDomain": "hidijobs.com",
-  "firestoreDatabaseId": "(default)",
+  "authDomain": "hidi-career-market.firebaseapp.com",
   "storageBucket": "hidi-career-market.firebasestorage.app",
   "messagingSenderId": "1009614307224",
   "measurementId": "",
-  "oAuthClientId": "1009614307224-lsf8vq8nfsjpnla8q94tv0jsddgcmsre.apps.googleusercontent.com"
+  "oAuthClientId": "1009614307224-lsf8vq8nfsjpnla8q94tv0jsddgcmsre.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

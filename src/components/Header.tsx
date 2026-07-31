@@ -20,12 +20,14 @@ export function Header() {
   const menuItems = user ? [
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
+    { label: 'Legal Partners', link: '/for-lawyers' },
     { label: 'Pricing', link: '#pricing' },
     { label: dashboardLabel, link: dashboardLink },
     { label: 'Sign Out', link: 'sign_out' }
   ] : [
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
+    { label: 'For Lawyers', link: '/for-lawyers' },
     { label: 'Pricing', link: '#pricing' },
     { label: 'Join Waitlist', link: '/waitlist' },
     { label: 'Log In', link: '/login' }
@@ -51,8 +53,10 @@ export function Header() {
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <button 
-            onClick={() => navigate("/")} 
+            id="header-logo-btn"
+            onClick={() => navigate(user ? dashboardLink : "/")} 
             className="flex items-center gap-2 group transition-transform hover:scale-105 cursor-pointer text-left z-50"
+            aria-label="HIDI Homepage"
           >
             <div className="flex flex-col gap-0.5">
               <div className="w-5 h-1 bg-gray-900"></div>
@@ -63,10 +67,11 @@ export function Header() {
           </button>
 
           {/* Nav Desktop */}
-          <nav className="hidden lg:flex items-center gap-10 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
-            <a href="#how-it-works" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">How it Works</a>
-            <a href="#explore" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Explore Paths</a>
-            <a href="#pricing" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Pricing</a>
+          <nav className="hidden lg:flex items-center gap-8 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
+            <a id="nav-link-how-it-works" href="#how-it-works" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">How it Works</a>
+            <a id="nav-link-explore" href="#explore" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Explore Paths</a>
+            <button id="nav-btn-for-lawyers" onClick={() => navigate('/for-lawyers')} className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer">For Lawyers</button>
+            <a id="nav-link-pricing" href="#pricing" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Pricing</a>
           </nav>
 
           {/* CTA Desktop */}
@@ -74,12 +79,14 @@ export function Header() {
             {user ? (
               <>
                 <button 
+                  id="header-dashboard-btn"
                   onClick={() => navigate(dashboardLink)} 
-                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors"
+                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
                 >
                   {dashboardLabel}
                 </button>
                 <button 
+                  id="header-signout-btn"
                   onClick={() => signOut()}
                   className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
                 >
@@ -89,12 +96,14 @@ export function Header() {
             ) : (
               <>
                 <button 
+                  id="header-login-btn"
                   onClick={() => navigate("/login")} 
-                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors"
+                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
                 >
                   Log In
                 </button>
                 <button 
+                  id="header-waitlist-btn"
                   onClick={() => navigate("/waitlist")}
                   className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
                 >
@@ -114,8 +123,8 @@ export function Header() {
               displayItemNumbering={true}
               menuButtonColor="#111827"
               openMenuButtonColor="#FFFFFF"
-              colors={['#107A65', '#0D6553', '#0A4E40']}
-              accentColor="#107A65"
+              colors={['#107A65', '#0F2934', '#081C25']}
+              accentColor="#34D399"
               isFixed={true}
               onItemClick={(link) => {
                 if (link === 'sign_out') {

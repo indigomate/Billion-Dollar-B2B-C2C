@@ -1,36 +1,39 @@
 {
   "pricing_tiers": {
     "blueprint_unlock": {
-      "name": "Targeted Blueprint",
+      "name": "Blueprint Unlock",
+      "price": 4900,
+      "currency": "USD",
+      "description": "Instant access to a verified CV & visa application blueprint from a placed professional.",
+      "features": [
+        "Verified Resume & Cover Letter PDF/Word Blueprint",
+        "Exact Visa Route & Document Requirements Checklist",
+        "Corridor Salary & Sponsorship Negotiation Guide",
+        "Lifetime Access to Version Updates"
+      ]
+    },
+    "insider_session": {
+      "name": "Insider Session",
+      "price": 11900,
+      "currency": "USD",
+      "description": "45-minute 1-on-1 strategy call with a placed Earner in your target corridor.",
+      "features": [
+        "45-Min Video Consultation & Narrative Audit",
+        "Mock Technical/HR Interview Walkthrough",
+        "Google Calendar & Meet Instant Integration",
+        "Post-Call Strategic Action Plan & Referral Check"
+      ]
+    },
+    "pathway_subscription": {
+      "name": "Pathway Subscription",
       "price": 7900,
       "currency": "USD",
-      "description": "Instant access to verified CV and interview strategy for your target role.",
+      "description": "Monthly access for active job seekers targeting multiple corridors and top earner guides.",
       "features": [
-        "Verified CV Template",
-        "Interview Roadmap",
-        "Insider Tips"
-      ]
-    },
-    "screening_session": {
-      "name": "Insider Screening",
-      "price": 19900,
-      "currency": "USD",
-      "description": "45-minute 1-on-1 session with an insider in your dream role.",
-      "features": [
-        "Live Feedback",
-        "Mock Interview",
-        "Career Guidance"
-      ]
-    },
-    "growth_bundle": {
-      "name": "Career Accelerator Bundle",
-      "price": 29900,
-      "currency": "USD",
-      "description": "Comprehensive bundle for maximum career success.",
-      "features": [
-        "All Blueprints",
-        "1-on-1 Session",
-        "Priority Resume Audit"
+        "Unlimited Access to All Corridor Blueprints",
+        "Priority Matching with Top-Rated Earners",
+        "Access to Verified Legal Partner Directory",
+        "8-Stage Seeker Pipeline Tracking & Milestone Alerts"
       ]
     }
   }
