@@ -58,12 +58,9 @@ export function Header() {
             className="flex items-center gap-2 group transition-transform hover:scale-105 cursor-pointer text-left z-50"
             aria-label="HIDI Homepage"
           >
-            <div className="flex flex-col gap-0.5">
-              <div className="w-5 h-1 bg-gray-900"></div>
-              <div className="w-4 h-1 bg-gray-100"></div>
-              <div className="w-3 h-1 bg-gray-900"></div>
-            </div>
-            <span className="text-gray-900 font-extrabold uppercase tracking-widest text-xl">HIDI</span>
+            <span className="font-display text-2xl text-[var(--hidi-slate)] group-hover:text-[var(--hidi-teal)] transition-colors">
+              HIDI
+            </span>
           </button>
 
           {/* Nav Desktop */}

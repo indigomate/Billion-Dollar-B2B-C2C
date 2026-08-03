@@ -1,3 +1,4 @@
+-- DEPRECATED: Not applied at runtime. Canonical schema is src/db/schema.ts + drizzle/*.sql migrations.
 -- ====================================================================
 -- UNIFIED SUPABASE SCHEMA FOR HIDI BACKEND PLATFORM
 -- ====================================================================

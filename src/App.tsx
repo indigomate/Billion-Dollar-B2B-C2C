@@ -19,12 +19,13 @@ import { Features } from "./components/Features";
 import { Stats } from "./components/Stats";
 import { Pricing } from "./components/Pricing";
 import { Footer } from "./components/Footer";
-import { Dashboard } from "./components/Dashboard/Dashboard";
+import { DashboardRoutes } from "./components/Dashboard/DashboardRoutes";
 import { Onboarding } from "./components/Onboarding/Onboarding";
 import { Waitlist } from "./components/Waitlist/Waitlist";
 import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
 import { AdminWaitlistDashboard } from "./components/Dashboard/AdminWaitlistDashboard";
+import { AdminPayoutsDashboard } from "./components/Dashboard/AdminPayoutsDashboard";
 import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
@@ -291,18 +292,18 @@ export default function App() {
 
         {/* Protected Dashboard routes */}
         <Route
-          path="/dashboard"
+          path="/dashboard/*"
           element={
             <ProtectedDashboardGuard>
-              <Dashboard />
+              <DashboardRoutes />
             </ProtectedDashboardGuard>
           }
         />
         <Route
-          path="/seeker/dashboard"
+          path="/seeker/dashboard/*"
           element={
             <ProtectedDashboardGuard>
-              <Dashboard />
+              <DashboardRoutes />
             </ProtectedDashboardGuard>
           }
         />
@@ -327,6 +328,14 @@ export default function App() {
           element={
             <ProtectedAdminGuard>
               <AdminWaitlistDashboard />
+            </ProtectedAdminGuard>
+          }
+        />
+        <Route
+          path="/admin/payouts"
+          element={
+            <ProtectedAdminGuard>
+              <AdminPayoutsDashboard />
             </ProtectedAdminGuard>
           }
         />

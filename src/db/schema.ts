@@ -1,57 +1,314 @@
-import { pgTable, uuid, text, boolean, integer, timestamp, numeric, pgEnum, bigint } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  boolean,
+  integer,
+  timestamp,
+  numeric,
+  pgEnum,
+  bigint,
+  jsonb,
+  uniqueIndex,
+  index,
+} from 'drizzle-orm/pg-core';
 
 export const subStatusEnum = pgEnum('sub_status', ['free', 'plus_subscriber']);
 
-export const profiles = pgTable('profiles', {
-  id: text('id').primaryKey(), // Firebase UID
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-  email: text('email').notNull().unique(),
-  fullName: text('full_name').notNull(),
-  accountType: text('account_type').notNull(), // 'seeker' | 'earner'
-  currentCompany: text('current_company'),
-  profileVerified: boolean('profile_verified').default(false),
-  successScore: integer('success_score').default(100),
-  subscriptionStatus: subStatusEnum('subscription_status').default('free'),
-  badgeVisible: boolean('badge_visible').default(false),
-  maximumVideoBytes: bigint('maximum_video_bytes', { mode: 'number' }).default(52428800),
-  charLimitMultiplier: integer('char_limit_multiplier').default(1),
-});
+export const profiles = pgTable(
+  'profiles',
+  {
+    id: text('id').primaryKey(), // Firebase UID
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    email: text('email').notNull().unique(),
+    fullName: text('full_name').notNull(),
+    accountType: text('account_type').notNull(), // 'seeker' | 'earner' | 'legal_partner'
+    currentCompany: text('current_company'),
+    profileVerified: boolean('profile_verified').default(false),
+    successScore: integer('success_score').default(100),
+    subscriptionStatus: subStatusEnum('subscription_status').default('free'),
+    badgeVisible: boolean('badge_visible').default(false),
+    maximumVideoBytes: bigint('maximum_video_bytes', { mode: 'number' }).default(52428800),
+    charLimitMultiplier: integer('char_limit_multiplier').default(1),
+    isFirstTimeOnboarding: boolean('is_first_time_onboarding').default(true),
+    onboardingData: jsonb('onboarding_data'),
+    /** Stripe Connect Express account id for earner payouts */
+    stripeConnectAccountId: text('stripe_connect_account_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('profiles_account_type_idx').on(t.accountType)]
+);
 
-export const intakeBlueprints = pgTable('intake_blueprints', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  earnerId: text('earner_id').references(() => profiles.id).notNull(),
-  title: text('title').notNull(),
-  descriptionText: text('description_text'),
-  industryTrack: text('industry_track').notNull(),
-  targetCountry: text('target_country').notNull(),
-  sponsorshipRequired: boolean('sponsorship_required').default(false),
-  documentUrl: text('document_url'),
-  isAnonymized: boolean('is_anonymized').default(true),
-  tokenPrice: numeric('token_price', { precision: 10, scale: 2 }).default('0.00'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-});
+export const intakeBlueprints = pgTable(
+  'intake_blueprints',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    title: text('title').notNull(),
+    descriptionText: text('description_text'),
+    industryTrack: text('industry_track').notNull().default('general'),
+    targetCountry: text('target_country').notNull().default('global'),
+    companyName: text('company_name'),
+    roleTitle: text('role_title'),
+    sponsorshipRequired: boolean('sponsorship_required').default(false),
+    documentUrl: text('document_url'),
+    isAnonymized: boolean('is_anonymized').default(true),
+    tokenPrice: numeric('token_price', { precision: 10, scale: 2 }).default('0.00'),
+    status: text('status').notNull().default('active'), // active | archived | pending
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('blueprints_earner_id_idx').on(t.earnerId),
+    index('blueprints_status_idx').on(t.status),
+  ]
+);
 
-export const engagements = pgTable('engagements', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  seekerId: text('seeker_id').references(() => profiles.id).notNull(),
-  earnerId: text('earner_id').references(() => profiles.id).notNull(),
-  blueprintId: uuid('blueprint_id').references(() => intakeBlueprints.id),
-  status: text('status').default('pending'), // 'pending', 'active', 'completed', 'disputed'
-  escrowAmount: numeric('escrow_amount', { precision: 10, scale: 2 }).default('0.00'),
-  reviewStars: integer('review_stars'),
-  reviewTextFeedback: text('review_text_feedback'),
-  grossBooking: numeric('gross_booking', { precision: 10, scale: 2 }).default('0.00'),
-  transactionFee: numeric('transaction_fee', { precision: 10, scale: 2 }).default('0.00'),
-  platformTakeRate: numeric('platform_take_rate', { precision: 10, scale: 2 }).default('0.00'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-});
+export const engagements = pgTable(
+  'engagements',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    blueprintId: uuid('blueprint_id').references(() => intakeBlueprints.id),
+    status: text('status').default('pending'),
+    schedulingUrl: text('scheduling_url'),
+    bookingType: text('booking_type'),
+    milestoneStatus: text('milestone_status').default('application_submitted'),
+    /** PRD v2 §6 — 8-stage seeker pipeline */
+    pipelineStage: text('pipeline_stage').default('corridor_match'),
+    escrowAmount: numeric('escrow_amount', { precision: 10, scale: 2 }).default('0.00'),
+    reviewStars: integer('review_stars'),
+    reviewTextFeedback: text('review_text_feedback'),
+    grossBooking: numeric('gross_booking', { precision: 10, scale: 2 }).default('0.00'),
+    transactionFee: numeric('transaction_fee', { precision: 10, scale: 2 }).default('0.00'),
+    platformTakeRate: numeric('platform_take_rate', { precision: 10, scale: 2 }).default('0.00'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('engagements_seeker_id_idx').on(t.seekerId),
+    index('engagements_earner_id_idx').on(t.earnerId),
+  ]
+);
 
-export const waitlist = pgTable('waitlist', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  email: text('email').notNull().unique(),
-  fullName: text('full_name'),
-  role: text('role').notNull(), // 'seeker' | 'earner'
-  targetRole: text('target_role'),
-  targetCompany: text('target_company'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+export const savedBlueprints = pgTable(
+  'saved_blueprints',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    blueprintId: text('blueprint_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('saved_blueprints_seeker_blueprint_uidx').on(t.seekerId, t.blueprintId),
+    index('saved_blueprints_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const walletLedger = pgTable(
+  'wallet_ledger',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    entryType: text('entry_type').notNull(), // credit | debit
+    amountCents: integer('amount_cents').notNull(),
+    currency: text('currency').default('USD'),
+    description: text('description'),
+    referenceType: text('reference_type'), // sale | refund | bonus | adjustment
+    referenceId: text('reference_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('wallet_ledger_seeker_id_idx').on(t.seekerId)]
+);
+
+export const payoutRequests = pgTable(
+  'payout_requests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    currency: text('currency').default('USD'),
+    status: text('status').notNull().default('pending'), // pending | approved | paid | rejected
+    stripeAccountRef: text('stripe_account_ref'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    processedAt: timestamp('processed_at', { withTimezone: true }),
+  },
+  (t) => [index('payout_requests_earner_id_idx').on(t.earnerId)]
+);
+
+export const lawyerInquiries = pgTable(
+  'lawyer_inquiries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    lawyerId: text('lawyer_id').references(() => profiles.id),
+    corridor: text('corridor'),
+    subject: text('subject'),
+    message: text('message').notNull(),
+    status: text('status').notNull().default('open'), // open | accepted | declined | closed
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('lawyer_inquiries_lawyer_id_idx').on(t.lawyerId),
+    index('lawyer_inquiries_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const verificationSubmissions = pgTable(
+  'verification_submissions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    linkedinUrl: text('linkedin_url'),
+    cvDocumentUrl: text('cv_document_url'),
+    calendlyUrl: text('calendly_url'),
+    bio: text('bio'),
+    documentUrls: jsonb('document_urls'),
+    status: text('status').notNull().default('pending'), // pending | approved | rejected
+    reviewerNotes: text('reviewer_notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('verification_submissions_earner_id_idx').on(t.earnerId)]
+);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    participantA: text('participant_a')
+      .references(() => profiles.id)
+      .notNull(),
+    participantB: text('participant_b')
+      .references(() => profiles.id)
+      .notNull(),
+    subject: text('subject'),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('conversations_participant_a_idx').on(t.participantA),
+    index('conversations_participant_b_idx').on(t.participantB),
+    uniqueIndex('conversations_pair_uidx').on(t.participantA, t.participantB),
+  ]
+);
+
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    conversationId: uuid('conversation_id')
+      .references(() => conversations.id)
+      .notNull(),
+    senderId: text('sender_id')
+      .references(() => profiles.id)
+      .notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('chat_messages_conversation_id_idx').on(t.conversationId)]
+);
+
+export const waitlist = pgTable(
+  'waitlist',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull().unique(),
+    fullName: text('full_name'),
+    role: text('role').notNull(), // 'seeker' | 'earner' | 'legal_partner'
+    targetRole: text('target_role'),
+    targetCompany: text('target_company'),
+    corridorId: text('corridor_id'),
+    originCountry: text('origin_country'),
+    destinationCountry: text('destination_country'),
+    visaCategory: text('visa_category'),
+    firmName: text('firm_name'),
+    barNumber: text('bar_number'),
+    jurisdiction: text('jurisdiction'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('waitlist_role_idx').on(t.role),
+    index('waitlist_created_at_idx').on(t.createdAt),
+  ]
+);
+
+export const sales = pgTable(
+  'sales',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    earnerId: text('earner_id'),
+    blueprintId: text('blueprint_id').notNull(),
+    blueprintTitle: text('blueprint_title'),
+    amount: numeric('amount', { precision: 10, scale: 2 }).notNull().default('0.00'),
+    currency: text('currency').default('USD'),
+    provider: text('provider').notNull(), // paddle | stripe | sandbox
+    providerTransactionId: text('provider_transaction_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('sales_seeker_id_idx').on(t.seekerId),
+    uniqueIndex('sales_provider_tx_uidx').on(t.provider, t.providerTransactionId),
+  ]
+);
+
+export const entitlements = pgTable(
+  'entitlements',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    blueprintId: text('blueprint_id').notNull(),
+    saleId: uuid('sale_id').references(() => sales.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [uniqueIndex('entitlements_seeker_blueprint_uidx').on(t.seekerId, t.blueprintId)]
+);
+
+export const escrow = pgTable(
+  'escrow',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    guideId: text('guide_id').notNull(),
+    seekerId: text('seeker_id').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    earnerPayoutCents: integer('earner_payout_cents').notNull(),
+    platformFeeCents: integer('platform_fee_cents').notNull(),
+    status: text('status').notNull().default('held_in_escrow'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('escrow_seeker_id_idx').on(t.seekerId),
+    index('escrow_guide_id_idx').on(t.guideId),
+  ]
+);
+
+export const processedWebhookEvents = pgTable('processed_webhook_events', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  eventType: text('event_type'),
+  processedAt: timestamp('processed_at', { withTimezone: true }).defaultNow(),
 });

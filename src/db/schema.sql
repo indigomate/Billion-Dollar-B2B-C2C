@@ -1,3 +1,4 @@
+-- DEPRECATED: Not applied at runtime. Canonical schema is src/db/schema.ts + drizzle/*.sql migrations.
 -- HIDI PostgreSQL Post-Relational Schema definition
 -- This represents the active target SQL schema for the Seeker and Earner database platform.
 

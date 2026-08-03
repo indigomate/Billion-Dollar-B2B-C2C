@@ -204,31 +204,37 @@ export function AdminWaitlistDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans text-[#0F2934]">
+    <div className="min-h-screen bg-[var(--hidi-surface)] flex flex-col font-sans text-[var(--hidi-slate)]">
       {/* Mini Nav / Header banner */}
-      <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between sticky top-0 z-50 shadow-xs">
+      <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-3">
-          <div className="flex flex-col gap-0.5">
-            <div className="w-5 h-1 bg-gray-900 rounded-full"></div>
-            <div className="w-4 h-1 bg-[#1ABC9C] rounded-full"></div>
-            <div className="w-3 h-1 bg-gray-900 rounded-full"></div>
-          </div>
           <span 
             onClick={navigateToHome} 
-            className="text-lg font-black tracking-widest text-gray-900 cursor-pointer hover:text-[#1ABC9C] transition-colors"
+            className="font-display text-2xl text-[var(--hidi-slate)] cursor-pointer hover:text-[var(--hidi-teal)] transition-colors"
           >
             HIDI
+          </span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+            Admin · Waitlist
           </span>
           <span className="text-xs bg-gray-100 text-gray-600 font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
             ADMIN PANEL
           </span>
         </div>
-        <button
-          onClick={navigateToHome}
-          className="text-xs font-semibold text-gray-500 hover:text-gray-900 flex items-center gap-1 transition-colors"
-        >
-          Back to Homepage <ExternalLink className="w-3 h-3" />
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate("/admin/payouts")}
+            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] transition-colors"
+          >
+            Payouts
+          </button>
+          <button
+            onClick={() => navigate("/dashboard")}
+            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] flex items-center gap-1 transition-colors"
+          >
+            Back to Dashboard <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
       </header>
 
       {/* Main Container */}

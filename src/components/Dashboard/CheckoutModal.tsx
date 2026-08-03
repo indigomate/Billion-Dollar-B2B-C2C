@@ -37,11 +37,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [processStep, setProcessStep] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [billingLive, setBillingLive] = useState(false);
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
   const expiryRef = useRef<HTMLInputElement>(null);
   const cvcRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch(getApiUrl('/api/billing/status'))
+      .then((r) => r.json())
+      .then((data) => {
+        const stripe = Boolean(data?.providers?.stripe?.configured);
+        const paddle = Boolean(data?.providers?.paddle?.configured);
+        setBillingLive(stripe || paddle);
+      })
+      .catch(() => setBillingLive(false));
+  }, [isOpen]);
 
   // Auto detect card type
   const getCardType = (num: string) => {
@@ -120,36 +133,89 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         const token = await auth.currentUser?.getIdToken();
         setProcessStep(2);
 
-        const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            blueprintId: blueprint?.id,
-            blueprintTitle: blueprint?.title,
-            amount: blueprint?.tokensCost || 49,
-            earnerId: 'marketplace',
-            transactionId: `sandbox_${Date.now()}`,
-            productType: 'blueprint',
-          }),
-        });
+        if (billingLive) {
+          const checkoutRes = await fetch(getApiUrl('/api/billing/checkout'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              blueprintId: blueprint?.id,
+              blueprintTitle: blueprint?.title,
+              amount: blueprint?.tokensCost || 49,
+              earnerId: blueprint?.guide || 'marketplace',
+              productType: 'blueprint',
+            }),
+          });
+          setProcessStep(3);
+          if (checkoutRes.ok) {
+            const data = await checkoutRes.json();
+            if (data.url || data.checkout_url) {
+              window.location.href = data.url || data.checkout_url;
+              return;
+            }
+            if (data.sessionId) {
+              const confirmRes = await fetch(getApiUrl('/api/billing/confirm-session'), {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify({ sessionId: data.sessionId }),
+              });
+              if (!confirmRes.ok) throw new Error('Payment confirmation failed');
+            }
+          } else {
+            // Fall through to sandbox if checkout not fully configured for this item
+            console.warn('[CHECKOUT] Live checkout unavailable, using sandbox confirm');
+            await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                blueprintId: blueprint?.id,
+                blueprintTitle: blueprint?.title,
+                amount: blueprint?.tokensCost || 49,
+                earnerId: blueprint?.guide || 'marketplace',
+                transactionId: `sandbox_${Date.now()}`,
+                productType: 'blueprint',
+              }),
+            });
+          }
+        } else {
+          const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              blueprintId: blueprint?.id,
+              blueprintTitle: blueprint?.title,
+              amount: blueprint?.tokensCost || 49,
+              earnerId: blueprint?.guide || 'marketplace',
+              transactionId: `sandbox_${Date.now()}`,
+              productType: 'blueprint',
+            }),
+          });
+          setProcessStep(3);
+          if (!res.ok && res.status !== 401) {
+            console.warn('[CHECKOUT] Sandbox confirm returned', res.status);
+          }
+        }
 
-        setProcessStep(3);
-        // Even if sandbox confirm fails (no admin SDK), allow client unlock for UX in sandbox mode
-        if (!res.ok && res.status !== 401) {
-          console.warn('[CHECKOUT] Sandbox confirm returned', res.status);
-        }
         if (!cancelled) {
           setIsProcessing(false);
           setIsSuccess(true);
         }
-      } catch (err) {
-        console.warn('[CHECKOUT] Sandbox confirm error:', err);
+      } catch (err: any) {
+        console.warn('[CHECKOUT] error:', err);
         if (!cancelled) {
           setIsProcessing(false);
-          setIsSuccess(true);
+          setErrorMessage(err?.message || 'Payment could not be completed.');
         }
       }
     };
@@ -158,27 +224,34 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isProcessing, blueprint]);
+  }, [isProcessing, blueprint, billingLive]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
-      setErrorMessage('Please enter a valid credit card number.');
-      return;
-    }
-    if (!cardHolder.trim()) {
-      setErrorMessage('Please enter the cardholder name.');
-      return;
-    }
-    if (expiry.length < 5) {
-      setErrorMessage('Please enter card expiry (MM/YY).');
-      return;
-    }
-    if (cvc.length < 3) {
-      setErrorMessage('Please enter a valid CVV.');
-      return;
+    if (!billingLive) {
+      if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
+        setErrorMessage('Please enter a valid credit card number.');
+        return;
+      }
+      if (!cardHolder.trim()) {
+        setErrorMessage('Please enter the cardholder name.');
+        return;
+      }
+      if (expiry.length < 5) {
+        setErrorMessage('Please enter card expiry (MM/YY).');
+        return;
+      }
+      if (cvc.length < 3) {
+        setErrorMessage('Please enter a valid CVV.');
+        return;
+      }
     }
 
+    setErrorMessage('');
+    setIsProcessing(true);
+  };
+
+  const startLiveCheckout = () => {
     setErrorMessage('');
     setIsProcessing(true);
   };
@@ -229,8 +302,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">Secure Sandbox Checkout</h3>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Powered by Stripe Connect</p>
+                    <h3 className="font-bold text-gray-900 tracking-tight text-lg">
+                      {billingLive ? 'Secure Checkout' : 'Secure Sandbox Checkout'}
+                    </h3>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      {billingLive ? 'Stripe / Paddle' : 'Sandbox mode — no live charge'}
+                    </p>
                   </div>
                 </div>
                 {!isProcessing && !isSuccess && (
@@ -304,8 +381,28 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   </div>
                 </div>
+              ) : billingLive ? (
+                <div className="space-y-6 py-4">
+                  {errorMessage && (
+                    <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span className="font-semibold">{errorMessage}</span>
+                    </div>
+                  )}
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    You will be redirected to Stripe or Paddle to complete payment securely. No card
+                    details are collected on HIDI.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={startLiveCheckout}
+                    className="w-full py-3.5 bg-[var(--hidi-teal)] hover:opacity-90 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+                  >
+                    Continue to secure checkout
+                  </button>
+                </div>
               ) : (
-                /* Card Input View */
+                /* Sandbox Card Input View */
                 <form onSubmit={handleSubmit} className="space-y-6">
                   {errorMessage && (
                     <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">

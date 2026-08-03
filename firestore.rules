@@ -1,13 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // 1. Global safety net - reject all reads and writes unless explicitly allowed
+
+    // Default deny — Postgres is the system of record for product data.
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Common helper functions
     function isSignedIn() {
       return request.auth != null;
     }
@@ -16,68 +15,47 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isAdmin() {
-      return isSignedIn() && 
-             request.auth.token != null && 
-             'email' in request.auth.token && 
-             (request.auth.token.email.toLowerCase() == 'judymissi@gmail.com' || 
-              request.auth.token.email.toLowerCase() == 'tjsgamerspro1@gmail.com');
-    }
-
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    // 2. User Profile Validation & Rules
+    // Identity stub only during cutover. Clients cannot set entitlements or subscription.
     match /users/{userId} {
-      allow read, write: if true;
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && !('unlocked_blueprints' in request.resource.data)
+        && !('subscription_status' in request.resource.data)
+        && !('subscriptionStatus' in request.resource.data);
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['unlocked_blueprints', 'subscription_status', 'subscriptionStatus']);
+      allow delete: if false;
     }
 
-    // 3. Seeker Trace Track Validation & Rules
-    match /seekers/{seekerId} {
-      allow read, write: if isSignedIn() || true;
+    // Marketplace collections — server Admin SDK only (no client access).
+    match /blueprints/{id} {
+      allow read, write: if false;
     }
-
-    // 4. Blueprint Validation & Rules
-    match /blueprints/{blueprintId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn() || true;
+    match /engagements/{id} {
+      allow read, write: if false;
     }
-
-    // 5. Engagements Validation & Rules
-    match /engagements/{engagementId} {
-      allow read, write: if isSignedIn() || true;
+    match /waitlist/{id} {
+      allow read, write: if false;
     }
-
-    // 6. Waitlist Validation & Rules
-    match /waitlist/{waitlistId} {
-      allow create: if waitlistId.size() <= 64 && waitlistId.matches('^[a-zA-Z0-9_-]+$'); 
-      allow read, get, list: if true;
-      allow update, delete: if true;
+    match /seekers/{id} {
+      allow read, write: if false;
     }
-
-    // 7. Audit Logs Validation & Rules (Append-only)
-    function isValidAudit(data) {
-      return data.userId is string;
+    match /sales/{id} {
+      allow read, write: if false;
+    }
+    match /email_logs/{id} {
+      allow read, write: if false;
+    }
+    match /verification_requests/{id} {
+      allow read, write: if false;
     }
 
     match /audit/{auditId} {
-      allow create: if isSignedIn() && 
-                       auditId.size() <= 64 && 
-                       auditId.matches('^[a-zA-Z0-9_-]+$') && 
-                       isOwner(incoming().userId) && 
-                       isValidAudit(incoming());
-                       
+      allow create: if isSignedIn()
+        && isOwner(request.resource.data.userId)
+        && request.resource.data.userId is string;
       allow read, update, delete: if false;
     }
-
   }
 }

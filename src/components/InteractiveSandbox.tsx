@@ -143,11 +143,38 @@ const CORRIDOR_PROOFS: CorridorProof[] = [
 export function InteractiveSandbox() {
   const [selectedCorridorId, setSelectedCorridorId] = useState<string>('ng-uk');
   const [activeTab, setActiveTab] = useState<'earner' | 'lawyer' | 'pipeline'>('earner');
+  const [yearsExperience, setYearsExperience] = useState(5);
+  const [targetTrack, setTargetTrack] = useState<'tech' | 'finance' | 'healthcare'>('tech');
 
   const activeCorridor = CORRIDOR_PROOFS.find(c => c.id === selectedCorridorId) || CORRIDOR_PROOFS[0];
 
+  const matchPreview = (() => {
+    const base = 55 + Math.min(yearsExperience, 15) * 2;
+    const trackBoost =
+      targetTrack === 'tech' && selectedCorridorId !== 'ng-uk'
+        ? 12
+        : targetTrack === 'finance' && selectedCorridorId === 'ng-uk'
+          ? 14
+          : targetTrack === 'healthcare'
+            ? 8
+            : 6;
+    const score = Math.min(97, base + trackBoost);
+    const timelineDays = Math.max(28, 90 - yearsExperience * 3);
+    return {
+      score,
+      timelineDays,
+      label:
+        yearsExperience >= 8
+          ? 'Senior placement corridor — strong CoS / Blue Card fit'
+          : yearsExperience >= 4
+            ? 'Mid-level corridor — sponsorship pathways available'
+            : 'Early-career — Opportunity Card / category draws recommended',
+      blueprints: Math.max(1, Math.round(yearsExperience / 2) + (targetTrack === 'tech' ? 2 : 1)),
+    };
+  })();
+
   return (
-    <section className="py-20 md:py-28 px-4 sm:px-6 lg:px-8 bg-[#0F2934] text-white relative overflow-hidden">
+    <section id="explore" className="py-20 md:py-28 px-4 sm:px-6 lg:px-8 bg-[#0F2934] text-white relative overflow-hidden">
       {/* Subtle background glow */}
       <div className="absolute -top-40 -left-40 w-96 h-96 bg-[#107A65]/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -155,7 +182,7 @@ export function InteractiveSandbox() {
       <div className="max-w-7xl mx-auto relative z-10">
         
         {/* Header Section */}
-        <div className="text-center max-w-3xl mx-auto mb-14">
+        <div className="text-center max-w-3xl mx-auto mb-10">
           <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display mb-4 leading-tight text-white">
             Verified Corridor Proof & Legal Architecture
           </h2>
@@ -163,6 +190,71 @@ export function InteractiveSandbox() {
           <p className="text-sm sm:text-base text-gray-300 font-normal leading-relaxed">
             HIDI operates a strict operational model: Earner mentors provide career insights verified against real employment records, while official visa representation is handled exclusively by Bar-licensed legal partners.
           </p>
+        </div>
+
+        {/* Interactive Pathway Configurator */}
+        <div className="bg-[#163845] rounded-2xl border border-white/10 p-5 sm:p-6 mb-10 max-w-3xl mx-auto">
+          <div className="flex items-center gap-2 mb-4">
+            <Zap className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+              Pathway configurator
+            </h3>
+          </div>
+          <label className="block text-xs text-gray-300 mb-2">
+            Years of experience: <strong className="text-white">{yearsExperience}</strong>
+          </label>
+          <input
+            type="range"
+            min={1}
+            max={20}
+            value={yearsExperience}
+            onChange={(e) => setYearsExperience(Number(e.target.value))}
+            className="w-full accent-[#107A65] mb-4 cursor-pointer"
+          />
+          <div className="flex flex-wrap gap-2 mb-4">
+            {([
+              ['tech', 'Tech & Engineering'],
+              ['finance', 'Finance & Audit'],
+              ['healthcare', 'Healthcare'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTargetTrack(id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border ${
+                  targetTrack === id
+                    ? 'bg-[#107A65] border-emerald-400/40 text-white'
+                    : 'bg-white/5 border-white/10 text-gray-300'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+            <div className="rounded-xl bg-[#0F2934]/80 border border-white/10 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-gray-400">Match score</p>
+              <p className="text-2xl font-bold text-emerald-400 tabular-nums">{matchPreview.score}%</p>
+            </div>
+            <div className="rounded-xl bg-[#0F2934]/80 border border-white/10 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-gray-400">Live blueprints</p>
+              <p className="text-2xl font-bold text-white tabular-nums">{matchPreview.blueprints}</p>
+            </div>
+            <div className="rounded-xl bg-[#0F2934]/80 border border-white/10 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-gray-400">Est. timeline</p>
+              <p className="text-2xl font-bold text-white tabular-nums">{matchPreview.timelineDays}d</p>
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-gray-300 text-center">{matchPreview.label}</p>
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              onClick={() => navigate('/signup')}
+              className="px-5 py-2.5 rounded-xl bg-[#107A65] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2"
+            >
+              Unlock matched blueprints <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Corridor Switcher Bar */}

@@ -1,0 +1,214 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Bookmark, BookmarkCheck } from "lucide-react";
+import { useAuth } from "../../../hooks/useAuth";
+import {
+  fetchAllActiveBlueprints,
+  fetchSavedBlueprints,
+  saveBlueprintBookmark,
+  unsaveBlueprintBookmark,
+  IntakeBlueprint,
+  fetchBillingStatus,
+} from "../../../lib/db-service";
+import { CheckoutModal } from "../CheckoutModal";
+import { DataState, EmptyState, PageHeader } from "../shell/ui";
+
+export function SeekerMarketplace() {
+  const { profile, refreshProfile } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [blueprints, setBlueprints] = useState<IntakeBlueprint[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [country, setCountry] = useState("all");
+  const [checkoutBp, setCheckoutBp] = useState<IntakeBlueprint | null>(null);
+  const [billingMode, setBillingMode] = useState("sandbox");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [bps, saved, status] = await Promise.all([
+        fetchAllActiveBlueprints(),
+        fetchSavedBlueprints(),
+        fetchBillingStatus(),
+      ]);
+      setBlueprints(bps);
+      setSavedIds(new Set(saved.map((s) => s.blueprint_id)));
+      const mode =
+        status.stripe || status.paddle
+          ? "live"
+          : status.sandbox !== false
+            ? "sandbox"
+            : "sandbox";
+      setBillingMode(mode);
+    } catch (e: any) {
+      setError(e?.message || "Failed to load marketplace");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const countries = useMemo(() => {
+    const set = new Set(blueprints.map((b) => b.destination_country).filter(Boolean));
+    return ["all", ...Array.from(set)];
+  }, [blueprints]);
+
+  const filtered = blueprints.filter((b) => {
+    const q = query.toLowerCase();
+    const matchQ =
+      !q ||
+      (b.title || b.role_title || "").toLowerCase().includes(q) ||
+      (b.company_name || "").toLowerCase().includes(q);
+    const matchC = country === "all" || b.destination_country === country;
+    return matchQ && matchC;
+  });
+
+  const unlocked = new Set(profile?.unlocked_blueprints || []);
+
+  const toggleSave = async (id: string) => {
+    try {
+      if (savedIds.has(id)) {
+        await unsaveBlueprintBookmark(id);
+        setSavedIds((prev) => {
+          const n = new Set(prev);
+          n.delete(id);
+          return n;
+        });
+      } else {
+        await saveBlueprintBookmark(id);
+        setSavedIds((prev) => new Set(prev).add(id));
+      }
+    } catch (e: any) {
+      setError(e?.message || "Could not update saved list");
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Corridor blueprints"
+        description={
+          billingMode === "live"
+            ? "Purchase verified placement blueprints from corridor earners."
+            : "Sandbox checkout is active — purchases grant entitlements without live card charging."
+        }
+      />
+
+      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search role, company…"
+          className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-sm focus:outline-none focus:border-[var(--hidi-teal)]"
+        />
+        <select
+          value={country}
+          onChange={(e) => setCountry(e.target.value)}
+          className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-sm"
+        >
+          {countries.map((c) => (
+            <option key={c} value={c}>
+              {c === "all" ? "All destinations" : c}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <DataState
+        loading={loading}
+        error={error}
+        onRetry={load}
+        isEmpty={filtered.length === 0}
+        empty={
+          <EmptyState
+            title="No blueprints found"
+            description="Try another filter, or wait for earners to publish new guides."
+          />
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((b) => {
+            const owned = unlocked.has(b.blueprint_id);
+            const price = Number(b.token_price || 0);
+            return (
+              <article
+                key={b.blueprint_id}
+                className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-col"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+                      {b.destination_country}
+                    </p>
+                    <h3 className="mt-1 text-lg font-display text-[var(--hidi-slate)]">
+                      {b.title || b.role_title}
+                    </h3>
+                    <p className="text-sm text-gray-500 mt-1">
+                      {b.company_name || "Anonymized employer"} · {b.industry_track || "general"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleSave(b.blueprint_id)}
+                    className="p-2 rounded-lg hover:bg-gray-50 cursor-pointer"
+                    aria-label="Save blueprint"
+                  >
+                    {savedIds.has(b.blueprint_id) ? (
+                      <BookmarkCheck className="w-5 h-5 text-[var(--hidi-teal)]" />
+                    ) : (
+                      <Bookmark className="w-5 h-5 text-gray-400" />
+                    )}
+                  </button>
+                </div>
+                {b.description_text ? (
+                  <p className="mt-3 text-sm text-gray-600 line-clamp-3">{b.description_text}</p>
+                ) : null}
+                <div className="mt-auto pt-5 flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold tabular-nums">
+                    {price > 0 ? `$${price.toFixed(2)}` : "Included"}
+                  </span>
+                  {owned ? (
+                    <span className="text-xs font-semibold text-[var(--hidi-teal)]">Unlocked</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutBp(b)}
+                      className="px-4 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+                    >
+                      Unlock
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </DataState>
+
+      <CheckoutModal
+        isOpen={!!checkoutBp}
+        onClose={() => setCheckoutBp(null)}
+        blueprint={
+          checkoutBp
+            ? {
+                id: checkoutBp.blueprint_id,
+                title: checkoutBp.title || checkoutBp.role_title,
+                guide: checkoutBp.guide_id,
+                tokensCost: Number(checkoutBp.token_price || 0),
+                company: checkoutBp.company_name || "",
+              }
+            : null
+        }
+        onPaymentSuccess={async () => {
+          setCheckoutBp(null);
+          await refreshProfile();
+          load();
+        }}
+      />
+    </div>
+  );
+}

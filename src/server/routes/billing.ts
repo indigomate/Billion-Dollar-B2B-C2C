@@ -8,13 +8,12 @@ import {
   AuthenticatedRequest,
 } from "../middleware/auth";
 import {
-  getFirebaseAdmin,
   grantBlueprintEntitlement,
   setSubscriptionStatus,
 } from "../../lib/firebaseAdmin";
+import { claimWebhookEvent } from "../lib/data-plane";
 
 const router = Router();
-const processedEvents = new Set<string>();
 
 let paddleClient: Paddle | null = null;
 function getPaddle(): Paddle {
@@ -35,12 +34,33 @@ async function getStripe(): Promise<Stripe | null> {
   return stripeClient;
 }
 
-function rememberEvent(eventId: string) {
-  processedEvents.add(eventId);
-  if (processedEvents.size > 10000) {
-    const firstKey = processedEvents.values().next().value;
-    if (firstKey) processedEvents.delete(firstKey);
+async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
+  const meta = session.metadata || {};
+  const seekerId = meta.seekerId || session.client_reference_id || "";
+  if (!seekerId) {
+    console.warn("[BILLING] Stripe session missing seekerId", session.id);
+    return;
   }
+
+  if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
+    await setSubscriptionStatus(seekerId, "plus_subscriber");
+    return;
+  }
+
+  if (!meta.blueprintId) {
+    console.warn("[BILLING] Stripe session missing blueprintId", session.id);
+    return;
+  }
+
+  await grantBlueprintEntitlement({
+    seekerId,
+    earnerId: meta.earnerId || "marketplace",
+    blueprintId: meta.blueprintId,
+    blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
+    amount: Number(session.amount_total || 0) / 100 || 15,
+    provider: "stripe",
+    providerTransactionId: session.id,
+  });
 }
 
 async function handleStripeWebhook(req: Request, res: Response) {
@@ -76,10 +96,22 @@ async function handleStripeWebhook(req: Request, res: Response) {
   }
 
   const eventId = req.body?.id || `evt_${Date.now()}`;
-  if (processedEvents.has(eventId)) {
+  const claimed = await claimWebhookEvent(eventId, "stripe", req.body?.type);
+  if (!claimed) {
     return res.json({ received: true, status: "duplicate_skipped" });
   }
-  rememberEvent(eventId);
+
+  try {
+    if (req.body?.type === "checkout.session.completed") {
+      const session = req.body.data?.object as Stripe.Checkout.Session | undefined;
+      if (session) {
+        await applyStripeCheckoutCompleted(session);
+      }
+    }
+  } catch (grantErr) {
+    console.error("[BILLING] Stripe entitlement grant failed:", grantErr);
+  }
+
   console.log(`[BILLING AUDIT] Stripe webhook ${eventId} (${req.body?.type})`);
   res.json({ received: true, provider: "stripe", eventId });
 }
@@ -117,10 +149,37 @@ async function handlePaddleWebhook(req: Request, res: Response) {
   }
 
   const eventId = req.body?.event_id || req.body?.data?.id || `pdl_evt_${Date.now()}`;
-  if (processedEvents.has(eventId)) {
+  const claimed = await claimWebhookEvent(eventId, "paddle", req.body?.event_type || req.body?.eventType);
+  if (!claimed) {
     return res.json({ received: true, status: "duplicate_skipped" });
   }
-  rememberEvent(eventId);
+
+  try {
+    const data = req.body?.data || {};
+    const custom = data.custom_data || data.customData || {};
+    const seekerId = custom.seekerId || "";
+    const blueprintId = custom.blueprintId || "";
+    const eventType = String(req.body?.event_type || req.body?.eventType || "");
+
+    if (seekerId && (eventType.includes("transaction.completed") || eventType.includes("transaction.paid"))) {
+      if (blueprintId === "hidi_plus") {
+        await setSubscriptionStatus(seekerId, "plus_subscriber");
+      } else if (blueprintId) {
+        await grantBlueprintEntitlement({
+          seekerId,
+          earnerId: custom.earnerId || "marketplace",
+          blueprintId,
+          blueprintTitle: custom.blueprintTitle || "HIDI Blueprint",
+          amount: Number(data.details?.totals?.total || data.amount || 49) / 100 || 49,
+          provider: "paddle",
+          providerTransactionId: String(data.id || eventId),
+        });
+      }
+    }
+  } catch (grantErr) {
+    console.error("[BILLING] Paddle entitlement grant failed:", grantErr);
+  }
+
   console.log(`[BILLING AUDIT] Paddle webhook ${eventId}`);
   res.json({ received: true, provider: "paddle", eventId });
 }
@@ -356,9 +415,6 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
     if (!stripe) {
       return res.status(503).json({ error: "Stripe not configured" });
     }
-    if (!getFirebaseAdmin()) {
-      return res.status(503).json({ error: "Firebase Admin required to grant entitlements" });
-    }
 
     const sessionId = String(req.body?.sessionId || "").trim();
     if (!sessionId.startsWith("cs_")) {
@@ -436,13 +492,11 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
     }
 
     if (productType === "plus" || blueprintId === "hidi_plus") {
-      if (getFirebaseAdmin()) {
-        await setSubscriptionStatus(seekerId, "plus_subscriber");
-      }
+      await setSubscriptionStatus(seekerId, "plus_subscriber");
       return res.json({ success: true, type: "plus", ok: true });
     }
 
-    if (getFirebaseAdmin() && blueprintId) {
+    if (blueprintId) {
       await grantBlueprintEntitlement({
         seekerId,
         earnerId: earnerId || "marketplace",
@@ -459,7 +513,7 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
       ok: true,
       type: "blueprint",
       blueprintId,
-      mode: getFirebaseAdmin() ? "entitlement_granted" : "client_unlock_only",
+      mode: "entitlement_granted",
     });
   } catch (error: any) {
     console.error("[BILLING] confirm-sandbox failed:", error);

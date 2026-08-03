@@ -3,15 +3,20 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import path from 'path';
 import fs from 'fs';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 async function runMigrations() {
   const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/hidi_db';
   console.log('[MIGRATION] Starting database migrations check...');
 
   const migrationsFolder = path.resolve(process.cwd(), 'drizzle');
-  
+
   if (!fs.existsSync(migrationsFolder)) {
-    console.warn(`[MIGRATION WARN] Migration folder at ${migrationsFolder} does not exist yet. Skipping automatic migrations.`);
+    console.warn(
+      `[MIGRATION WARN] Migration folder at ${migrationsFolder} does not exist yet. Skipping automatic migrations.`
+    );
     return;
   }
 
@@ -24,6 +29,7 @@ async function runMigrations() {
     console.log('[MIGRATION] Database migrations applied successfully.');
   } catch (error: any) {
     console.error('[MIGRATION ERROR] Failed to apply database migrations:', error?.message || error);
+    process.exitCode = 1;
   } finally {
     await sql.end();
   }
