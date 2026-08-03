@@ -15,6 +15,8 @@ export interface Corridor {
   id: string;
   origin: string;
   destination: string;
+  originIso?: string;
+  destinationIso?: string;
   originFlags?: string;
   destinationFlag?: string;
   visaRoute: string;

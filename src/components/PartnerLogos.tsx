@@ -1,17 +1,18 @@
 import React from 'react';
 import { LogoLoop } from './ui/LogoLoop';
-import { Globe, Plane, ArrowRight, ShieldCheck, Scale } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { CORRIDORS } from '../data/corridors';
+import { CountryFlag } from './ui/CountryFlag';
 
 const corridorNodes = CORRIDORS.map(c => ({
   node: (
-    <div className="flex items-center gap-2 px-3 py-1 bg-white border border-gray-200 rounded-lg shadow-xs text-xs font-semibold text-gray-800 shrink-0">
-      <span className="text-base leading-none" aria-hidden>{c.originFlags}</span>
+    <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-lg shadow-xs text-xs font-semibold text-gray-800 shrink-0">
+      <CountryFlag isoOrName={c.originIso || c.origin} title={c.origin} size="sm" />
       <span className="text-gray-900">{c.origin}</span>
-      <ArrowRight className="w-3 h-3 text-gray-400" />
-      <span className="text-base leading-none" aria-hidden>{c.destinationFlag}</span>
+      <ArrowRight className="w-3 h-3 text-gray-400 shrink-0" />
+      <CountryFlag isoOrName={c.destinationIso || c.destination} title={c.destination} size="sm" />
       <span className="text-gray-900">{c.destination}</span>
-      <span className="text-[11px] text-[#107A65] font-medium border-l border-gray-150 pl-2">
+      <span className="text-[11px] text-[#107A65] font-medium border-l border-gray-200 pl-2 whitespace-nowrap">
         {c.visaRoute}
       </span>
     </div>
@@ -27,12 +28,12 @@ export function PartnerLogos() {
           Supported career migration corridors & official visa pathways
         </p>
       </div>
-      <div className="relative h-10">
+      <div className="relative h-11">
         <LogoLoop
           logos={corridorNodes}
           speed={35}
           direction="left"
-          logoHeight={32}
+          logoHeight={36}
           gap={48}
           fadeOut
           fadeOutColor="#FFFFFF"

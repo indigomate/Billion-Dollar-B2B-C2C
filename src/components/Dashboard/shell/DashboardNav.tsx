@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { auth, signOut } from "../../../lib/supabaseClient";
 import { navigate } from "../../../App";
+import { HidiLogo } from "../../ui/HidiLogo";
 
 export type DashboardRole = "seeker" | "earner" | "legal_partner";
 
@@ -105,10 +106,10 @@ export function DashboardNav({
             navigate("/dashboard");
             onClose();
           }}
-          className="flex flex-col items-start gap-0 cursor-pointer"
+          className="flex flex-col items-start gap-0.5 cursor-pointer"
         >
-          <span className="font-display text-2xl text-[var(--hidi-slate)] leading-none">HIDI</span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+          <HidiLogo size="md" />
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)] pl-0.5">
             {roleLabel}
           </span>
         </button>
@@ -185,7 +186,7 @@ export function DashboardNav({
       <aside
         className={`
           fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[280px] bg-white border-r border-[var(--hidi-border)]
-          flex flex-col transition-transform duration-300 ease-in-out
+          flex flex-col transition-transform duration-300 ease-in-out safe-top safe-bottom
           lg:relative lg:translate-x-0 lg:w-[240px] lg:shrink-0
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
         `}

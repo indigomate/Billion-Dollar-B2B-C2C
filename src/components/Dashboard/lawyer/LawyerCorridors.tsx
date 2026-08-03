@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { CORRIDORS } from "../../../data/corridors";
-import { corridorLabel } from "../../../data/corridors";
 import { useAuth } from "../../../hooks/useAuth";
 import { PageHeader } from "../shell/ui";
+import { CountryFlag } from "../../ui/CountryFlag";
 
 export function LawyerCorridors() {
   const { profile, updateProfile } = useAuth();
@@ -73,10 +73,16 @@ export function LawyerCorridors() {
               type="checkbox"
               checked={active.has(c.id)}
               onChange={() => toggle(c.id)}
-              className="mt-1 accent-[var(--hidi-teal)]"
+              className="mt-1 accent-[var(--hidi-teal)] w-4 h-4"
             />
-            <div>
-              <p className="text-sm font-semibold">{corridorLabel(c)}</p>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold flex flex-wrap items-center gap-2">
+                <CountryFlag isoOrName={c.originIso || c.origin} title={c.origin} size="sm" />
+                <span>{c.origin}</span>
+                <span className="text-gray-400">→</span>
+                <CountryFlag isoOrName={c.destinationIso || c.destination} title={c.destination} size="sm" />
+                <span>{c.destination}</span>
+              </p>
               <p className="text-xs text-gray-500 mt-1">{c.visaRoute}</p>
               <p className="text-sm text-gray-600 mt-2 leading-relaxed">{c.description}</p>
             </div>

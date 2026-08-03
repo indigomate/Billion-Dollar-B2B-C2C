@@ -150,7 +150,7 @@ export function Waitlist() {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[#0F2934] leading-[1.1] font-display"
+            className="text-4xl sm:text-6xl font-semibold tracking-tight text-[#0F2934] leading-[1.1] font-display"
           >
             Join HIDI's Priority Waitlist
           </motion.h1>

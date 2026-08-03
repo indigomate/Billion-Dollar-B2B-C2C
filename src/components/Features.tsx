@@ -32,7 +32,7 @@ export function Features() {
         
         {/* SECTION 1: THE THREE SIDES */}
         <div className="mb-16 max-w-3xl">
-          <h2 className="text-3xl sm:text-5xl font-extrabold text-[#0F2934] tracking-tight mb-4 font-display">
+          <h2 className="text-3xl sm:text-5xl font-semibold text-[#0F2934] tracking-tight mb-4 font-display">
             Aligning Seekers, Earners, and Legal Partners.
           </h2>
           <p className="text-base sm:text-lg text-gray-500 font-normal leading-relaxed">

@@ -78,7 +78,7 @@ export function Pricing() {
       <div className="max-w-7xl mx-auto">
         {/* Header Section */}
         <div className="text-center mb-12">
-          <h2 className="text-3xl md:text-5xl font-extrabold text-[#0F2934] tracking-tight font-display">
+          <h2 className="text-3xl md:text-5xl font-semibold text-[#0F2934] tracking-tight font-display">
             Transparent pricing structure for every role.
           </h2>
           <p className="text-base text-gray-500 font-normal mt-3 max-w-xl mx-auto leading-relaxed">
@@ -177,7 +177,7 @@ export function Pricing() {
                       </h3>
 
                       <div className="flex items-baseline gap-2 mb-3">
-                        <span className="text-3xl lg:text-4xl font-black font-display tracking-tight">
+                        <span className="text-3xl lg:text-4xl font-semibold font-display tracking-tight">
                           {formattedPrice}
                         </span>
                         <span className={`text-xs font-bold uppercase tracking-wider ${
@@ -259,7 +259,7 @@ export function Pricing() {
                   <Award className="w-3.5 h-3.5" />
                   Earners Join 100% Free ($0 Upfront)
                 </span>
-                <h3 className="text-2xl sm:text-4xl font-extrabold font-display">
+                <h3 className="text-2xl sm:text-4xl font-semibold font-display">
                   Monetize your transition experience and keep <span className="text-emerald-400">70%</span> of every booking (70/30 platform split).
                 </h3>
                 <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-2xl font-normal">
@@ -336,7 +336,7 @@ export function Pricing() {
                     </div>
 
                     <div className="flex items-baseline gap-2">
-                      <span className="text-4xl font-extrabold text-[#0F2934] font-display">{tier.price}</span>
+                      <span className="text-4xl font-semibold text-[#0F2934] font-display">{tier.price}</span>
                       <span className="text-xs text-gray-500 font-bold uppercase">{tier.billing}</span>
                     </div>
 

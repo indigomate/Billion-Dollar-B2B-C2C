@@ -6,6 +6,7 @@ import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendP
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
 import { getApiUrl } from '../../lib/api-config';
+import { HidiLogo } from '../ui/HidiLogo';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -288,14 +289,13 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
             {/* Content Side */}
             <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center">
               <div className="mb-8">
-                <div className="flex items-center gap-2 mb-6 cursor-pointer" onClick={() => navigate("/")}>
-                  <div className="flex flex-col gap-0.5">
-                    <div className="w-5 h-1 bg-gray-900"></div>
-                    <div className="w-4 h-1 bg-gray-100"></div>
-                    <div className="w-3 h-1 bg-gray-900"></div>
-                  </div>
-                  <span className="font-display text-2xl text-[var(--hidi-slate)]">HIDI</span>
-                </div>
+                <button
+                  type="button"
+                  className="flex items-center gap-2 mb-6 cursor-pointer"
+                  onClick={() => navigate("/")}
+                >
+                  <HidiLogo size="lg" />
+                </button>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">
                   {mode === 'login' ? 'Admin Access' : 'Private Beta'}

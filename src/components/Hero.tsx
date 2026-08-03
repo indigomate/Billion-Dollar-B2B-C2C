@@ -5,6 +5,8 @@ import { navigate } from "../App";
 import BlurText from "./ui/BlurText";
 import DotField from "./ui/DotField";
 import { useAuth } from "../hooks/useAuth";
+import { CountryFlag } from "./ui/CountryFlag";
+import { HidiLogo } from "./ui/HidiLogo";
 
 export function Hero() {
   const { user, profile } = useAuth();
@@ -37,16 +39,15 @@ export function Hero() {
   };
 
   return (
-    <section className="pt-24 pb-16 lg:pt-32 lg:pb-24 bg-white overflow-hidden shrink-0 relative min-h-screen flex items-center border-b border-gray-100">
+    <section className="pt-24 pb-16 lg:pt-32 lg:pb-24 bg-gradient-to-b from-[#F7F8F8] via-white to-white overflow-hidden shrink-0 relative min-h-[100dvh] flex items-center border-b border-gray-100">
       {/* Editorial subtle grid background */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px]" />
 
       {/* Background ambient shapes */}
-      <div className="absolute top-0 right-0 -translate-y-1/4 translate-x-1/4 w-[800px] h-[800px] rounded-full bg-gradient-to-tr from-[#1ABC9C]/8 to-[#046A55]/8 opacity-40 blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-0 translate-y-1/4 -translate-x-1/4 w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-[#0B2530]/5 to-transparent opacity-40 blur-3xl pointer-events-none" />
+      <div className="absolute top-0 right-0 -translate-y-1/4 translate-x-1/4 w-[800px] h-[800px] rounded-full bg-gradient-to-tr from-[#107A65]/12 to-[#0F2934]/8 opacity-50 blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 left-0 translate-y-1/4 -translate-x-1/4 w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-[#0F2934]/6 to-transparent opacity-40 blur-3xl pointer-events-none" />
 
-      {/* Interactive DotField background */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-40">
+      <div className="absolute inset-0 z-0 pointer-events-none opacity-20 sm:opacity-40">
         <DotField
           dotRadius={1.5}
           dotSpacing={14}
@@ -67,15 +68,30 @@ export function Hero() {
           animate="visible"
           className="w-full flex flex-col items-center text-center"
         >
+          <motion.div variants={itemVariants} className="mb-5 sm:mb-6">
+            <HidiLogo size="lg" />
+          </motion.div>
+
           <motion.div
              variants={itemVariants}
-             className="mb-6 inline-flex items-center gap-2.5 bg-gray-50/80 px-3.5 py-1.5 rounded-full border border-gray-200/80 text-xs text-gray-600 font-medium"
+             className="mb-6 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 bg-white/90 px-3 sm:px-3.5 py-2 rounded-2xl border border-gray-200/80 text-xs text-gray-600 font-medium max-w-full shadow-sm"
           >
-            <span className="w-2 h-2 rounded-full bg-[#107A65]"></span>
-            <span>Corridors active:</span>
-            <span className="font-semibold text-gray-900">
-              UK Skilled Worker · Canada Express Entry · Germany EU Blue Card
+            <span className="w-2 h-2 rounded-full bg-[#107A65] shrink-0" />
+            <span className="shrink-0">Corridors active</span>
+            <span className="hidden sm:inline text-gray-300">·</span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
+              <CountryFlag isoOrName="gb" title="United Kingdom" size="xs" />
+              UK
             </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
+              <CountryFlag isoOrName="ca" title="Canada" size="xs" />
+              Canada
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
+              <CountryFlag isoOrName="de" title="Germany" size="xs" />
+              Germany
+            </span>
+            <span className="text-gray-400 font-medium">+9 more</span>
           </motion.div>
 
           <div className="mb-6">
@@ -84,7 +100,7 @@ export function Hero() {
               delay={50}
               animateBy="words"
               direction="top"
-              className="text-4xl sm:text-5xl lg:text-[64px] leading-[1.08] font-extrabold text-gray-900 tracking-[-0.04em] font-display text-center"
+              className="text-[2rem] sm:text-5xl lg:text-[64px] leading-[1.1] font-semibold text-[var(--hidi-slate)] tracking-[-0.03em] font-display text-center"
             />
           </div>
 
