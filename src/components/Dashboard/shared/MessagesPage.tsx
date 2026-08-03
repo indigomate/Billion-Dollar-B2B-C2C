@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   fetchConversations,
+  fetchEarners,
   fetchMessages,
   sendMessage,
   startConversation,
@@ -27,6 +28,10 @@ export function MessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [otherIdInput, setOtherIdInput] = useState("");
+  const [earners, setEarners] = useState<
+    { id: string; full_name: string; current_company?: string | null }[]
+  >([]);
+  const [selectedEarner, setSelectedEarner] = useState("");
 
   const loadConvos = useCallback(async () => {
     setLoading(true);
@@ -46,6 +51,9 @@ export function MessagesPage() {
 
   useEffect(() => {
     loadConvos();
+    fetchEarners()
+      .then(setEarners)
+      .catch(() => setEarners([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -79,10 +87,12 @@ export function MessagesPage() {
 
   const startNew = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!otherIdInput.trim()) return;
+    const target = selectedEarner || otherIdInput.trim();
+    if (!target) return;
     try {
-      const c = await startConversation(otherIdInput.trim());
+      const c = await startConversation(target);
       setOtherIdInput("");
+      setSelectedEarner("");
       setActiveId(c.id);
       await loadConvos();
     } catch (err: any) {
@@ -96,28 +106,43 @@ export function MessagesPage() {
     <div>
       <PageHeader
         title="Messages"
-        description="In-app chat with earners, seekers, and legal partners. Meet links still work for live calls."
+        description="Chat with earners from the directory, or continue an existing thread."
       />
 
       <DataState loading={loading} error={error} onRetry={loadConvos}>
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 min-h-[420px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 min-h-[420px]">
           <aside className="bg-white border border-[var(--hidi-border)] rounded-2xl p-3 flex flex-col">
-            <form onSubmit={startNew} className="flex gap-2 mb-3">
-              <input
-                value={otherIdInput}
-                onChange={(e) => setOtherIdInput(e.target.value)}
-                placeholder="User ID to message"
-                className="flex-1 px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
-              />
-              <button
-                type="submit"
-                className="px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer"
+            <form onSubmit={startNew} className="space-y-2 mb-3">
+              <select
+                value={selectedEarner}
+                onChange={(e) => setSelectedEarner(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
               >
-                New
-              </button>
+                <option value="">Message an earner…</option>
+                {earners.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.full_name}
+                    {e.current_company ? ` · ${e.current_company}` : ""}
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <input
+                  value={otherIdInput}
+                  onChange={(e) => setOtherIdInput(e.target.value)}
+                  placeholder="Or paste user ID"
+                  className="flex-1 px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer"
+                >
+                  New
+                </button>
+              </div>
             </form>
             {conversations.length === 0 ? (
-              <EmptyState title="No conversations" description="Message a guide from Consultations." />
+              <EmptyState title="No conversations" description="Pick an earner above to start." />
             ) : (
               <ul className="space-y-1 overflow-y-auto flex-1">
                 {conversations.map((c) => (

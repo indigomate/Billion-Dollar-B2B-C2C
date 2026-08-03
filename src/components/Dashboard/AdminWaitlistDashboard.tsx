@@ -221,6 +221,12 @@ export function AdminWaitlistDashboard() {
         </div>
         <div className="flex items-center gap-3">
           <button
+            onClick={() => navigate("/admin/verification")}
+            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] transition-colors"
+          >
+            Verification
+          </button>
+          <button
             onClick={() => navigate("/admin/payouts")}
             className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] transition-colors"
           >
@@ -549,7 +555,37 @@ export function AdminWaitlistDashboard() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <button
-                          onClick={() => alert(`📩 Sending priority invitation invite to ${entry.email}...`)}
+                          onClick={async () => {
+                            try {
+                              const token = await auth.currentUser?.getIdToken();
+                              const res = await fetch(getApiUrl("/api/waitlist/invite"), {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": "application/json",
+                                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                },
+                                body: JSON.stringify({
+                                  email: entry.email,
+                                  full_name: entry.full_name,
+                                  role: entry.role,
+                                  target_role: entry.target_role,
+                                  target_company: entry.target_company,
+                                }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (!res.ok) {
+                                alert(data?.error || `Invite failed for ${entry.email}`);
+                                return;
+                              }
+                              alert(
+                                data.inviteCode
+                                  ? `Invite sent to ${entry.email}\nCode: ${data.inviteCode}`
+                                  : `Invite sent to ${entry.email}`
+                              );
+                            } catch (e: any) {
+                              alert(e?.message || "Invite failed");
+                            }
+                          }}
                           className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
                         >
                           Invite

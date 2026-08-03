@@ -10,11 +10,24 @@ import {
   getWaitlistCountsFromDb,
   insertWaitlistEntry,
   listWaitlistEntries,
+  markWaitlistInvited,
+  ensureWaitlistForInvite,
+  redeemWaitlistInvite,
+  getWaitlistByInviteCode,
 } from "../lib/data-plane";
 import { enqueueWelcome } from "../lib/queue";
 import { createApiRateLimiter } from "../lib/rate-limit";
+import crypto from "crypto";
 
 const router = Router();
+
+function appBaseUrl() {
+  return (process.env.APP_URL || process.env.FRONTEND_URL || "https://hidijobs.com").replace(/\/$/, "");
+}
+
+function makeInviteCode() {
+  return crypto.randomBytes(4).toString("hex").toUpperCase();
+}
 
 const waitlistJoinLimiter = createApiRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -161,15 +174,26 @@ router.post("/invite", requireAdmin, async (req: AuthenticatedRequest, res: Resp
     const userTargetRole = target_role || "your target role";
     const userTargetCompany = target_company || "your target company";
 
+    await ensureWaitlistForInvite({
+      email: sanitizedEmail,
+      fullName: sanitizedName,
+      role: userRole,
+    });
+    const inviteCode = makeInviteCode();
+    await markWaitlistInvited(sanitizedEmail, inviteCode);
+
+    const signupUrl = `${appBaseUrl()}/signup?code=${inviteCode}&email=${encodeURIComponent(sanitizedEmail)}`;
     const subject = `You're invited — HIDI priority access is open`;
     const body = `Dear ${sanitizedName},
 
 You have a priority invitation to HIDI.
 
-Your waitlist profile (${userRole}) targeting ${userTargetRole} at ${userTargetCompany} is ready for the next step.
+Your waitlist profile (${userRole}) targeting ${userTargetRole} at ${userTargetCompany} is ready.
 
-Open HIDI and sign in with this email to claim your place:
-https://hidijobs.com/dashboard
+Use this invite code: ${inviteCode}
+
+Create your account here:
+${signupUrl}
 
 If you have any trouble signing in, reply to this email and our team will help.
 
@@ -189,6 +213,7 @@ If you have any trouble signing in, reply to this email and our team will help.
         await getFirestore(adminApp).collection("email_logs").add({
           ...emailLog,
           type: "priority_invite",
+          invite_code: inviteCode,
           invited_by: req.user?.email || "",
         });
       }
@@ -201,14 +226,61 @@ If you have any trouble signing in, reply to this email and our team will help.
         success: false,
         error: emailLog.error || "Invite email failed. Verify SendGrid sender identity.",
         emailLog,
+        inviteCode,
+        signupUrl,
       });
     }
 
-    res.json({ success: true, emailLog });
+    res.json({ success: true, emailLog, inviteCode, signupUrl });
   } catch (error: any) {
     console.error("Priority invite email error:", error);
     res.status(500).json({ error: error?.message || "Failed to send invite" });
   }
+});
+
+router.get("/invite/validate", async (req: Request, res: Response) => {
+  try {
+    const code = String(req.query.code || "").trim();
+    if (!code) return res.status(400).json({ valid: false, error: "code required" });
+    const entry = await getWaitlistByInviteCode(code);
+    if (!entry) return res.json({ valid: false });
+    res.json({
+      valid: true,
+      email: entry.email,
+      full_name: entry.fullName,
+      role: entry.role,
+      status: entry.status,
+    });
+  } catch (error: any) {
+    res.status(500).json({ valid: false, error: error?.message || "Validate failed" });
+  }
+});
+
+router.post("/invite/redeem", async (req: Request, res: Response) => {
+  try {
+    const code = String(req.body?.code || "").trim();
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
+    if (!code) return res.status(400).json({ ok: false, error: "code required" });
+    const result = await redeemWaitlistInvite(code, email);
+    if (!result.ok) {
+      return res.status(400).json({ ok: false, error: result.reason });
+    }
+    res.json({
+      ok: true,
+      already: result.already,
+      email: result.entry.email,
+      role: result.entry.role,
+      full_name: result.entry.fullName,
+    });
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Redeem failed" });
+  }
+});
+
+/** Open signup is allowed when OPEN_SIGNUP=true, otherwise invite code required */
+router.get("/signup-policy", (_req: Request, res: Response) => {
+  const open = process.env.OPEN_SIGNUP === "true" || process.env.VITE_OPEN_SIGNUP === "true";
+  res.json({ openSignup: open, inviteRequired: !open });
 });
 
 router.post("/session-confirmation", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {

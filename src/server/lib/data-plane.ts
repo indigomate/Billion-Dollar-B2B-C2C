@@ -333,6 +333,65 @@ export async function listWaitlistEntries(limit = 500) {
   return db.select().from(waitlist).orderBy(desc(waitlist.createdAt)).limit(Math.min(limit, 2000));
 }
 
+export async function markWaitlistInvited(email: string, inviteCode: string) {
+  const [row] = await db
+    .update(waitlist)
+    .set({
+      status: "invited",
+      inviteCode,
+      invitedAt: new Date(),
+    })
+    .where(eq(waitlist.email, email.trim().toLowerCase()))
+    .returning();
+  return row || null;
+}
+
+export async function getWaitlistByInviteCode(code: string) {
+  const rows = await db
+    .select()
+    .from(waitlist)
+    .where(eq(waitlist.inviteCode, code.trim().toUpperCase()))
+    .limit(1);
+  return rows[0] || null;
+}
+
+export async function redeemWaitlistInvite(code: string, email?: string) {
+  const row = await getWaitlistByInviteCode(code);
+  if (!row) return { ok: false as const, reason: "invalid" as const };
+  if (email && row.email !== email.trim().toLowerCase()) {
+    return { ok: false as const, reason: "email_mismatch" as const };
+  }
+  if (row.status === "redeemed") {
+    return { ok: true as const, entry: row, already: true as const };
+  }
+  const [updated] = await db
+    .update(waitlist)
+    .set({ status: "redeemed" })
+    .where(eq(waitlist.id, row.id))
+    .returning();
+  return { ok: true as const, entry: updated || row, already: false as const };
+}
+
+export async function ensureWaitlistForInvite(opts: {
+  email: string;
+  fullName?: string;
+  role?: string;
+}) {
+  const email = opts.email.trim().toLowerCase();
+  const existing = await db.select().from(waitlist).where(eq(waitlist.email, email)).limit(1);
+  if (existing[0]) return existing[0];
+  const [row] = await db
+    .insert(waitlist)
+    .values({
+      email,
+      fullName: opts.fullName || null,
+      role: opts.role || "seeker",
+      status: "pending",
+    })
+    .returning();
+  return row;
+}
+
 export async function listActiveBlueprints(opts: {
   limit: number;
   cursor?: string;
@@ -849,6 +908,71 @@ export async function submitVerification(opts: {
     })
     .returning();
   return row;
+}
+
+export async function listPendingVerifications(limit = 100) {
+  return db
+    .select({
+      id: verificationSubmissions.id,
+      earnerId: verificationSubmissions.earnerId,
+      linkedinUrl: verificationSubmissions.linkedinUrl,
+      cvDocumentUrl: verificationSubmissions.cvDocumentUrl,
+      calendlyUrl: verificationSubmissions.calendlyUrl,
+      bio: verificationSubmissions.bio,
+      status: verificationSubmissions.status,
+      reviewerNotes: verificationSubmissions.reviewerNotes,
+      createdAt: verificationSubmissions.createdAt,
+      fullName: profiles.fullName,
+      email: profiles.email,
+    })
+    .from(verificationSubmissions)
+    .leftJoin(profiles, eq(verificationSubmissions.earnerId, profiles.id))
+    .where(eq(verificationSubmissions.status, "pending"))
+    .orderBy(desc(verificationSubmissions.createdAt))
+    .limit(Math.min(limit, 200));
+}
+
+export async function reviewVerification(opts: {
+  id: string;
+  status: "approved" | "rejected";
+  reviewerNotes?: string;
+}) {
+  const [row] = await db
+    .update(verificationSubmissions)
+    .set({
+      status: opts.status,
+      reviewerNotes: opts.reviewerNotes || null,
+      updatedAt: new Date(),
+    })
+    .where(eq(verificationSubmissions.id, opts.id))
+    .returning();
+  if (!row) return null;
+
+  if (opts.status === "approved") {
+    await db
+      .update(profiles)
+      .set({
+        profileVerified: true,
+        badgeVisible: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(profiles.id, row.earnerId));
+  } else {
+    await db
+      .update(profiles)
+      .set({
+        profileVerified: false,
+        badgeVisible: false,
+        updatedAt: new Date(),
+      })
+      .where(eq(profiles.id, row.earnerId));
+  }
+  return row;
+}
+
+export async function releaseEscrowForEngagement(engagementId: string) {
+  const publicId = `eng_${engagementId}`;
+  return releaseEscrowRecord(publicId);
 }
 
 export async function listEntitlementsDetailed(seekerId: string) {

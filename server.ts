@@ -15,6 +15,7 @@ import walletRouter from "./src/server/routes/wallet";
 import payoutsRouter from "./src/server/routes/payouts";
 import inquiriesRouter, { verificationRouter } from "./src/server/routes/inquiries";
 import chatRouter from "./src/server/routes/chat";
+import uploadsRouter from "./src/server/routes/uploads";
 import { startJobWorker } from "./src/server/lib/queue";
 import { createApiRateLimiter } from "./src/server/lib/rate-limit";
 
@@ -148,6 +149,7 @@ app.use("/api/payouts", payoutsRouter);
 app.use("/api/inquiries", inquiriesRouter);
 app.use("/api/verification", verificationRouter);
 app.use("/api/chat", chatRouter);
+app.use("/api/uploads", uploadsRouter);
 app.use("/api/email", authRouter);
 app.use("/api/webhooks", billingRouter);
 
