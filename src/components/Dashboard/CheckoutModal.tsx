@@ -229,7 +229,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isProcessing, blueprint, billingLive, payMode, unlockPrice]);
+  }, [isProcessing, payMode]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

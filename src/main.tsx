@@ -55,5 +55,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       console.warn('[HIDI PWA] Service worker registration skipped:', err);
     });
   });
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
 }
 

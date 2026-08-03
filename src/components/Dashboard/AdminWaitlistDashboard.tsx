@@ -73,19 +73,11 @@ export function AdminWaitlistDashboard() {
     }
     setError("");
     try {
-      console.log("AdminWaitlistDashboard [Table Verification]: Querying waitlist on Firebase...");
-      
-      // Proceed to get the entries from db-service (which handles Firebase beautifully)
       const data = await getWaitlistEntries();
       setEntries(data);
       setDiagnostics(getDbDiagnostics());
       await fetchEmailLogs();
     } catch (err: any) {
-      console.error("AdminWaitlistDashboard [Data Fetching Exception Caught]:", {
-        message: err.message || String(err),
-        stack: err.stack,
-        errorObject: err
-      });
       setError(err.message || "Failed to retrieve waitlist entries.");
     } finally {
       setLoading(false);

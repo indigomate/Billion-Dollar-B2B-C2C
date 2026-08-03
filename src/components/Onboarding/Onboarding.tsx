@@ -909,10 +909,12 @@ export function Onboarding() {
       email: updated.email || authEmail || 'user@hidi.io',
       role: role || 'seeker',
       onboardingData: updated,
+      isFirstTimeOnboarding: false,
       createdAt: new Date().toISOString()
     };
 
     localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+    window.dispatchEvent(new Event('hidi_auth_change'));
 
     if (authUid) {
       try {
