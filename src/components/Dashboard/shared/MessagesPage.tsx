@@ -33,6 +33,7 @@ export function MessagesPage() {
   >([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [otherIdInput, setOtherIdInput] = useState("");
   const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
   const [selectedPerson, setSelectedPerson] = useState("");
@@ -40,9 +41,11 @@ export function MessagesPage() {
   const role = profile?.role || "seeker";
   const isSeeker = role === "seeker";
 
-  const loadConvos = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadConvos = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const list = await fetchConversations();
       setConversations(list);
@@ -50,9 +53,9 @@ export function MessagesPage() {
       if (fromQuery) setActiveId(fromQuery);
       else if (!activeId && list[0]) setActiveId(list[0].id);
     } catch (e: any) {
-      setError(e?.message || "Failed to load messages");
+      if (!opts?.silent) setError(e?.message || "Failed to load messages");
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, [searchParams, activeId]);
 
@@ -122,13 +125,14 @@ export function MessagesPage() {
     e.preventDefault();
     if (!activeId || !draft.trim()) return;
     setSending(true);
+    setSendError(null);
     try {
       await sendMessage(activeId, draft.trim());
       setDraft("");
       setMessages(await fetchMessages(activeId));
-      await loadConvos();
+      await loadConvos({ silent: true });
     } catch (err: any) {
-      setError(err?.message || "Send failed");
+      setSendError(err?.message || "Send failed");
     } finally {
       setSending(false);
     }
@@ -273,6 +277,9 @@ export function MessagesPage() {
                     Send
                   </button>
                 </form>
+                {sendError ? (
+                  <p className="mt-2 text-xs font-medium text-red-600">{sendError}</p>
+                ) : null}
               </>
             ) : (
               <EmptyState title="Select a conversation" description="Choose a thread on the left." />
