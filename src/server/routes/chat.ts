@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import {
+  ensureProfileStub,
   getConversationById,
   getOrCreateConversation,
   getProfileById,
@@ -50,7 +51,15 @@ router.post("/conversations", authenticateToken, async (req: AuthenticatedReques
     if (!other_user_id || other_user_id === uid) {
       return res.status(400).json({ error: "other_user_id is required" });
     }
-    const other = await getProfileById(String(other_user_id));
+    let other = await getProfileById(String(other_user_id));
+    if (!other) {
+      await ensureProfileStub({
+        id: String(other_user_id),
+        email: `${String(other_user_id)}@hidijobs.local`,
+        fullName: "HIDI User",
+      });
+      other = await getProfileById(String(other_user_id));
+    }
     if (!other) return res.status(404).json({ error: "User not found" });
 
     const row = await getOrCreateConversation({

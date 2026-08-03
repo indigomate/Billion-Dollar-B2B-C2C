@@ -112,7 +112,7 @@ if (process.env.NODE_ENV === "production") {
   );
 }
 
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (req, res) => {
   res.json({

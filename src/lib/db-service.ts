@@ -250,17 +250,15 @@ export async function updateMilestoneAndFeedback(
 }
 
 export async function fetchMyBlueprints(): Promise<IntakeBlueprint[]> {
-  try {
-    const res = await fetch(getApiUrl('/api/marketplace/blueprints?mine=1&limit=100'), {
-      headers: await requireAuthHeaders(false),
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data.blueprints) ? data.blueprints : [];
-  } catch (error) {
-    console.error('Failed to fetch my blueprints:', error);
-    return [];
+  const res = await fetch(getApiUrl('/api/marketplace/blueprints?mine=1&limit=100'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to load your blueprints');
   }
+  const data = await res.json();
+  return Array.isArray(data.blueprints) ? data.blueprints : [];
 }
 
 export async function archiveMyBlueprint(blueprintId: string): Promise<void> {

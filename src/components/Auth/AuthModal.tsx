@@ -177,6 +177,10 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         throw new Error("Unable to establish a secure Firebase session.");
       }
 
+      // Drop any prior admin/offline session so Firebase ID token is used
+      localStorage.removeItem('hidi_api_token');
+      localStorage.removeItem('hidi_mock_user');
+
       const activeUid = firebaseUser.uid;
       
       // Dispatch auth change event for global sync
