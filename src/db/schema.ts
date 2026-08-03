@@ -242,6 +242,9 @@ export const waitlist = pgTable(
     firmName: text('firm_name'),
     barNumber: text('bar_number'),
     jurisdiction: text('jurisdiction'),
+    status: text('status').notNull().default('pending'), // pending | invited | redeemed
+    inviteCode: text('invite_code'),
+    invitedAt: timestamp('invited_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [

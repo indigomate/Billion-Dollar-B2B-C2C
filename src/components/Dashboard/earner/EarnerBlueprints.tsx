@@ -5,6 +5,8 @@ import {
   fetchMyBlueprints,
   uploadBlueprint,
 } from "../../../lib/db-service";
+import { getApiUrl } from "../../../lib/api-config";
+import { auth } from "../../../lib/supabaseClient";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function EarnerBlueprints() {
@@ -13,6 +15,7 @@ export function EarnerBlueprints() {
   const [items, setItems] = useState<IntakeBlueprint[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState({
     role_title: "",
     company_name: "",
@@ -37,6 +40,39 @@ export function EarnerBlueprints() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const onFile = async (file: File | null) => {
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      const dataBase64 = btoa(binary);
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(getApiUrl("/api/uploads"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          dataBase64,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Upload failed");
+      setForm((f) => ({ ...f, blueprint_document_url: data.url }));
+    } catch (e: any) {
+      setError(e?.message || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,11 +163,24 @@ export function EarnerBlueprints() {
             className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
           />
           <input
-            placeholder="Document URL"
+            placeholder="Document URL (or upload below)"
             value={form.blueprint_document_url}
             onChange={(e) => setForm({ ...form, blueprint_document_url: e.target.value })}
             className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm sm:col-span-2"
           />
+          <label className="sm:col-span-2 text-xs font-medium text-gray-600 flex flex-col gap-1.5">
+            Upload blueprint file (PDF / DOC / image, max 8MB)
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
+              onChange={(e) => onFile(e.target.files?.[0] || null)}
+              className="text-sm"
+            />
+            {uploading ? <span className="text-[var(--hidi-teal)]">Uploading…</span> : null}
+            {form.blueprint_document_url && !uploading ? (
+              <span className="text-[10px] text-gray-400 truncate">Attached: {form.blueprint_document_url.slice(0, 80)}…</span>
+            ) : null}
+          </label>
           <textarea
             placeholder="Description"
             value={form.description_text}

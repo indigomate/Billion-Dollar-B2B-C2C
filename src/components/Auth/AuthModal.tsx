@@ -37,6 +37,10 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
   const [isResetLoading, setIsResetLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
+  const [inviteCode, setInviteCode] = useState('');
+  const [openSignup, setOpenSignup] = useState(false);
+  const [inviteHint, setInviteHint] = useState('');
+
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
@@ -44,6 +48,33 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
   useEffect(() => {
     setRole(initialRole);
   }, [initialRole]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const emailParam = params.get('email');
+    if (code) setInviteCode(code.toUpperCase());
+    if (emailParam) setEmail(emailParam);
+    fetch(getApiUrl('/api/waitlist/signup-policy'))
+      .then((r) => r.json())
+      .then((d) => setOpenSignup(Boolean(d?.openSignup)))
+      .catch(() => setOpenSignup(false));
+    if (code) {
+      fetch(getApiUrl(`/api/waitlist/invite/validate?code=${encodeURIComponent(code)}`))
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.valid) {
+            setInviteHint(`Invite verified for ${d.email}`);
+            if (d.email) setEmail(d.email);
+            if (d.role === 'earner' || d.role === 'seeker') setRole(d.role);
+          } else {
+            setInviteHint('Invite code not found');
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isOpen]);
 
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +179,29 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       // Direct Firebase Authentication Settings
       let firebaseUser = null;
       if (mode === 'signup') {
+        const needsInvite = !openSignup;
+        if (needsInvite && !inviteCode.trim()) {
+          setLoginError('An invite code is required. Join the waitlist or use your invitation link.');
+          setAuthPending(false);
+          return;
+        }
+        if (inviteCode.trim()) {
+          const redeemRes = await fetch(getApiUrl('/api/waitlist/invite/redeem'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: inviteCode.trim(), email: email.trim().toLowerCase() }),
+          });
+          const redeemData = await redeemRes.json().catch(() => ({}));
+          if (!redeemRes.ok || !redeemData?.ok) {
+            setLoginError(
+              redeemData?.error === 'email_mismatch'
+                ? 'Invite email does not match this address.'
+                : 'Invalid or expired invite code.'
+            );
+            setAuthPending(false);
+            return;
+          }
+        }
         const userCreds = await createUserWithEmailAndPassword(auth, email, password);
         firebaseUser = userCreds.user;
       } else {
@@ -298,32 +352,111 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                 </button>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">
-                  {mode === 'login' ? 'Admin Access' : 'Private Beta'}
+                  {mode === 'login' ? 'Welcome back' : 'Create your HIDI account'}
                 </h2>
                 <p className="text-sm font-medium text-gray-500">
                   {mode === 'login' 
-                    ? 'Authorized access only. Public login is currently restricted.' 
-                    : 'Waitlist active. Please join the queue to get early access.'}
+                    ? 'Sign in with your HIDI credentials.' 
+                    : openSignup
+                      ? 'Open beta — create a seeker or earner account.'
+                      : 'Invite-only beta. Use your waitlist invite code to register.'}
                 </p>
               </div>
 
               {mode === 'signup' ? (
                 <div className="space-y-6">
-                  <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-100 flex flex-col items-center text-center gap-4">
-                    <CheckCircle2 className="w-10 h-10 text-emerald-600" />
-                    <div className="space-y-1">
-                      <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs">Join the Waitlist</h4>
-                      <p className="text-xs text-emerald-700 leading-relaxed">
-                        We are currently in a 14-day wait period. New seeker and earner accounts are restricted to waitlist priority.
+                  {!openSignup && !inviteCode && (
+                    <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100 text-center space-y-3">
+                      <p className="text-xs text-emerald-800 leading-relaxed">
+                        No invite yet? Join the waitlist — admins send priority invite codes.
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => { onClose(); navigate('/waitlist'); }}
+                        className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all"
+                      >
+                        Go to Waitlist
+                      </button>
                     </div>
+                  )}
+                  <form onSubmit={handleCredentialSubmit} className="space-y-4">
+                    {!openSignup && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Invite code</label>
+                        <input
+                          type="text"
+                          value={inviteCode}
+                          onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                          placeholder="ABCD1234"
+                          className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-bold tracking-widest text-gray-900 focus:outline-hidden uppercase"
+                          required={!openSignup}
+                        />
+                        {inviteHint ? (
+                          <p className="text-[11px] text-emerald-700 font-medium">{inviteHint}</p>
+                        ) : null}
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      {(['seeker', 'earner'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setRole(r)}
+                          className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border ${
+                            role === r
+                              ? 'bg-[#0F2934] text-white border-[#0F2934]'
+                              : 'bg-white text-gray-600 border-gray-200'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Full name</label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Your name"
+                        className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email</label>
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@email.com"
+                        className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-gray-50 border border-gray-200 focus:border-gray-800 rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
+                      />
+                    </div>
+                    {loginError && (
+                      <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl border border-red-100">
+                        {loginError}
+                      </p>
+                    )}
                     <button
-                      onClick={() => { onClose(); navigate('/waitlist'); }}
-                      className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 transition-all shadow-sm"
+                      type="submit"
+                      className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-[#107A65] transition-all"
                     >
-                      Go to Waitlist
+                      Create account
                     </button>
-                  </div>
+                  </form>
                   <div className="text-center">
                     <button 
                       onClick={() => setMode('login')}

@@ -27,6 +27,7 @@ import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
 import { AdminWaitlistDashboard } from "./components/Dashboard/AdminWaitlistDashboard";
 import { AdminPayoutsDashboard } from "./components/Dashboard/AdminPayoutsDashboard";
+import { AdminVerificationDashboard } from "./components/Dashboard/AdminVerificationDashboard";
 import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
@@ -332,6 +333,14 @@ export default function App() {
           element={
             <ProtectedAdminGuard>
               <AdminPayoutsDashboard />
+            </ProtectedAdminGuard>
+          }
+        />
+        <Route
+          path="/admin/verification"
+          element={
+            <ProtectedAdminGuard>
+              <AdminVerificationDashboard />
             </ProtectedAdminGuard>
           }
         />

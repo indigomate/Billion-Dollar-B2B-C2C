@@ -167,23 +167,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               if (!confirmRes.ok) throw new Error('Payment confirmation failed');
             }
           } else {
-            // Fall through to sandbox if checkout not fully configured for this item
-            console.warn('[CHECKOUT] Live checkout unavailable, using sandbox confirm');
-            await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({
-                blueprintId: blueprint?.id,
-                blueprintTitle: blueprint?.title,
-                amount: blueprint?.tokensCost || 49,
-                earnerId: blueprint?.guide || 'marketplace',
-                transactionId: `sandbox_${Date.now()}`,
-                productType: 'blueprint',
-              }),
-            });
+            const errBody = await checkoutRes.json().catch(() => ({}));
+            throw new Error(errBody?.error || 'Live checkout failed. Please try again or contact support.');
           }
         } else {
           const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {

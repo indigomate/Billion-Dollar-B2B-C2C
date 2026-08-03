@@ -28,7 +28,10 @@ type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
 function navForRole(role: DashboardRole, isAdmin: boolean): NavItem[] {
   const adminExtra: NavItem[] = isAdmin
-    ? [{ to: "/admin/waitlist", label: "Waitlist Registry", icon: Users }]
+    ? [
+        { to: "/admin/waitlist", label: "Waitlist Registry", icon: Users },
+        { to: "/admin/verification", label: "Verification Queue", icon: ShieldCheck },
+      ]
     : [];
 
   const messages: NavItem = { to: "/dashboard/messages", label: "Messages", icon: MessageSquare };

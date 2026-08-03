@@ -27,6 +27,7 @@ import {
 } from '../data/countries';
 import { CORRIDORS } from '../data/corridors';
 import { CountryFlag, CountrySelect } from './ui/CountryFlag';
+import { getApiUrl } from '../lib/api-config';
 
 interface CorridorProof {
   id: string;
@@ -144,6 +145,93 @@ const CORRIDOR_PROOFS: CorridorProof[] = [
       { step: '3. Blue Card Minimum Threshold', status: 'Completed', detail: 'Salary contract meets Bundesagentur für Arbeit requirements' },
       { step: '4. RAK Attorney Registration', status: 'Verified', detail: 'Residence title application processed via Berlin RAK counsel' }
     ]
+  },
+  {
+    id: 'in-uk',
+    flag: '🇮🇳',
+    name: 'India',
+    destFlag: '🇬🇧',
+    destName: 'United Kingdom',
+    visaRoute: 'Skilled Worker & Global Talent',
+    verifiedEarner: {
+      name: 'Priya S.',
+      role: 'Staff Software Engineer',
+      company: 'Monzo UK (London)',
+      auditStatus: 'HIDI Verified CoS & Payslip',
+      verifiedSalary: '£92,000 / yr',
+      timeline: 'Offer to visa in 38 Days'
+    },
+    legalPartner: {
+      firm: 'Jenkins & Partners LLP',
+      attorney: 'Sarah Jenkins, Esq.',
+      jurisdiction: 'United Kingdom (SRA Registered)',
+      barId: 'SRA-628491',
+      badge: 'SRA Verified Partner'
+    },
+    milestones: [
+      { step: '1. ISL Role Mapping', status: 'Verified', detail: 'Job description aligned to UK Immigration Salary List' },
+      { step: '2. Sponsor Outreach Pack', status: 'Completed', detail: 'Earner-reviewed cold outreach converted to referral' },
+      { step: '3. CoS Assigned', status: 'Completed', detail: 'Certificate of Sponsorship issued by licensed sponsor' },
+      { step: '4. Visa Filing', status: 'Verified', detail: 'SRA counsel filed UKVI skilled worker application' }
+    ]
+  },
+  {
+    id: 'ph-au',
+    flag: '🇵🇭',
+    name: 'Philippines',
+    destFlag: '🇦🇺',
+    destName: 'Australia',
+    visaRoute: 'Skilled / TSS 482',
+    verifiedEarner: {
+      name: 'Maria L.',
+      role: 'Registered Nurse',
+      company: 'NSW Health (Sydney)',
+      auditStatus: 'HIDI Verified AHPRA & Contract',
+      verifiedSalary: 'A$95,000 / yr',
+      timeline: 'Registration to start in 61 Days'
+    },
+    legalPartner: {
+      firm: 'Pacific Migration Law',
+      attorney: 'James Okonkwo, LL.B.',
+      jurisdiction: 'Australia (Law Society NSW)',
+      barId: 'LSNSW-44102',
+      badge: 'NSW Law Society Partner'
+    },
+    milestones: [
+      { step: '1. AHPRA Pathway Audit', status: 'Verified', detail: 'Nursing credentials mapped to AHPRA registration' },
+      { step: '2. Employer Nomination', status: 'Completed', detail: 'Hospital sponsor nomination lodged' },
+      { step: '3. TSS 482 Grant', status: 'Completed', detail: 'Temporary Skill Shortage visa approved' },
+      { step: '4. Counsel Filing Pack', status: 'Verified', detail: 'Migration agent supervised document set' }
+    ]
+  },
+  {
+    id: 'ng-ie',
+    flag: '🇳🇬',
+    name: 'Nigeria',
+    destFlag: '🇮🇪',
+    destName: 'Ireland',
+    visaRoute: 'Critical Skills Employment Permit',
+    verifiedEarner: {
+      name: 'Chinedu A.',
+      role: 'Data Engineer',
+      company: 'Stripe Ireland (Dublin)',
+      auditStatus: 'HIDI Verified Permit & Contract',
+      verifiedSalary: '€78,000 / yr',
+      timeline: 'Permit issued in 29 Days'
+    },
+    legalPartner: {
+      firm: 'Celtic Counsel Immigration',
+      attorney: 'Aoife Byrne, BL',
+      jurisdiction: 'Ireland (Law Society of Ireland)',
+      barId: 'LSI-22091',
+      badge: 'LSI Verified Counsel'
+    },
+    milestones: [
+      { step: '1. Critical Skills List Match', status: 'Verified', detail: 'Role confirmed on Ireland critical skills occupations' },
+      { step: '2. Employer Permit Sponsorship', status: 'Completed', detail: 'Host company lodged employment permit' },
+      { step: '3. Entry Visa', status: 'Completed', detail: 'D visa / stamp pathway cleared' },
+      { step: '4. Counsel Review', status: 'Verified', detail: 'Bar counsel reviewed permit pack before filing' }
+    ]
   }
 ];
 
@@ -155,7 +243,18 @@ export function InteractiveSandbox() {
   const [originCountry, setOriginCountry] = useState('Nigeria');
   const [destinationCountry, setDestinationCountry] = useState('United Kingdom');
 
+  const [liveBlueprintCount, setLiveBlueprintCount] = useState<number | null>(null);
+
   const activeCorridor = CORRIDOR_PROOFS.find(c => c.id === selectedCorridorId) || CORRIDOR_PROOFS[0];
+
+  useEffect(() => {
+    fetch(getApiUrl('/api/marketplace/blueprints?limit=24'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.blueprints) setLiveBlueprintCount(d.blueprints.length);
+      })
+      .catch(() => setLiveBlueprintCount(null));
+  }, []);
 
   useEffect(() => {
     const match = CORRIDORS.find(
@@ -204,10 +303,12 @@ export function InteractiveSandbox() {
           : yearsExperience >= 4
             ? 'Mid-level corridor — sponsorship pathways available'
             : 'Early-career — Opportunity Card / category draws recommended',
-      blueprints: Math.max(
-        1,
-        Math.round(yearsExperience / 2) + (targetTrack === 'tech' ? 2 : 1) + Math.min(2, corridorCount)
-      ),
+      blueprints:
+        liveBlueprintCount ??
+        Math.max(
+          1,
+          Math.round(yearsExperience / 2) + (targetTrack === 'tech' ? 2 : 1) + Math.min(2, corridorCount)
+        ),
     };
   })();
 

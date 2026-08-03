@@ -4,6 +4,7 @@ import {
   archiveBlueprint,
   createBlueprint,
   createEngagement,
+  createEscrowRecord,
   ensureProfileStub,
   getEarnerEarningsSummary,
   getProfileById,
@@ -12,6 +13,7 @@ import {
   listEntitlementsDetailed,
   listPublicEarners,
   listSavedBlueprints,
+  releaseEscrowForEngagement,
   saveBlueprint,
   unsaveBlueprint,
   updateEngagementMilestone,
@@ -204,6 +206,23 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       pipelineStage: pipeline_stage,
     });
 
+    // Hold consultation fee in escrow (70/30 split)
+    const amountCents = Math.max(0, Math.round(Number(req.body?.amount_cents || 5000)));
+    const earnerPayout = Math.round(amountCents * 0.7);
+    const platformFee = amountCents - earnerPayout;
+    try {
+      await createEscrowRecord({
+        publicId: `eng_${row.id}`,
+        guideId: earner_id,
+        seekerId,
+        amountCents,
+        earnerPayoutCents: earnerPayout,
+        platformFeeCents: platformFee,
+      });
+    } catch (escrowErr) {
+      console.warn("[MARKET] escrow hold skipped:", escrowErr);
+    }
+
     res.status(201).json({
       engagement_id: row.id,
       seeker_id: row.seekerId,
@@ -214,6 +233,7 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       milestone_status: row.milestoneStatus,
       pipeline_stage: row.pipelineStage,
       created_at: row.createdAt,
+      escrow_public_id: `eng_${row.id}`,
     });
   } catch (err: any) {
     console.error("[MARKET] create engagement failed:", err);
@@ -246,6 +266,21 @@ router.patch(
         status,
       });
       if (!row) return res.status(404).json({ error: "Engagement not found" });
+
+      const completed =
+        status === "completed" ||
+        milestone_status === "completed" ||
+        pipeline_stage === "visa_approved" ||
+        pipeline_stage === "relocation";
+      let escrow: unknown = null;
+      if (completed) {
+        try {
+          escrow = await releaseEscrowForEngagement(row.id);
+        } catch (e) {
+          console.warn("[MARKET] escrow release skipped:", e);
+        }
+      }
+
       res.json({
         engagement_id: row.id,
         milestone_status: row.milestoneStatus,
@@ -253,6 +288,7 @@ router.patch(
         status: row.status,
         review_stars: row.reviewStars,
         review_text_feedback: row.reviewTextFeedback,
+        escrow,
       });
     } catch (err: any) {
       console.error("[MARKET] update engagement failed:", err);

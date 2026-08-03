@@ -1,11 +1,13 @@
 import { Router, Response } from "express";
-import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
+import { authenticateToken, AuthenticatedRequest, requireAdmin } from "../middleware/auth";
 import {
   createInquiry,
   getInquiryById,
   getLatestVerification,
   getProfileById,
   listInquiriesForUser,
+  listPendingVerifications,
+  reviewVerification,
   submitVerification,
   updateInquiryStatus,
 } from "../lib/data-plane";
@@ -198,6 +200,56 @@ verificationRouter.post(
     } catch (err: any) {
       console.error("[VERIFICATION] submit failed:", err);
       res.status(500).json({ error: err?.message || "Failed to submit verification" });
+    }
+  }
+);
+
+verificationRouter.get(
+  "/admin/pending",
+  requireAdmin,
+  async (_req: AuthenticatedRequest, res: Response) => {
+    try {
+      const rows = await listPendingVerifications();
+      res.json({
+        submissions: rows.map((r) => ({
+          id: r.id,
+          earner_id: r.earnerId,
+          full_name: r.fullName,
+          email: r.email,
+          linkedin_url: r.linkedinUrl,
+          cv_document_url: r.cvDocumentUrl,
+          calendly_url: r.calendlyUrl,
+          bio: r.bio,
+          status: r.status,
+          created_at: r.createdAt,
+        })),
+      });
+    } catch (err: any) {
+      console.error("[VERIFICATION] admin list failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to list verifications" });
+    }
+  }
+);
+
+verificationRouter.patch(
+  "/admin/:id",
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const status = String(req.body?.status || "");
+      if (status !== "approved" && status !== "rejected") {
+        return res.status(400).json({ error: "status must be approved or rejected" });
+      }
+      const row = await reviewVerification({
+        id: req.params.id,
+        status,
+        reviewerNotes: req.body?.reviewer_notes,
+      });
+      if (!row) return res.status(404).json({ error: "Submission not found" });
+      res.json({ id: row.id, status: row.status, earner_id: row.earnerId });
+    } catch (err: any) {
+      console.error("[VERIFICATION] review failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to review verification" });
     }
   }
 );
