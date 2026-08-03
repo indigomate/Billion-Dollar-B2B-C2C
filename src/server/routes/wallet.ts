@@ -83,6 +83,13 @@ const TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
 /** Sandbox / beta wallet top-up — credits ledger so seekers can fund purchases. */
 router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const allowTopup = process.env.ALLOW_WALLET_TOPUP !== "false";
+    if (!allowTopup) {
+      return res.status(403).json({
+        error: "Wallet top-up is disabled. Use card checkout or contact support.",
+      });
+    }
+
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
     const gate = await requireSeeker(uid);

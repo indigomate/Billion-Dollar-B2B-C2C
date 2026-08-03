@@ -6,7 +6,8 @@ import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendP
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
 import { getApiUrl } from '../../lib/api-config';
-import { HidiLogo } from '../ui/HidiLogo';
+import { isAdminEmail } from '../../lib/admin';
+import { HidiLogo } from "../ui/HidiLogo";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -14,8 +15,6 @@ interface AuthModalProps {
   initialMode?: 'login' | 'signup';
   initialRole?: 'seeker' | 'earner' | 'legal_partner';
 }
-
-const ADMIN_EMAILS = new Set(['judymissi@gmail.com', 'tjsgamerspro1@gmail.com']);
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
   const { setAuthPending } = useAuth();
@@ -110,7 +109,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
     try {
       // Intercept administrator accounts — credentials verified server-side
       const lowerEmail = email.trim().toLowerCase();
-      if (ADMIN_EMAILS.has(lowerEmail)) {
+      if (isAdminEmail(lowerEmail)) {
         try {
           const loginRes = await fetch(getApiUrl('/api/account/admin-login'), {
             method: 'POST',
@@ -131,7 +130,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
           window.dispatchEvent(new Event('hidi_auth_change'));
           onClose();
           setAuthPending(false);
-          navigate('/admin/waitlist');
+          // Let auth context sync before admin guard runs
+          setTimeout(() => navigate('/admin/waitlist'), 50);
           return;
         } catch (adminErr: any) {
           setLoginError(adminErr?.message || 'Admin login failed');

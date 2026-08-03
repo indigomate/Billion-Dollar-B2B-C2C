@@ -1,5 +1,5 @@
 import { getApiUrl } from './api-config';
-import { auth } from './supabaseClient';
+import { requireBearerHeaders } from './auth-token';
 
 export interface LiveJob {
   id: string;
@@ -19,12 +19,7 @@ export interface LiveJob {
 }
 
 async function authHeaders(): Promise<HeadersInit> {
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error('Sign in required');
-  return {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json',
-  };
+  return requireBearerHeaders();
 }
 
 export async function fetchLiveJobs(params?: {

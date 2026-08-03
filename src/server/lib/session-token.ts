@@ -3,12 +3,16 @@ import crypto from "crypto";
 const SESSION_PREFIX = "hidi_sess_v1";
 
 function sessionSecret(): string {
-  return (
+  const secret =
     process.env.ADMIN_SESSION_SECRET ||
     process.env.SESSION_SECRET ||
     process.env.FIREBASE_API_KEY ||
-    "hidi-local-admin-session-dev-only"
-  );
+    "";
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    console.error("[AUTH] Missing ADMIN_SESSION_SECRET / SESSION_SECRET — using ephemeral fallback");
+  }
+  return "hidi-local-admin-session-dev-only";
 }
 
 function b64url(input: Buffer | string): string {

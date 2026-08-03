@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
 import { getApiUrl } from '../../lib/api-config';
+import { getBearerToken } from '../../lib/auth-token';
 import { 
   Check, 
   ChevronRight, 
@@ -915,7 +916,7 @@ export function Onboarding() {
 
     if (authUid) {
       try {
-        const token = await auth.currentUser?.getIdToken();
+        const token = await getBearerToken();
         if (token) {
           await fetch(getApiUrl('/api/account/me'), {
             method: 'PATCH',
