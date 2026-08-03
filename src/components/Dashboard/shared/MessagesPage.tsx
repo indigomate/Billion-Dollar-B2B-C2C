@@ -127,15 +127,20 @@ export function MessagesPage() {
                 ))}
               </select>
               <div className="flex gap-2">
-                <input
-                  value={otherIdInput}
-                  onChange={(e) => setOtherIdInput(e.target.value)}
-                  placeholder="Or paste user ID"
-                  className="flex-1 px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
-                />
+                <details className="flex-1 group">
+                  <summary className="text-[10px] text-gray-400 cursor-pointer list-none py-1">
+                    Advanced: paste user ID
+                  </summary>
+                  <input
+                    value={otherIdInput}
+                    onChange={(e) => setOtherIdInput(e.target.value)}
+                    placeholder="User ID"
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
+                  />
+                </details>
                 <button
                   type="submit"
-                  className="px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer"
+                  className="px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer self-end"
                 >
                   New
                 </button>

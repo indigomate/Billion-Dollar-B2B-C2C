@@ -85,7 +85,7 @@ export function SeekerPipeline() {
         empty={
           <EmptyState
             title="No active pipeline"
-            description="Book a consultation with an earner to start tracking your placement stages."
+            description="Book a consultation from Consultations to start tracking your placement stages with an earner. Engaged seekers you own appear here automatically."
           />
         }
       >

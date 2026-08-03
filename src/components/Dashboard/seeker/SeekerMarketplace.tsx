@@ -11,6 +11,7 @@ import {
 } from "../../../lib/db-service";
 import { CheckoutModal } from "../CheckoutModal";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
+import { navigate } from "../../../App";
 
 export function SeekerMarketplace() {
   const { profile, refreshProfile } = useAuth();
@@ -206,7 +207,7 @@ export function SeekerMarketplace() {
         onPaymentSuccess={async () => {
           setCheckoutBp(null);
           await refreshProfile();
-          load();
+          navigate("/dashboard/library");
         }}
       />
     </div>

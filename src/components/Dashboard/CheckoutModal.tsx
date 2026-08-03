@@ -316,20 +316,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <Check className="w-8 h-8 stroke-[3]" />
                   </div>
                   <div className="space-y-2">
-                    <h4 className="text-xl font-bold text-gray-900">Payment Confirmed</h4>
+                    <h4 className="text-xl font-bold text-gray-900">
+                      {billingLive ? "Payment Confirmed" : "Sandbox purchase recorded"}
+                    </h4>
                     <p className="text-sm font-semibold text-emerald-600 uppercase tracking-wider flex items-center justify-center gap-1.5">
                       <Sparkles className="w-4 h-4" />
                       Blueprint Access Unlocked Successfully!
                     </p>
                     <p className="text-xs text-gray-500 max-w-sm leading-relaxed mx-auto mt-2">
-                      Your transactional record was synchronized with HIDI billing. You can now access the full application guides, resumes, and interview strategies.
+                      {billingLive
+                        ? "Your transactional record was synchronized with HIDI billing. Open your library to access guides, resumes, and interview strategies."
+                        : "This was a sandbox checkout — no real charge was made. Your blueprint is unlocked in the library for testing."}
                     </p>
                   </div>
                   <button
                     onClick={handleSuccessClose}
                     className="mt-4 px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold uppercase tracking-widest transition-all shadow-md shadow-emerald-500/15 cursor-pointer"
                   >
-                    Launch Unlocked Blueprint
+                    Open My Library
                   </button>
                 </motion.div>
               ) : isProcessing ? (
@@ -389,6 +393,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               ) : (
                 /* Sandbox Card Input View */
                 <form onSubmit={handleSubmit} className="space-y-6">
+                  <div className="p-3.5 bg-amber-50 border border-amber-100 rounded-xl text-amber-900 text-xs font-semibold leading-relaxed">
+                    Sandbox mode — this form simulates checkout only. No real payment is charged. Use any card digits to continue.
+                  </div>
                   {errorMessage && (
                     <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

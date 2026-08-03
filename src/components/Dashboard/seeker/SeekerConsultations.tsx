@@ -184,12 +184,17 @@ export function SeekerConsultations() {
             </option>
           ))}
         </select>
-        <input
-          value={schedulingUrl}
-          onChange={(e) => setSchedulingUrl(e.target.value)}
-          placeholder="Scheduling / Meet URL (optional)"
-          className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
-        />
+        <div className="sm:col-span-2 space-y-1.5">
+          <input
+            value={schedulingUrl}
+            onChange={(e) => setSchedulingUrl(e.target.value)}
+            placeholder="Paste Google Meet or Calendly link (optional)"
+            className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+          />
+          <p className="text-[11px] text-gray-500">
+            Prefer in-app chat? Book without a link, then use Message on the earner card.
+          </p>
+        </div>
         <button
           type="submit"
           disabled={submitting || !selectedEarnerId}
@@ -248,8 +253,9 @@ export function SeekerConsultations() {
               <div>
                 <p className="text-sm font-semibold">{eng.booking_type || "Consultation"}</p>
                 <p className="text-xs text-gray-500 mt-1">
-                  Earner: {eng.earner_id.slice(0, 12)}… · Stage:{" "}
-                  {eng.pipeline_stage || eng.milestone_status}
+                  {eng.earner_name || eng.earner_company || "Earner"}
+                  {eng.earner_company && eng.earner_name ? ` · ${eng.earner_company}` : ""}
+                  {" · "}Stage: {eng.pipeline_stage || eng.milestone_status}
                 </p>
               </div>
               <button

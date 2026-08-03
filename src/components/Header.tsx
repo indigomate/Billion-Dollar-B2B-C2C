@@ -64,10 +64,49 @@ export function Header() {
 
           {/* Nav Desktop */}
           <nav className="hidden lg:flex items-center gap-8 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
-            <a id="nav-link-how-it-works" href="#how-it-works" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">How it Works</a>
-            <a id="nav-link-explore" href="#explore" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Explore Paths</a>
+            <button
+              type="button"
+              id="nav-link-how-it-works"
+              onClick={() => {
+                if (window.location.pathname === "/" || window.location.pathname === "") {
+                  document.querySelector("#how-it-works")?.scrollIntoView({ behavior: "smooth" });
+                } else {
+                  navigate("/#how-it-works");
+                }
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
+            >
+              How it Works
+            </button>
+            <button
+              type="button"
+              id="nav-link-explore"
+              onClick={() => {
+                if (window.location.pathname === "/" || window.location.pathname === "") {
+                  document.querySelector("#explore")?.scrollIntoView({ behavior: "smooth" });
+                } else {
+                  navigate("/#explore");
+                }
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
+            >
+              Explore Paths
+            </button>
             <button id="nav-btn-for-lawyers" onClick={() => navigate('/for-lawyers')} className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer">For Lawyers</button>
-            <a id="nav-link-pricing" href="#pricing" className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]">Pricing</a>
+            <button
+              type="button"
+              id="nav-link-pricing"
+              onClick={() => {
+                if (window.location.pathname === "/" || window.location.pathname === "") {
+                  document.querySelector("#pricing")?.scrollIntoView({ behavior: "smooth" });
+                } else {
+                  navigate("/#pricing");
+                }
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
+            >
+              Pricing
+            </button>
           </nav>
 
           {/* CTA Desktop */}
@@ -126,9 +165,10 @@ export function Header() {
                 if (link === 'sign_out') {
                   signOut();
                 } else if (link.startsWith('#')) {
-                  const target = document.querySelector(link);
-                  if (target) {
-                    target.scrollIntoView({ behavior: 'smooth' });
+                  if (window.location.pathname === "/" || window.location.pathname === "") {
+                    document.querySelector(link)?.scrollIntoView({ behavior: 'smooth' });
+                  } else {
+                    navigate(`/${link}`);
                   }
                 } else {
                   navigate(link);

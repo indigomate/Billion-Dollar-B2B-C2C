@@ -61,17 +61,24 @@ function NavigationSetter() {
 }
 
 function ScrollToTopAndSection() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
     if (pathname.replace(/\/$/, "") === "/pricing") {
       setTimeout(() => {
         document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
       }, 150);
-    } else {
-      window.scrollTo(0, 0);
+      return;
     }
-  }, [pathname]);
+    if (hash) {
+      const id = hash.replace(/^#/, "");
+      setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
+      return;
+    }
+    window.scrollTo(0, 0);
+  }, [pathname, hash]);
 
   return null;
 }
@@ -93,7 +100,31 @@ function LandingPage() {
   const isAuthModalOpen = path === "/auth" || path === "/signup" || path === "/login";
   const initialAuthMode = path === "/signup" ? "signup" : "login";
   const searchParams = new URLSearchParams(location.search);
-  const initialRole = searchParams.get("role") === "earner" ? "earner" : "seeker";
+  const roleParam = searchParams.get("role");
+  const initialRole =
+    roleParam === "earner" || roleParam === "legal_partner" ? roleParam : "seeker";
+  // Persist pathway configurator picks for onboarding prefill
+  if (typeof window !== "undefined") {
+    const origin = searchParams.get("origin");
+    const destination = searchParams.get("destination");
+    const track = searchParams.get("track");
+    if (origin || destination || track) {
+      try {
+        const existing = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
+        sessionStorage.setItem(
+          "hidi_pathway_prefs",
+          JSON.stringify({
+            ...existing,
+            ...(origin ? { origin } : {}),
+            ...(destination ? { destination } : {}),
+            ...(track ? { track } : {}),
+          })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 
   return (
     <SmoothScroll>

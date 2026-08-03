@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { fetchInquiries, updateInquiryStatus } from "../../../lib/db-service";
+import {
+  fetchInquiries,
+  startConversation,
+  updateInquiryStatus,
+} from "../../../lib/db-service";
+import { navigate } from "../../../App";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 type Inquiry = {
   id: string;
   seeker_id: string;
+  seeker_name?: string | null;
+  seeker_email?: string | null;
   corridor?: string | null;
   subject?: string | null;
   message: string;
@@ -16,6 +23,7 @@ export function LawyerInquiries() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<Inquiry[]>([]);
+  const [actingId, setActingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,12 +42,33 @@ export function LawyerInquiries() {
     load();
   }, [load]);
 
-  const setStatus = async (id: string, status: "accepted" | "declined" | "closed") => {
+  const setStatus = async (inq: Inquiry, status: "accepted" | "declined" | "closed") => {
+    setActingId(inq.id);
+    setError(null);
     try {
-      await updateInquiryStatus(id, status);
+      await updateInquiryStatus(inq.id, status);
+      if (status === "accepted" && inq.seeker_id) {
+        const convo = await startConversation(
+          inq.seeker_id,
+          inq.subject || "Counsel inquiry"
+        );
+        navigate(`/dashboard/messages?c=${convo.id}`);
+        return;
+      }
       await load();
     } catch (e: any) {
       setError(e?.message || "Update failed");
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const openChat = async (inq: Inquiry) => {
+    try {
+      const convo = await startConversation(inq.seeker_id, inq.subject || "Counsel inquiry");
+      navigate(`/dashboard/messages?c=${convo.id}`);
+    } catch (e: any) {
+      setError(e?.message || "Could not open chat");
     }
   };
 
@@ -74,7 +103,8 @@ export function LawyerInquiries() {
                     {inq.subject || "Counsel inquiry"}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
-                    Seeker {inq.seeker_id.slice(0, 10)}… · {inq.corridor || "General"} ·{" "}
+                    {inq.seeker_name || inq.seeker_email || "Seeker"} ·{" "}
+                    {inq.corridor || "General"} ·{" "}
                     {inq.created_at ? new Date(inq.created_at).toLocaleDateString() : ""}
                   </p>
                 </div>
@@ -87,27 +117,38 @@ export function LawyerInquiries() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setStatus(inq.id, "accepted")}
-                    className="px-3 py-2 rounded-lg bg-[var(--hidi-teal)] text-white text-xs font-semibold cursor-pointer"
+                    disabled={actingId === inq.id}
+                    onClick={() => setStatus(inq, "accepted")}
+                    className="px-3 py-2 rounded-lg bg-[var(--hidi-teal)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    Accept
+                    Accept & message
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStatus(inq.id, "declined")}
-                    className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer"
+                    disabled={actingId === inq.id}
+                    onClick={() => setStatus(inq, "declined")}
+                    className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
                     Decline
                   </button>
                 </div>
               ) : inq.status === "accepted" ? (
-                <button
-                  type="button"
-                  onClick={() => setStatus(inq.id, "closed")}
-                  className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer"
-                >
-                  Mark closed
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openChat(inq)}
+                    className="px-3 py-2 rounded-lg bg-[var(--hidi-teal)] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Open messages
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatus(inq, "closed")}
+                    className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer"
+                  >
+                    Mark closed
+                  </button>
+                </div>
               ) : null}
             </li>
           ))}

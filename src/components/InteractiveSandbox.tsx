@@ -424,7 +424,25 @@ export function InteractiveSandbox() {
           <div className="mt-5 flex justify-center">
             <button
               type="button"
-              onClick={() => navigate('/signup')}
+              onClick={() => {
+                const prefs = {
+                  origin: originCountry,
+                  destination: destinationCountry,
+                  track: targetTrack,
+                };
+                try {
+                  sessionStorage.setItem('hidi_pathway_prefs', JSON.stringify(prefs));
+                } catch {
+                  /* ignore */
+                }
+                const q = new URLSearchParams({
+                  origin: originCountry,
+                  destination: destinationCountry,
+                  track: targetTrack,
+                  role: 'seeker',
+                });
+                navigate(`/signup?${q.toString()}`);
+              }}
               className="px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2 transition-colors"
             >
               Unlock matched blueprints <ArrowRight className="w-3.5 h-3.5" />
@@ -710,7 +728,26 @@ export function InteractiveSandbox() {
 
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <button
-                onClick={() => navigate('/onboarding')}
+                type="button"
+                onClick={() => {
+                  const prefs = {
+                    origin: originCountry,
+                    destination: destinationCountry,
+                    track: targetTrack,
+                  };
+                  try {
+                    sessionStorage.setItem('hidi_pathway_prefs', JSON.stringify(prefs));
+                  } catch {
+                    /* ignore */
+                  }
+                  const q = new URLSearchParams({
+                    origin: originCountry,
+                    destination: destinationCountry,
+                    track: targetTrack,
+                    role: 'seeker',
+                  });
+                  navigate(`/signup?${q.toString()}`);
+                }}
                 className="flex-1 sm:flex-none px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold rounded-xl text-xs transition-all shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Get Started in Your Corridor</span>

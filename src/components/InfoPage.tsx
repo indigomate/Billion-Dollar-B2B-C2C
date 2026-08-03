@@ -484,10 +484,12 @@ export function InfoPage() {
                 </p>
                 <div className="pt-2">
                   <button 
-                    onClick={() => alert("🟢 Personalized match request submitted to HIDI Recruitment Specialists!")}
+                    onClick={() => {
+                      window.location.href = "mailto:support@hidijobs.com?subject=Guide%20Match%20Assistance%20Request";
+                    }}
                     className="bg-gray-900 hover:bg-gray-900 text-white text-xs font-medium text-xs text-gray-500 uppercase tracking-wide px-4 py-2.5 rounded-xl transition-all shadow-md"
                   >
-                    Launch Custom Outreach Search
+                    Email Match Assistance
                   </button>
                 </div>
               </div>

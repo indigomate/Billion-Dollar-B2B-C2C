@@ -31,6 +31,7 @@ function navForRole(role: DashboardRole, isAdmin: boolean): NavItem[] {
     ? [
         { to: "/admin/waitlist", label: "Waitlist Registry", icon: Users },
         { to: "/admin/verification", label: "Verification Queue", icon: ShieldCheck },
+        { to: "/admin/payouts", label: "Admin Payouts", icon: DollarSign },
       ]
     : [];
 

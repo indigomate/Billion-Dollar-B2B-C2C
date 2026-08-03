@@ -74,7 +74,7 @@ export function EarnerQueue() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold">
-                    Seeker {eng.seeker_id.slice(0, 10)}…
+                    {eng.seeker_name || "Seeker"}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {eng.booking_type || "Consultation"} ·{" "}
