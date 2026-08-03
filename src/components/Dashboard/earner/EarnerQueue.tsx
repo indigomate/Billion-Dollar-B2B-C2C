@@ -1,0 +1,115 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../../../hooks/useAuth";
+import {
+  Engagement,
+  PIPELINE_STAGES,
+  fetchEngagementsByRole,
+  updateMilestoneAndFeedback,
+} from "../../../lib/db-service";
+import { DataState, EmptyState, PageHeader } from "../shell/ui";
+
+export function EarnerQueue() {
+  const { profile } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<Engagement[]>([]);
+
+  const load = useCallback(async () => {
+    if (!profile?.uid) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setItems(await fetchEngagementsByRole(profile.uid, "earner"));
+    } catch (e: any) {
+      setError(e?.message || "Failed to load queue");
+    } finally {
+      setLoading(false);
+    }
+  }, [profile?.uid]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const updateStage = async (eng: Engagement, stage: string) => {
+    try {
+      await updateMilestoneAndFeedback(
+        eng.engagement_id,
+        eng.milestone_status || "application_submitted",
+        undefined,
+        undefined,
+        stage
+      );
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Failed to update");
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Seeker consultations"
+        description="Manage booked seekers and advance their pipeline stages."
+      />
+
+      <DataState
+        loading={loading}
+        error={error}
+        onRetry={load}
+        isEmpty={items.length === 0}
+        empty={
+          <EmptyState
+            title="Queue is empty"
+            description="When seekers book you, their consultations appear here."
+          />
+        }
+      >
+        <ul className="space-y-3">
+          {items.map((eng) => (
+            <li
+              key={eng.engagement_id}
+              className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 space-y-3"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold">
+                    Seeker {eng.seeker_id.slice(0, 10)}…
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {eng.booking_type || "Consultation"} ·{" "}
+                    {eng.created_at ? new Date(eng.created_at).toLocaleDateString() : ""}
+                  </p>
+                </div>
+                {eng.scheduling_url ? (
+                  <a
+                    href={eng.scheduling_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-semibold text-[var(--hidi-teal)]"
+                  >
+                    Open link
+                  </a>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-xs font-semibold text-gray-500">Pipeline stage</label>
+                <select
+                  value={eng.pipeline_stage || "corridor_match"}
+                  onChange={(e) => updateStage(eng, e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--hidi-border)] text-xs"
+                >
+                  {PIPELINE_STAGES.map((s) => (
+                    <option key={s} value={s}>
+                      {s.replace(/_/g, " ")}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </DataState>
+    </div>
+  );
+}

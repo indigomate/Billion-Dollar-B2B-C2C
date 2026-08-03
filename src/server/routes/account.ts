@@ -1,24 +1,104 @@
 import { Router, Response } from "express";
+import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
+import { getAuth } from "firebase-admin/auth";
+import { getFirebaseAdmin } from "../../lib/firebaseAdmin";
 import {
-  authenticateToken,
-  AuthenticatedRequest,
-} from "../middleware/auth";
-import {
-  getFirebaseAdmin,
-  exportUserAccountData,
-  deleteUserAccount,
-} from "../../lib/firebaseAdmin";
+  deleteAccountFromPg,
+  exportAccountFromPg,
+  getProfileById,
+  listEntitlementBlueprintIds,
+  stripClientEntitlementFields,
+  upsertProfile,
+} from "../lib/data-plane";
 
 const router = Router();
 
-router.get("/export", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfileById>>>, unlocked: string[]) {
+  return {
+    uid: profile.id,
+    email: profile.email,
+    role: profile.accountType as "seeker" | "earner" | "legal_partner",
+    fullName: profile.fullName,
+    isFirstTimeOnboarding: Boolean(profile.isFirstTimeOnboarding),
+    onboardingData: profile.onboardingData,
+    current_company: profile.currentCompany,
+    subscription_status: profile.subscriptionStatus,
+    unlocked_blueprints: unlocked,
+    profile_verified: profile.profileVerified,
+    success_score: profile.successScore,
+  };
+}
+
+router.get("/me", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!getFirebaseAdmin()) {
-      return res.status(503).json({ error: "Account export unavailable — Admin SDK not configured" });
-    }
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
-    const data = await exportUserAccountData(uid);
+
+    let profile = await getProfileById(uid);
+    if (!profile) {
+      profile = await upsertProfile(uid, {
+        email: req.user?.email || `${uid}@hidijobs.local`,
+        fullName: "HIDI User",
+        accountType: "seeker",
+        isFirstTimeOnboarding: true,
+      });
+    }
+    const unlocked = await listEntitlementBlueprintIds(uid);
+    res.json(profileToClient(profile!, unlocked));
+  } catch (err: any) {
+    console.error("[ACCOUNT] GET /me failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load profile" });
+  }
+});
+
+router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const cleaned = stripClientEntitlementFields((req.body || {}) as Record<string, unknown>);
+    const email = String(cleaned.email || req.user?.email || `${uid}@hidijobs.local`);
+    const fullName = cleaned.fullName != null ? String(cleaned.fullName) : undefined;
+    const accountType =
+      cleaned.role != null
+        ? String(cleaned.role)
+        : cleaned.accountType != null
+          ? String(cleaned.accountType)
+          : undefined;
+    const currentCompany =
+      cleaned.current_company !== undefined
+        ? (cleaned.current_company as string | null)
+        : cleaned.currentCompany !== undefined
+          ? (cleaned.currentCompany as string | null)
+          : undefined;
+    const isFirstTimeOnboarding =
+      cleaned.isFirstTimeOnboarding !== undefined
+        ? Boolean(cleaned.isFirstTimeOnboarding)
+        : undefined;
+    const onboardingData =
+      cleaned.onboardingData !== undefined ? cleaned.onboardingData : undefined;
+
+    const profile = await upsertProfile(uid, {
+      email,
+      fullName,
+      accountType,
+      currentCompany,
+      isFirstTimeOnboarding,
+      onboardingData,
+    });
+    const unlocked = await listEntitlementBlueprintIds(uid);
+    res.json(profileToClient(profile!, unlocked));
+  } catch (err: any) {
+    console.error("[ACCOUNT] PATCH /me failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to update profile" });
+  }
+});
+
+router.get("/export", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const data = await exportAccountFromPg(uid);
     res.json(data);
   } catch (err: any) {
     console.error("[ACCOUNT] export failed:", err);
@@ -28,16 +108,24 @@ router.get("/export", authenticateToken, async (req: AuthenticatedRequest, res: 
 
 router.post("/delete", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    if (!getFirebaseAdmin()) {
-      return res.status(503).json({ error: "Account deletion unavailable — Admin SDK not configured" });
-    }
     const confirmation = String(req.body?.confirmation || "").trim().toUpperCase();
     if (confirmation !== "DELETE") {
       return res.status(400).json({ error: "Type DELETE to confirm permanent account removal" });
     }
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
-    await deleteUserAccount(uid);
+
+    await deleteAccountFromPg(uid);
+
+    const adminApp = getFirebaseAdmin();
+    if (adminApp) {
+      try {
+        await getAuth(adminApp).deleteUser(uid);
+      } catch (authErr) {
+        console.warn("[ACCOUNT] Auth user delete skipped/failed:", authErr);
+      }
+    }
+
     res.json({ ok: true, deleted: true });
   } catch (err: any) {
     console.error("[ACCOUNT] delete failed:", err);

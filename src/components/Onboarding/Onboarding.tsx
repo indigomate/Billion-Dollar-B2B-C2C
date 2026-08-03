@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { navigate } from '../../App';
 import { 
   auth, 
-  db, 
   handleFirestoreError, 
   OperationType,
   createUserWithEmailAndPassword, 
@@ -11,12 +10,10 @@ import {
   sendPasswordResetEmail,
   signInWithPopup,
   GoogleAuthProvider,
-  doc, 
-  setDoc, 
-  getDoc
 } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
+import { getApiUrl } from '../../lib/api-config';
 import { 
   Check, 
   ChevronRight, 
@@ -127,15 +124,20 @@ const SignupView = ({
       
       onEmailAndIdInit(user.email || '', user.uid);
       
-      const profileDoc = await getDoc(doc(db, 'users', user.uid));
-      if (profileDoc.exists()) {
-        const profile = profileDoc.data();
-        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-        triggerToast("🟢 Signed in via Google!");
-        navigate(`/dashboard?role=${profile.role}`);
-      } else {
-        setStep(2);
+      const token = await user.getIdToken();
+      const meRes = await fetch(getApiUrl('/api/account/me'), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (meRes.ok) {
+        const profile = await meRes.json();
+        if (profile && profile.isFirstTimeOnboarding === false) {
+          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+          triggerToast("🟢 Signed in via Google!");
+          navigate(`/dashboard?role=${profile.role}`);
+          return;
+        }
       }
+      setStep(2);
     } catch (err: any) {
       console.error("Google login failed:", err);
       setErrorMessage(err.message || 'Google sign in failed.');
@@ -244,16 +246,21 @@ const SignupView = ({
                     onEmailAndIdInit(email, firebaseUser.uid);
                     
                     try {
-                      const profileDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-                      if (profileDoc.exists()) {
-                        const profile = profileDoc.data();
-                        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-                        triggerToast("🥳 Welcome Back!");
-                        navigate(`/dashboard?role=${profile.role}`);
-                        return;
+                      const token = await firebaseUser.getIdToken();
+                      const meRes = await fetch(getApiUrl('/api/account/me'), {
+                        headers: { Authorization: `Bearer ${token}` },
+                      });
+                      if (meRes.ok) {
+                        const profile = await meRes.json();
+                        if (profile && profile.isFirstTimeOnboarding === false) {
+                          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+                          triggerToast("🥳 Welcome Back!");
+                          navigate(`/dashboard?role=${profile.role}`);
+                          return;
+                        }
                       }
                     } catch (err) {
-                      console.warn("Firestore check failed", err);
+                      console.warn("Profile API check failed", err);
                     }
                     
                     setStep(2);
@@ -868,9 +875,26 @@ export function Onboarding() {
 
     if (authUid) {
       try {
-        await setDoc(doc(db, 'users', authUid), profile, { merge: true });
+        const token = await auth.currentUser?.getIdToken();
+        if (token) {
+          await fetch(getApiUrl('/api/account/me'), {
+            method: 'PATCH',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              email: profile.email,
+              role: profile.role,
+              onboardingData: updated,
+              isFirstTimeOnboarding: false,
+              fullName: updated.fullName || updated.name || undefined,
+              current_company: updated.company || updated.currentCompany || undefined,
+            }),
+          });
+        }
       } catch (e) {
-        console.warn('Firestore write warning:', e);
+        console.warn('Profile API write warning:', e);
       }
     }
 

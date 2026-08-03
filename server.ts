@@ -4,13 +4,19 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import helmet from "helmet";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
 import dotenv from "dotenv";
 
 import authRouter from "./src/server/routes/auth";
 import hidijobsRouter from "./src/server/routes/hidijobs";
 import billingRouter from "./src/server/routes/billing";
 import accountRouter from "./src/server/routes/account";
+import marketplaceRouter from "./src/server/routes/marketplace";
+import walletRouter from "./src/server/routes/wallet";
+import payoutsRouter from "./src/server/routes/payouts";
+import inquiriesRouter, { verificationRouter } from "./src/server/routes/inquiries";
+import chatRouter from "./src/server/routes/chat";
+import { startJobWorker } from "./src/server/lib/queue";
+import { createApiRateLimiter } from "./src/server/lib/rate-limit";
 
 dotenv.config();
 
@@ -24,6 +30,8 @@ process.on("uncaughtException", (error) => {
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+/** When true, skip Vite/static SPA — API-only process for horizontal scale. */
+const API_ONLY = process.env.API_ONLY === "true" || process.env.SERVE_STATIC === "false";
 
 app.set("trust proxy", 1);
 
@@ -31,8 +39,10 @@ const allowedOrigins = [
   process.env.APP_URL,
   process.env.FRONTEND_URL,
   process.env.VITE_APP_URL,
+  process.env.STATIC_SITE_URL,
   "https://hidijobs.com",
   "https://www.hidijobs.com",
+  "https://hidi-web.onrender.com",
   "http://localhost:3000",
   "http://localhost:5173",
   "http://127.0.0.1:3000",
@@ -50,11 +60,10 @@ app.use(
   })
 );
 
-const globalApiLimiter = rateLimit({
+const globalApiLimiter = createApiRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 150,
-  standardHeaders: true,
-  legacyHeaders: false,
+  prefix: "rl:hidi:api:",
   message: { error: "Too many requests from this IP, please try again after 15 minutes" },
 });
 app.use("/api/", globalApiLimiter);
@@ -81,13 +90,11 @@ if (process.env.NODE_ENV === "production") {
             "https://*.firebaseio.com",
             "https://*.google-analytics.com",
             "https://*.google.com",
-            "https://*.supabase.co",
-            "https://*.supabase.in",
-            "wss://*.supabase.co",
             "https://*.paddle.com",
             "https://*.paddleapi.com",
             "https://api.stripe.com",
             "https://*.railway.app",
+            "https://*.onrender.com",
             "https://hidijobs.com",
             "https://www.hidijobs.com",
           ],
@@ -108,6 +115,7 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
     mode: process.env.NODE_ENV || "development",
+    apiOnly: API_ONLY,
     time: new Date().toISOString(),
     routes: [
       "/api/health",
@@ -117,6 +125,12 @@ app.get("/api/health", (req, res) => {
       "/api/auth/*",
       "/api/billing/*",
       "/api/account/*",
+      "/api/marketplace/*",
+      "/api/wallet/*",
+      "/api/payouts/*",
+      "/api/inquiries/*",
+      "/api/verification/*",
+      "/api/chat/*",
       "/api/email/session-confirmation",
     ],
   });
@@ -128,6 +142,12 @@ app.use("/api/waitlist", authRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/account", accountRouter);
+app.use("/api/marketplace", marketplaceRouter);
+app.use("/api/wallet", walletRouter);
+app.use("/api/payouts", payoutsRouter);
+app.use("/api/inquiries", inquiriesRouter);
+app.use("/api/verification", verificationRouter);
+app.use("/api/chat", chatRouter);
 app.use("/api/email", authRouter);
 app.use("/api/webhooks", billingRouter);
 
@@ -144,18 +164,6 @@ app.get("/sitemap.xml", (req, res) => {
     { path: "/for-lawyers", changefreq: "weekly", priority: "0.8" },
     { path: "/login", changefreq: "monthly", priority: "0.5" },
     { path: "/signup", changefreq: "monthly", priority: "0.5" },
-    { path: "/privacy/anonymized-asset-protocol", changefreq: "monthly", priority: "0.7" },
-    { path: "/privacy/enterprise-leak-guarantee", changefreq: "monthly", priority: "0.7" },
-    { path: "/privacy/data-retention-limits", changefreq: "monthly", priority: "0.7" },
-    { path: "/terms/token-non-expiration", changefreq: "monthly", priority: "0.7" },
-    { path: "/terms/escrow-release-rules", changefreq: "monthly", priority: "0.7" },
-    { path: "/terms/marketplace-take-rate", changefreq: "monthly", priority: "0.7" },
-    { path: "/support/escrow-dispute-resolution", changefreq: "monthly", priority: "0.7" },
-    { path: "/support/guide-match-assistance", changefreq: "monthly", priority: "0.7" },
-    { path: "/support/knowledge-base", changefreq: "monthly", priority: "0.7" },
-    { path: "/security/verified-insider-credentials", changefreq: "monthly", priority: "0.7" },
-    { path: "/security/paddle-billing-compliance", changefreq: "monthly", priority: "0.7" },
-    { path: "/security/accomplishment-loop-audit", changefreq: "monthly", priority: "0.7" },
   ];
 
   const urlEntries = routes
@@ -177,10 +185,14 @@ ${urlEntries}
 });
 
 async function startServer() {
-  const distPath = path.join(process.cwd(), "dist");
-  const isProduction = process.env.NODE_ENV === "production" || fs.existsSync(distPath);
+  startJobWorker();
 
-  if (!isProduction) {
+  const distPath = path.join(process.cwd(), "dist");
+  const isProduction = process.env.NODE_ENV === "production" || fs.existsSync(path.join(distPath, "index.html"));
+
+  if (API_ONLY) {
+    console.log("[HIDI] API_ONLY mode — static SPA not served from this process");
+  } else if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -212,7 +224,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[HIDI SECURE CORE] Server running on http://localhost:${PORT}`);
+    console.log(`[HIDI SECURE CORE] Server running on http://localhost:${PORT} (apiOnly=${API_ONLY})`);
   });
 }
 

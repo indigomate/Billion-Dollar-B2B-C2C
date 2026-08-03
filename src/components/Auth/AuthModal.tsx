@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Briefcase, CheckCircle2, Lock } from 'lucide-react';
 import { navigate } from '../../App';
-import { db, doc, getDoc, setDoc, auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../../lib/supabaseClient';
+import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
 import { enforceRateLimit } from '../../lib/rateLimiter';
+import { getApiUrl } from '../../lib/api-config';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -161,16 +162,30 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       
       // Dispatch auth change event for global sync
       window.dispatchEvent(new Event("hidi_auth_change"));
-      
-      // Check if a profile already exists in Firestore
+
       let existingProfile: any = null;
       try {
-        const profileDoc = await getDoc(doc(db, 'users', activeUid));
-        if (profileDoc.exists()) {
-          existingProfile = profileDoc.data();
+        const token = await firebaseUser.getIdToken();
+        const res = await fetch(getApiUrl('/api/account/me'), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && !data.isFirstTimeOnboarding) {
+            existingProfile = {
+              uid: data.uid,
+              email: data.email,
+              fullName: data.fullName,
+              role: data.role,
+              accountType: data.role,
+              isFirstTimeOnboarding: false,
+            };
+          } else if (data && data.isFirstTimeOnboarding === false) {
+            existingProfile = data;
+          }
         }
       } catch (err) {
-        console.warn("Firestore fetch failed, checking local storage", err);
+        console.warn("Profile API fetch failed, checking local storage", err);
       }
       
       if (!existingProfile) {
@@ -178,7 +193,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         if (localProfileStr) {
           try {
             const localProfile = JSON.parse(localProfileStr);
-            if (localProfile && localProfile.uid === activeUid) {
+            if (localProfile && localProfile.uid === activeUid && localProfile.isFirstTimeOnboarding === false) {
               existingProfile = localProfile;
             }
           } catch (e) {
@@ -187,7 +202,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         }
       }
 
-      if (existingProfile) {
+      if (existingProfile && existingProfile.isFirstTimeOnboarding === false) {
         localStorage.setItem('hidi_user_profile', JSON.stringify(existingProfile));
         onClose();
         setAuthPending(false);
@@ -204,9 +219,25 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
         };
         
         try {
-          await setDoc(doc(db, 'users', activeUid), profile, { merge: true });
+          const token = await firebaseUser.getIdToken();
+          const res = await fetch(getApiUrl('/api/account/me'), {
+            method: 'PATCH',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              email,
+              fullName: profile.fullName,
+              role,
+              isFirstTimeOnboarding: true,
+            }),
+          });
+          if (!res.ok) {
+            throw new Error('Failed to create secure user profile.');
+          }
         } catch (err) {
-          console.error("Failed to save user profile to firestore", err);
+          console.error("Failed to save user profile via API", err);
           throw new Error("Failed to create secure user profile.");
         }
         
@@ -263,7 +294,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                     <div className="w-4 h-1 bg-gray-100"></div>
                     <div className="w-3 h-1 bg-gray-900"></div>
                   </div>
-                  <span className="text-gray-900 font-extrabold uppercase tracking-widest text-xl">HIDI</span>
+                  <span className="font-display text-2xl text-[var(--hidi-slate)]">HIDI</span>
                 </div>
                 
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 mb-2">

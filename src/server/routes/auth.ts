@@ -1,138 +1,148 @@
 import { Router, Request, Response } from "express";
-import { GoogleGenAI } from "@google/genai";
-import { getFirestore } from "firebase-admin/firestore";
 import { requireAdmin, AuthenticatedRequest, authenticateToken } from "../middleware/auth";
-import { db } from "../../db/index";
-import { waitlist } from "../../db/schema";
 import {
   automatedEmailLogs,
   dispatchTransactionalEmail,
 } from "../lib/email";
 import { getFirebaseAdmin } from "../../lib/firebaseAdmin";
+import { getFirestore } from "firebase-admin/firestore";
+import {
+  getWaitlistCountsFromDb,
+  insertWaitlistEntry,
+  listWaitlistEntries,
+} from "../lib/data-plane";
+import { enqueueWelcome } from "../lib/queue";
+import { createApiRateLimiter } from "../lib/rate-limit";
 
 const router = Router();
 
-router.post("/welcome", async (req: Request, res: Response) => {
-  try {
-    const { email, full_name, role, target_role, target_company } = req.body;
+const waitlistJoinLimiter = createApiRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  prefix: "rl:hidi:waitlist:",
+  message: { error: "Too many waitlist joins from this IP. Try again later." },
+});
 
-    if (!email) {
-      return res.status(400).json({ error: "Email is required for welcome automation" });
+const BASE_SEEKERS = 184;
+const BASE_EARNERS = 142;
+
+router.post("/join", waitlistJoinLimiter, async (req: Request, res: Response) => {
+  try {
+    const {
+      email,
+      full_name,
+      role,
+      target_role,
+      target_company,
+      corridor_id,
+      origin_country,
+      destination_country,
+      visa_category,
+      firm_name,
+      bar_number,
+      jurisdiction,
+    } = req.body || {};
+
+    if (!email || typeof email !== "string") {
+      return res.status(400).json({ error: "Email is required" });
     }
 
     const sanitizedEmail = email.trim().toLowerCase();
-    const sanitizedName = (full_name || "Valued Member").trim();
     const userRole = role || "seeker";
-    const userTargetRole = target_role || "General Intake";
-    const userTargetCompany = target_company || "Elite Companies";
 
-    let subject = `Welcome to HIDI, ${sanitizedName}! Your Priority Queue Spot is Verified`;
-    let body = "";
-
-    if (process.env.GEMINI_API_KEY) {
-      try {
-        const ai = new GoogleGenAI({
-          apiKey: process.env.GEMINI_API_KEY,
-          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-        });
-
-        const prompt = `Write a professional, warm, and highly engaging welcome email for a user joining the waitlist for HIDI (The Insider Job Intake Blueprint Marketplace).
-Name: ${sanitizedName}
-Role type: ${userRole === "seeker" ? "Job Placement Seeker" : userRole === "legal_partner" ? "Licensed Immigration Lawyer" : "Industry Expert / Mentor (Earner)"}
-Target Role/Title: ${userTargetRole}
-Target/Current Company: ${userTargetCompany}
-
-In corporate/expert style, outline how HIDI enables users to copy placement blueprints and secure mentorship safely without employment leakage. Include 2-3 specific custom tips or words of encouragement for someone targeting the "${userTargetRole}" role at "${userTargetCompany}". Keep the tone premium, respectful, and encouraging. Respond with ONLY the email body in clear text paragraphs (no html tags, markdown headers or standard sign-offs; just the main email content).`;
-
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-        });
-
-        body = response.text || "";
-      } catch (geminiErr) {
-        console.warn("Failed to generate custom welcome email with Gemini, using fallback template:", geminiErr);
-      }
+    const counts = await getWaitlistCountsFromDb();
+    const seekerTotal = BASE_SEEKERS + counts.seekerCount;
+    const earnerTotal = BASE_EARNERS + counts.earnerCount;
+    if (userRole === "seeker" && seekerTotal >= 1000) {
+      return res.status(409).json({ error: "The seeker waitlist is fully saturated at 1,000 members." });
+    }
+    if (userRole === "earner" && earnerTotal >= 1000) {
+      return res.status(409).json({ error: "The earner waitlist is fully saturated at 1,000 members." });
     }
 
-    if (!body) {
-      if (userRole === "seeker") {
-        body = `Dear ${sanitizedName},
-
-Thank you for claiming your priority spot on the HIDI Waitlist! We are excited to welcome you to our exclusive community of global job seekers and verified insiders.
-
-Our database indicates your target milestone path is focused on securing a ${userTargetRole} placement at ${userTargetCompany}. HIDI is built precisely for this: to help you bypass traditional hurdles by photocopying successful, real-world onboarding blueprints, resume strategies, and visa-approved documents from people who have already made it inside.
-
-Here are a few quick tips for your upcoming placement strategy:
-1. Research the specific sub-groups and technology stacks at ${userTargetCompany} to focus your blueprint selection.
-2. Structure your portfolio and technical case studies to match vetted insider standards.
-3. Keep an eye on your inbox—we will dispatch first-priority invitation keys as soon as additional placement cohort slots open up.
-
-We are thrilled to support you on this journey.
-
-Sincerely,
-The HIDI Executive Team`;
-      } else if (userRole === "legal_partner") {
-        body = `Dear ${sanitizedName},
-
-Thank you for joining the HIDI Legal Partner waitlist.
-
-Your firm interest covering ${userTargetRole} / ${userTargetCompany} corridors is noted. HIDI lists licensed counsel on a flat monthly subscription — never per-referral commissions — so bar ethics stay clean across UK, Canada, and Germany routes.
-
-We will notify you when partner onboarding opens.
-
-Sincerely,
-The HIDI Executive Team`;
-      } else {
-        body = `Dear ${sanitizedName},
-
-Thank you for registering your expertise as a Mentor and Industry Guide on the HIDI Waitlist!
-
-As a professional in ${userTargetCompany} experienced with the ${userTargetRole} track, your guidance is an invaluable asset. HIDI provides an elegant, zero-leak guarantee marketplace where you can safely monetize your successful visa strategies, interview blueprints, and documents without employment disclosure or leakage risks.
-
-We are currently reviewing candidate application caps. We will notify you as soon as your professional guide credentials are fully verified and activated for seeker consultation discovery.
-
-Thank you for helping shape the future of peer-to-peer global placement.
-
-Sincerely,
-The HIDI Executive Team`;
-      }
-    }
-
-    const emailLog = await dispatchTransactionalEmail({
-      to: sanitizedEmail,
-      subject,
-      body,
-      fullName: sanitizedName,
-      type: "waitlist_welcome",
+    const inserted = await insertWaitlistEntry({
+      email: sanitizedEmail,
+      fullName: full_name,
+      role: userRole,
+      targetRole: target_role,
+      targetCompany: target_company,
+      corridorId: corridor_id,
+      originCountry: origin_country,
+      destinationCountry: destination_country,
+      visaCategory: visa_category,
+      firmName: firm_name,
+      barNumber: bar_number,
+      jurisdiction,
     });
 
-    try {
-      await db
-        .insert(waitlist)
-        .values({
-          email: sanitizedEmail,
-          fullName: sanitizedName,
-          role: userRole,
-          targetRole: userTargetRole,
-          targetCompany: userTargetCompany,
-        })
-        .onConflictDoNothing();
-      console.log(`[DB PERSISTENCE SUCCESS] Saved waitlist entry for ${sanitizedEmail}`);
-    } catch (dbErr) {
-      console.error("[DB PERSISTENCE ERROR] Failed to save waitlist entry:", dbErr);
-    }
-
-    if (emailLog.status === "failed") {
-      // Waitlist persistence still succeeded — surface email failure without blocking signup sync.
-      return res.status(200).json({
-        success: true,
-        warning: emailLog.error || "Welcome email failed to send. Entry was saved.",
-        emailLog,
+    let mode: "queued" | "inline" | "skipped" = "skipped";
+    if (inserted) {
+      mode = await enqueueWelcome({
+        type: "waitlist_welcome",
+        email: sanitizedEmail,
+        full_name,
+        role: userRole,
+        target_role,
+        target_company,
+        corridor_id,
+        origin_country,
+        destination_country,
+        visa_category,
+        firm_name,
+        bar_number,
+        jurisdiction,
       });
     }
 
-    res.json({ success: true, emailLog });
+    res.status(inserted ? 201 : 200).json({
+      success: true,
+      alreadyJoined: !inserted,
+      welcome: mode,
+    });
+  } catch (error: any) {
+    console.error("[WAITLIST] join failed:", error);
+    res.status(500).json({ error: error?.message || "Failed to join waitlist" });
+  }
+});
+
+router.get("/counts", async (_req: Request, res: Response) => {
+  try {
+    const counts = await getWaitlistCountsFromDb();
+    res.json({
+      seekerCount: BASE_SEEKERS + counts.seekerCount,
+      earnerCount: BASE_EARNERS + counts.earnerCount,
+      legalPartnerCount: counts.legalPartnerCount,
+      raw: counts,
+    });
+  } catch (error) {
+    console.error("[WAITLIST] counts failed:", error);
+    res.json({ seekerCount: BASE_SEEKERS, earnerCount: BASE_EARNERS, legalPartnerCount: 0 });
+  }
+});
+
+/** @deprecated Prefer POST /join — kept for offline sync compatibility */
+router.post("/welcome", waitlistJoinLimiter, async (req: Request, res: Response) => {
+  try {
+    const { email, full_name, role, target_role, target_company } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: "Email is required for welcome automation" });
+    }
+    const mode = await enqueueWelcome({
+      type: "waitlist_welcome",
+      email,
+      full_name,
+      role,
+      target_role,
+      target_company,
+      corridor_id: req.body?.corridor_id,
+      origin_country: req.body?.origin_country,
+      destination_country: req.body?.destination_country,
+      visa_category: req.body?.visa_category,
+      firm_name: req.body?.firm_name,
+      bar_number: req.body?.bar_number,
+      jurisdiction: req.body?.jurisdiction,
+    });
+    res.json({ success: true, welcome: mode });
   } catch (error) {
     console.error("Welcome email automation error:", error);
     res.status(500).json({ error: "Failed to dispatch email automation" });
@@ -240,13 +250,13 @@ Please join 2 minutes early and bring the role/company you are targeting.
   }
 });
 
-router.get("/entries", async (_req: Request, res: Response) => {
+router.get("/entries", requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const entries = await db.select().from(waitlist);
+    const entries = await listWaitlistEntries(1000);
     res.json(entries);
   } catch (error) {
     console.error("Failed to query waitlist table from DB:", error);
-    res.json([]);
+    res.status(500).json({ error: "Failed to load waitlist entries" });
   }
 });
 
