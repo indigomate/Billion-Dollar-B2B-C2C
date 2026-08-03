@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { adminUpdatePayout, fetchAdminPendingPayouts } from "../../lib/db-service";
 import { navigate } from "../../App";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
+import { HidiLogo } from "../ui/HidiLogo";
 
 export function AdminPayoutsDashboard() {
   const [loading, setLoading] = useState(true);
@@ -38,7 +39,12 @@ export function AdminPayoutsDashboard() {
   return (
     <div className="min-h-screen bg-[var(--hidi-surface)] text-[var(--hidi-slate)]">
       <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between">
-        <span className="font-display text-2xl">HIDI Admin · Payouts</span>
+        <div className="flex items-center gap-3">
+          <HidiLogo size="md" />
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+            Admin · Payouts
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => navigate("/admin/waitlist")}

@@ -43,7 +43,13 @@ import {
   UserCheck,
   Building
 } from 'lucide-react';
-import { CORRIDORS } from '../../data/corridors';
+import {
+  ORIGIN_COUNTRIES,
+  DESTINATION_COUNTRIES,
+  visaRoutesForDestination,
+} from '../../data/countries';
+import { HidiLogo } from '../ui/HidiLogo';
+import { CountrySelect } from '../ui/CountryFlag';
 
 // --- STYLED CUSTOM TOAST ---
 function Toast({ message, duration = 3000, onClose }: { message: string, duration?: number, onClose: () => void }) {
@@ -177,11 +183,8 @@ const SignupView = ({
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
       {/* Brand Logo */}
-      <div className="mb-8 flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-xl bg-[#0F2934] flex items-center justify-center text-white font-extrabold text-sm">
-          H
-        </div>
-        <span className="text-[#0F2934] font-bold text-2xl tracking-tight font-display">HIDI</span>
+      <div className="mb-8">
+        <HidiLogo size="lg" />
       </div>
 
       <motion.div 
@@ -467,7 +470,7 @@ const SignupView = ({
                       <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-600 text-white rounded uppercase">Bar Verified</span>
                     </div>
                     <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                      Receive pre-screened client inquiries across UK, Canada, and Germany corridors under a compliant flat-fee monthly listing.
+                      Receive pre-screened client inquiries across global corridors under a compliant flat-fee monthly listing.
                     </p>
                   </div>
                 </button>
@@ -485,16 +488,9 @@ const SignupView = ({
 const SeekerStep1 = ({ onNext, data }: StepProps) => {
   const [originCountry, setOriginCountry] = useState(data.origin_country || 'Nigeria');
   const [destinationCountry, setDestinationCountry] = useState(data.destination_country || 'United Kingdom');
-  const [visaRoute, setVisaRoute] = useState(data.visa_route || 'UK Skilled Worker Visa (ISL)');
+  const [visaRoute, setVisaRoute] = useState(data.visa_route || visaRoutesForDestination('United Kingdom')[0]);
 
-  const origins = ['Nigeria', 'Kenya', 'Ghana', 'India', 'Zimbabwe'];
-  const destinations = ['United Kingdom', 'Canada', 'Germany'];
-
-  const getRoutes = (dest: string) => {
-    if (dest === 'United Kingdom') return ['UK Skilled Worker Visa (ISL)', 'Health & Care Worker Route', 'UK Global Talent Visa'];
-    if (dest === 'Canada') return ['Express Entry (Healthcare Category)', 'Express Entry (STEM Category)', 'Provincial Nominee Program (PNP)'];
-    return ['EU Blue Card (High Skilled)', 'Chancenkarte (Opportunity Card)', 'Specialist Visa'];
-  };
+  const routes = visaRoutesForDestination(destinationCountry);
 
   const handleContinue = () => {
     onNext({
@@ -517,41 +513,34 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
 
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Origin Country</label>
-            <select
-              value={originCountry}
-              onChange={(e) => setOriginCountry(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-bold text-gray-900"
-            >
-              {origins.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Target Country</label>
-            <select
-              value={destinationCountry}
-              onChange={(e) => {
-                setDestinationCountry(e.target.value);
-                setVisaRoute(getRoutes(e.target.value)[0]);
-              }}
-              className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-bold text-gray-900"
-            >
-              {destinations.map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
+          <CountrySelect
+            id="onboarding-origin"
+            label="Origin Country"
+            value={originCountry}
+            onChange={setOriginCountry}
+            options={ORIGIN_COUNTRIES}
+          />
+          <CountrySelect
+            id="onboarding-destination"
+            label="Destination Country"
+            value={destinationCountry}
+            onChange={(next) => {
+              setDestinationCountry(next);
+              setVisaRoute(visaRoutesForDestination(next)[0]);
+            }}
+            options={DESTINATION_COUNTRIES}
+          />
         </div>
 
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Target Visa Pathway</label>
-          <div className="space-y-2">
-            {getRoutes(destinationCountry).map(route => (
+          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            {routes.map(route => (
               <button
                 key={route}
                 type="button"
                 onClick={() => setVisaRoute(route)}
-                className={`w-full text-left p-3.5 rounded-xl border-2 transition-all flex items-center justify-between text-xs font-bold ${
+                className={`w-full text-left p-3.5 rounded-xl border-2 transition-all flex items-center justify-between text-xs font-bold min-h-11 ${
                   visaRoute === route 
                     ? 'border-[#107A65] bg-[#107A65]/5 text-[#107A65]' 
                     : 'border-gray-100 hover:border-gray-200 text-gray-700 bg-white'
@@ -722,16 +711,13 @@ const EarnerStep1 = ({ onNext, data }: StepProps) => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Overseas Country</label>
-            <select
+            <CountrySelect
+              id="earner-overseas-country"
+              label="Overseas Country"
               value={currentCountry}
-              onChange={(e) => setCurrentCountry(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-bold text-gray-900"
-            >
-              <option value="United Kingdom">United Kingdom</option>
-              <option value="Canada">Canada</option>
-              <option value="Germany">Germany</option>
-            </select>
+              onChange={setCurrentCountry}
+              options={DESTINATION_COUNTRIES}
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -824,11 +810,20 @@ const LawyerStep1 = ({ onNext, data }: StepProps) => {
             <select
               value={jurisdiction}
               onChange={(e) => setJurisdiction(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-bold text-gray-900"
+              className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] focus:ring-2 focus:ring-[#107A65]/15 outline-none rounded-xl px-4 py-3 text-xs font-bold text-gray-900"
             >
-              <option value="United Kingdom (SRA Registered)">United Kingdom (SRA)</option>
-              <option value="Canada (Law Society of Ontario / LSO)">Canada (Law Society LSO)</option>
-              <option value="Germany (Rechtsanwaltskammer Berlin)">Germany (Rechtsanwaltskammer)</option>
+              <option value="United Kingdom (SRA Registered)">🇬🇧 United Kingdom (SRA)</option>
+              <option value="Canada (Law Society of Ontario / LSO)">🇨🇦 Canada (LSO / provincial)</option>
+              <option value="Germany (Rechtsanwaltskammer)">🇩🇪 Germany (Rechtsanwaltskammer)</option>
+              <option value="United States (State Bar)">🇺🇸 United States (State Bar)</option>
+              <option value="Australia (State Law Society)">🇦🇺 Australia (Law Society)</option>
+              <option value="Ireland (Law Society of Ireland)">🇮🇪 Ireland (Law Society)</option>
+              <option value="Netherlands (Nederlandse Orde van Advocaten)">🇳🇱 Netherlands (NOvA)</option>
+              <option value="Sweden (Sveriges Advokatsamfund)">🇸🇪 Sweden (Advokatsamfund)</option>
+              <option value="United Arab Emirates (DIFC / ADGM)">🇦🇪 UAE (DIFC / ADGM)</option>
+              <option value="Saudi Arabia (MOJ Licensed)">🇸🇦 Saudi Arabia (MOJ)</option>
+              <option value="Singapore (Law Society of Singapore)">🇸🇬 Singapore (Law Society)</option>
+              <option value="New Zealand (NZLS)">🇳🇿 New Zealand (NZLS)</option>
             </select>
           </div>
         </div>
@@ -916,11 +911,8 @@ export function Onboarding() {
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
       {toastMsg && <Toast message={toastMsg} onClose={() => setToastMsg(null)} />}
 
-      <div className="mb-8 flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-xl bg-[#0F2934] flex items-center justify-center text-white font-extrabold text-sm">
-          H
-        </div>
-        <span className="text-[#0F2934] font-bold text-2xl tracking-tight font-display">HIDI</span>
+      <div className="mb-8">
+        <HidiLogo size="lg" />
       </div>
 
       <div className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-gray-100 p-8 sm:p-10">

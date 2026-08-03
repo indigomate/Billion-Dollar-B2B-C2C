@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Loader2 } from "lucide-react";
+import { HidiLogo } from "./components/ui/HidiLogo";
 
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
@@ -227,15 +228,10 @@ export default function App() {
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans relative">
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none" />
         <div className="flex flex-col items-center space-y-6 relative z-10 text-center">
-          <div className="flex flex-col gap-0.5 animate-pulse">
-            <div className="w-8 h-2 bg-gray-900 rounded-full"></div>
-            <div className="w-6 h-2 bg-[#1ABC9C] rounded-full"></div>
-            <div className="w-4 h-2 bg-gray-900 rounded-full"></div>
+          <div className="animate-pulse">
+            <HidiLogo size="lg" />
           </div>
-          <div className="space-y-1.5">
-            <h1 className="text-xl font-bold tracking-[0.2em] text-gray-900 uppercase">HIDI</h1>
-            <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Securing Enterprise Connection...</p>
-          </div>
+          <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Securing Enterprise Connection...</p>
           <div className="w-36 h-1 bg-gray-200 rounded-full overflow-hidden relative">
             <div className="absolute top-0 left-0 h-full w-1/2 bg-gray-900 rounded-full animate-[loading-bar_1.2s_infinite_ease-in-out]" />
           </div>

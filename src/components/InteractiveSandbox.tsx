@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { 
   ShieldCheck, 
@@ -20,6 +20,13 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import { navigate } from '../App';
+import {
+  ORIGIN_COUNTRIES,
+  DESTINATION_COUNTRIES,
+  visaRoutesForDestination,
+} from '../data/countries';
+import { CORRIDORS } from '../data/corridors';
+import { CountryFlag, CountrySelect } from './ui/CountryFlag';
 
 interface CorridorProof {
   id: string;
@@ -145,8 +152,35 @@ export function InteractiveSandbox() {
   const [activeTab, setActiveTab] = useState<'earner' | 'lawyer' | 'pipeline'>('earner');
   const [yearsExperience, setYearsExperience] = useState(5);
   const [targetTrack, setTargetTrack] = useState<'tech' | 'finance' | 'healthcare'>('tech');
+  const [originCountry, setOriginCountry] = useState('Nigeria');
+  const [destinationCountry, setDestinationCountry] = useState('United Kingdom');
 
   const activeCorridor = CORRIDOR_PROOFS.find(c => c.id === selectedCorridorId) || CORRIDOR_PROOFS[0];
+
+  useEffect(() => {
+    const match = CORRIDORS.find(
+      (c) => c.origin === originCountry && c.destination === destinationCountry
+    );
+    if (match) {
+      const proof = CORRIDOR_PROOFS.find((p) => p.id === match.id);
+      if (proof) setSelectedCorridorId(proof.id);
+      else {
+        const byDest = CORRIDOR_PROOFS.find((p) => p.destName === destinationCountry);
+        if (byDest) setSelectedCorridorId(byDest.id);
+      }
+    } else {
+      const byDest = CORRIDOR_PROOFS.find((p) => p.destName === destinationCountry);
+      if (byDest) setSelectedCorridorId(byDest.id);
+    }
+  }, [originCountry, destinationCountry]);
+
+  const visaHint = visaRoutesForDestination(destinationCountry)[0];
+  const corridorCount = CORRIDORS.filter(
+    (c) =>
+      c.origin === originCountry ||
+      c.destination === destinationCountry ||
+      (c.origin === originCountry && c.destination === destinationCountry)
+  ).length;
 
   const matchPreview = (() => {
     const base = 55 + Math.min(yearsExperience, 15) * 2;
@@ -158,7 +192,8 @@ export function InteractiveSandbox() {
           : targetTrack === 'healthcare'
             ? 8
             : 6;
-    const score = Math.min(97, base + trackBoost);
+    const corridorBoost = Math.min(8, corridorCount * 2);
+    const score = Math.min(97, base + trackBoost + corridorBoost);
     const timelineDays = Math.max(28, 90 - yearsExperience * 3);
     return {
       score,
@@ -169,7 +204,10 @@ export function InteractiveSandbox() {
           : yearsExperience >= 4
             ? 'Mid-level corridor — sponsorship pathways available'
             : 'Early-career — Opportunity Card / category draws recommended',
-      blueprints: Math.max(1, Math.round(yearsExperience / 2) + (targetTrack === 'tech' ? 2 : 1)),
+      blueprints: Math.max(
+        1,
+        Math.round(yearsExperience / 2) + (targetTrack === 'tech' ? 2 : 1) + Math.min(2, corridorCount)
+      ),
     };
   })();
 
@@ -193,15 +231,51 @@ export function InteractiveSandbox() {
         </div>
 
         {/* Interactive Pathway Configurator */}
-        <div className="bg-[#163845] rounded-2xl border border-white/10 p-5 sm:p-6 mb-10 max-w-3xl mx-auto">
-          <div className="flex items-center gap-2 mb-4">
-            <Zap className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
-              Pathway configurator
-            </h3>
+        <div className="bg-[#163845] rounded-2xl border border-white/10 p-5 sm:p-7 mb-10 max-w-3xl mx-auto shadow-[0_20px_60px_rgba(0,0,0,0.25)]">
+          <div className="flex items-center gap-2 mb-5">
+            <div className="w-8 h-8 rounded-lg bg-[#107A65]/30 border border-emerald-400/20 flex items-center justify-center">
+              <Zap className="w-4 h-4 text-emerald-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+                Pathway configurator
+              </h3>
+              <p className="text-[11px] text-gray-400">Pick your corridor, experience, and track</p>
+            </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+            <CountrySelect
+              id="pathway-origin"
+              label="Origin country"
+              value={originCountry}
+              onChange={setOriginCountry}
+              options={ORIGIN_COUNTRIES}
+              tone="dark"
+            />
+            <CountrySelect
+              id="pathway-destination"
+              label="Destination country"
+              value={destinationCountry}
+              onChange={setDestinationCountry}
+              options={DESTINATION_COUNTRIES}
+              tone="dark"
+            />
+          </div>
+
+          <div className="mb-4 rounded-xl bg-[#0F2934]/70 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs text-gray-300">
+            <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <CountryFlag isoOrName={originCountry} size="sm" />
+            <span>{originCountry}</span>
+            <span className="text-emerald-400">→</span>
+            <CountryFlag isoOrName={destinationCountry} size="sm" />
+            <span>{destinationCountry}</span>
+            <span className="text-gray-500">·</span>
+            <span className="text-gray-400 truncate">Primary route: {visaHint}</span>
+          </div>
+
           <label className="block text-xs text-gray-300 mb-2">
-            Years of experience: <strong className="text-white">{yearsExperience}</strong>
+            Years of experience: <strong className="text-white tabular-nums">{yearsExperience}</strong>
           </label>
           <input
             type="range"
@@ -209,9 +283,9 @@ export function InteractiveSandbox() {
             max={20}
             value={yearsExperience}
             onChange={(e) => setYearsExperience(Number(e.target.value))}
-            className="w-full accent-[#107A65] mb-4 cursor-pointer"
+            className="w-full accent-[#107A65] mb-5 cursor-pointer"
           />
-          <div className="flex flex-wrap gap-2 mb-4">
+          <div className="flex flex-wrap gap-2 mb-5">
             {([
               ['tech', 'Tech & Engineering'],
               ['finance', 'Finance & Audit'],
@@ -221,10 +295,10 @@ export function InteractiveSandbox() {
                 key={id}
                 type="button"
                 onClick={() => setTargetTrack(id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border transition-colors ${
                   targetTrack === id
                     ? 'bg-[#107A65] border-emerald-400/40 text-white'
-                    : 'bg-white/5 border-white/10 text-gray-300'
+                    : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
                 }`}
               >
                 {label}
@@ -246,11 +320,11 @@ export function InteractiveSandbox() {
             </div>
           </div>
           <p className="mt-3 text-xs text-gray-300 text-center">{matchPreview.label}</p>
-          <div className="mt-4 flex justify-center">
+          <div className="mt-5 flex justify-center">
             <button
               type="button"
               onClick={() => navigate('/signup')}
-              className="px-5 py-2.5 rounded-xl bg-[#107A65] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2"
+              className="px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2 transition-colors"
             >
               Unlock matched blueprints <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -264,16 +338,26 @@ export function InteractiveSandbox() {
             return (
               <button
                 key={corridor.id}
-                onClick={() => setSelectedCorridorId(corridor.id)}
+                onClick={() => {
+                  setSelectedCorridorId(corridor.id);
+                  setOriginCountry(corridor.name);
+                  setDestinationCountry(corridor.destName);
+                }}
                 className={`w-full sm:w-auto px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer border ${
                   isSelected
                     ? 'bg-[#107A65] text-white border-emerald-400/40 shadow-sm'
                     : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
                 }`}
               >
-                <span>{corridor.flag} {corridor.name}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CountryFlag isoOrName={corridor.name} size="xs" />
+                  {corridor.name}
+                </span>
                 <span className="text-gray-400 text-xs">➔</span>
-                <span>{corridor.destFlag} {corridor.destName}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CountryFlag isoOrName={corridor.destName} size="xs" />
+                  {corridor.destName}
+                </span>
               </button>
             );
           })}
@@ -289,9 +373,15 @@ export function InteractiveSandbox() {
                 Active Verified Corridor
               </span>
               <h3 className="text-lg sm:text-2xl font-bold font-display text-white flex flex-wrap items-center gap-2">
-                <span>{activeCorridor.flag} {activeCorridor.name}</span>
+                <span className="inline-flex items-center gap-2">
+                  <CountryFlag isoOrName={activeCorridor.name} size="md" />
+                  {activeCorridor.name}
+                </span>
                 <span className="text-emerald-400 text-sm sm:text-base">➔</span>
-                <span>{activeCorridor.destFlag} {activeCorridor.destName}</span>
+                <span className="inline-flex items-center gap-2">
+                  <CountryFlag isoOrName={activeCorridor.destName} size="md" />
+                  {activeCorridor.destName}
+                </span>
               </h3>
               <p className="text-xs text-gray-300 font-medium">
                 Pathway: <span className="text-white font-semibold">{activeCorridor.visaRoute}</span>

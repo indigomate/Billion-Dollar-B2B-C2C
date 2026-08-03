@@ -48,3 +48,12 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+// Installable web app + offline shell (production only)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[HIDI PWA] Service worker registration skipped:', err);
+    });
+  });
+}
+

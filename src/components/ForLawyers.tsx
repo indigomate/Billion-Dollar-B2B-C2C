@@ -20,6 +20,7 @@ import { Helmet } from './Helmet';
 import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
 import { joinWaitlist } from '../lib/db-service';
 import { navigate } from '../App';
+import { CountryFlag } from './ui/CountryFlag';
 
 export function ForLawyers() {
   const [email, setEmail] = useState('');
@@ -87,12 +88,12 @@ export function ForLawyers() {
               For Immigration Lawyers & Licensed Firms
             </div>
             
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#0F2934] leading-[1.15] font-display">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[#0F2934] leading-[1.15] font-display">
               Access pre-qualified candidates across <span className="text-[#107A65]">active migration corridors</span>
             </h1>
 
             <p className="text-base sm:text-lg text-gray-600 leading-relaxed font-normal">
-              HIDI connects licensed immigration attorneys with African professionals who have already cleared candidate screenings or secured job offers across UK, Canada, and Germany visa routes.
+              HIDI connects licensed immigration attorneys with African and diaspora professionals who have already cleared candidate screenings or secured job offers across UK, Canada, Germany, US, Australia, Gulf, and EU visa routes.
             </p>
 
             <div className="pt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-gray-500">
@@ -150,25 +151,31 @@ export function ForLawyers() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {CORRIDORS.map((c) => (
-              <div key={c.id} className="bg-white rounded-2xl p-6 border border-gray-200/80 shadow-sm hover:shadow-md transition-all space-y-4">
+              <div key={c.id} className="bg-white rounded-2xl p-5 sm:p-6 border border-gray-200/80 shadow-sm hover:shadow-md transition-all space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold px-3 py-1 bg-[#107A65]/10 text-[#107A65] rounded-full uppercase tracking-wider">
                     Corridor #{c.priority}
                   </span>
-                  <Globe className="w-5 h-5 text-gray-400" />
+                  <div className="flex items-center gap-1.5">
+                    <CountryFlag isoOrName={c.originIso || c.origin} size="sm" />
+                    <span className="text-gray-300 text-xs">→</span>
+                    <CountryFlag isoOrName={c.destinationIso || c.destination} size="sm" />
+                  </div>
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-[#0F2934]">{c.origin} → {c.destination}</h3>
+                  <h3 className="text-lg font-semibold text-[#0F2934] font-display">
+                    {c.origin} → {c.destination}
+                  </h3>
                   <p className="text-xs font-semibold text-[#107A65] mt-1">{c.visaRoute}</p>
                 </div>
                 <p className="text-xs text-gray-600 leading-relaxed">
                   {c.description}
                 </p>
-                <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium">
-                  <span>Category: {c.category}</span>
-                  <span className="text-[#107A65] font-semibold">Inbound Queue Active</span>
+                <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium gap-2">
+                  <span className="truncate">Category: {c.category}</span>
+                  <span className="text-[#107A65] font-semibold shrink-0">Queue active</span>
                 </div>
               </div>
             ))}
@@ -448,14 +455,16 @@ export function ForLawyers() {
                             : 'bg-gray-50 border-gray-200 text-gray-600'
                         }`}
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <input 
                             type="checkbox"
                             checked={selectedCorridors.includes(c.id)}
                             onChange={() => handleCorridorToggle(c.id)}
-                            className="rounded text-[#107A65] focus:ring-[#107A65]"
+                            className="rounded text-[#107A65] focus:ring-[#107A65] shrink-0"
                           />
-                          <span className="font-semibold">{c.origin} → {c.destination}</span>
+                          <CountryFlag isoOrName={c.originIso || c.origin} size="xs" />
+                          <span className="font-semibold truncate">{c.origin} → {c.destination}</span>
+                          <CountryFlag isoOrName={c.destinationIso || c.destination} size="xs" />
                         </div>
                         <span className="text-[10px] text-gray-400 font-medium">{c.visaRoute}</span>
                       </label>

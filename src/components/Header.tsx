@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { navigate } from "../App";
 import { StaggeredMenu } from "./ui/StaggeredMenu";
 import { useAuth } from "../hooks/useAuth";
+import { HidiLogo } from "./ui/HidiLogo";
 
 const socialItems = [
   { label: 'Twitter', link: 'https://twitter.com' },
@@ -43,9 +44,9 @@ export function Header() {
 
   return (
     <header 
-      className={`fixed top-0 w-full z-50 transition-all duration-500 ${
+      className={`fixed top-0 w-full z-50 transition-all duration-500 safe-top safe-x ${
         scrolled 
-          ? "bg-white/80 backdrop-blur-xl border-b border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.03)] py-0" 
+          ? "bg-white/85 backdrop-blur-xl border-b border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.03)] py-0" 
           : "bg-transparent border-b border-transparent py-2"
       }`}
     >
@@ -58,9 +59,7 @@ export function Header() {
             className="flex items-center gap-2 group transition-transform hover:scale-105 cursor-pointer text-left z-50"
             aria-label="HIDI Homepage"
           >
-            <span className="font-display text-2xl text-[var(--hidi-slate)] group-hover:text-[var(--hidi-teal)] transition-colors">
-              HIDI
-            </span>
+            <HidiLogo size="md" className="group-hover:opacity-90 transition-opacity" />
           </button>
 
           {/* Nav Desktop */}

@@ -10,6 +10,7 @@ import { navigate } from "../../App";
 import { auth } from "../../lib/supabaseClient";
 import { getApiUrl } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
+import { HidiLogo } from "../ui/HidiLogo";
 
 export function AdminWaitlistDashboard() {
   const { user, profile, isReady } = useAuth();
@@ -208,12 +209,9 @@ export function AdminWaitlistDashboard() {
       {/* Mini Nav / Header banner */}
       <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-3">
-          <span 
-            onClick={navigateToHome} 
-            className="font-display text-2xl text-[var(--hidi-slate)] cursor-pointer hover:text-[var(--hidi-teal)] transition-colors"
-          >
-            HIDI
-          </span>
+          <button type="button" onClick={navigateToHome} className="cursor-pointer">
+            <HidiLogo size="md" />
+          </button>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
             Admin · Waitlist
           </span>
