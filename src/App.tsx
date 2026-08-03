@@ -34,6 +34,7 @@ import { AuthModal } from "./components/Auth/AuthModal";
 
 import { useAuth } from "./hooks/useAuth";
 import { syncPendingWaitlist } from "./lib/db-service";
+import { isAdminEmail } from "./lib/admin";
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -199,13 +200,18 @@ function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
 
 // Protected route guard for Admin Waitlist Dashboard
 function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, isReady } = useAuth();
 
-  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
-    .split(",")
-    .map((e: string) => e.trim().toLowerCase());
+  if (!isReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F8F9FA] text-gray-500">
+        <Loader2 className="w-7 h-7 animate-spin" />
+        <p className="text-xs font-semibold uppercase tracking-wider">Loading…</p>
+      </div>
+    );
+  }
 
-  if (!user || !profile || !profile.email || !adminEmails.includes(profile.email.toLowerCase())) {
+  if (!user || !profile?.email || !isAdminEmail(profile.email)) {
     return <Navigate to="/" replace />;
   }
 

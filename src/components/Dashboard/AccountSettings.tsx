@@ -3,14 +3,14 @@ import {
   ShieldAlert, Download, Trash2, AlertTriangle, CheckCircle2, Loader2, FileJson
 } from 'lucide-react';
 import { exportAccountData, deleteAccount } from '../../lib/account';
-import { auth, signOut } from '../../lib/supabaseClient';
-import { navigate } from '../../App';
+import { useAuth } from '../../hooks/useAuth';
 
 interface AccountSettingsProps {
   userProfile: any;
 }
 
 export function AccountSettings({ userProfile }: AccountSettingsProps) {
+  const { signOut } = useAuth();
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
@@ -18,7 +18,7 @@ export function AccountSettings({ userProfile }: AccountSettingsProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const email = userProfile?.email || auth.currentUser?.email || '';
+  const email = userProfile?.email || '';
 
   const handleExport = async () => {
     setExporting(true);
@@ -50,11 +50,7 @@ export function AccountSettings({ userProfile }: AccountSettingsProps) {
     setError(null);
     try {
       await deleteAccount('DELETE');
-      localStorage.removeItem('hidi_user_profile');
-      localStorage.removeItem('hidi_mock_user');
-      localStorage.removeItem('hidi_api_token');
-      await signOut(auth);
-      window.location.assign('/');
+      await signOut();
     } catch (e: any) {
       setError(e?.message || 'Could not delete account.');
       setDeleting(false);

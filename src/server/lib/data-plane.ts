@@ -185,7 +185,8 @@ export async function grantBlueprintEntitlementPg(opts: {
       .limit(1);
     if (!existingLedger[0]) {
       const amountCents = Math.round(Number(existingSale[0].amount) * 100);
-      if (amountCents > 0) {
+      // Only wallet purchases debit ledger; card/Stripe/Paddle are external payment.
+      if (amountCents > 0 && opts.provider === "wallet") {
         await db.insert(walletLedger).values({
           seekerId: opts.seekerId,
           entryType: "debit",
@@ -224,7 +225,7 @@ export async function grantBlueprintEntitlementPg(opts: {
     .onConflictDoNothing();
 
   const amountCents = Math.round(Number(opts.amount) * 100);
-  if (amountCents > 0) {
+  if (amountCents > 0 && opts.provider === "wallet") {
     await db.insert(walletLedger).values({
       seekerId: opts.seekerId,
       entryType: "debit",
