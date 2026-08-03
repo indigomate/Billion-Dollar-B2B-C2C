@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../db/index";
 import {
   entitlements,
@@ -471,19 +472,38 @@ export async function listEngagementsForUser(
   opts: { limit: number; cursor?: string }
 ) {
   const limit = Math.min(Math.max(opts.limit, 1), 100);
+  const seekerProfile = alias(profiles, "seeker_profile");
+  const earnerProfile = alias(profiles, "earner_profile");
   const roleCond = role === "seeker" ? eq(engagements.seekerId, userId) : eq(engagements.earnerId, userId);
   const conditions = [roleCond];
   if (opts.cursor) {
     conditions.push(lt(engagements.createdAt, new Date(opts.cursor)));
   }
   const rows = await db
-    .select()
+    .select({
+      engagement: engagements,
+      seekerName: seekerProfile.fullName,
+      seekerEmail: seekerProfile.email,
+      earnerName: earnerProfile.fullName,
+      earnerEmail: earnerProfile.email,
+      earnerCompany: earnerProfile.currentCompany,
+    })
     .from(engagements)
+    .leftJoin(seekerProfile, eq(engagements.seekerId, seekerProfile.id))
+    .leftJoin(earnerProfile, eq(engagements.earnerId, earnerProfile.id))
     .where(and(...conditions))
     .orderBy(desc(engagements.createdAt))
     .limit(limit + 1);
   const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
+  const sliced = hasMore ? rows.slice(0, limit) : rows;
+  const items = sliced.map((r) => ({
+    ...r.engagement,
+    seekerName: r.seekerName,
+    seekerEmail: r.seekerEmail,
+    earnerName: r.earnerName,
+    earnerEmail: r.earnerEmail,
+    earnerCompany: r.earnerCompany,
+  }));
   const nextCursor =
     hasMore && items.length ? items[items.length - 1]!.createdAt?.toISOString() || null : null;
   return { items, nextCursor };
@@ -816,11 +836,21 @@ export async function listInquiriesForUser(
   role: "seeker" | "legal_partner"
 ) {
   if (role === "legal_partner") {
-    return db
-      .select()
+    const rows = await db
+      .select({
+        inquiry: lawyerInquiries,
+        seekerName: profiles.fullName,
+        seekerEmail: profiles.email,
+      })
       .from(lawyerInquiries)
+      .leftJoin(profiles, eq(lawyerInquiries.seekerId, profiles.id))
       .where(or(eq(lawyerInquiries.lawyerId, userId), sql`${lawyerInquiries.lawyerId} IS NULL`))
       .orderBy(desc(lawyerInquiries.createdAt));
+    return rows.map((r) => ({
+      ...r.inquiry,
+      seekerName: r.seekerName,
+      seekerEmail: r.seekerEmail,
+    }));
   }
   return db
     .select()
@@ -1023,11 +1053,21 @@ export async function getPayoutById(payoutId: string) {
 }
 
 export async function listAllPendingPayouts() {
-  return db
-    .select()
+  const rows = await db
+    .select({
+      payout: payoutRequests,
+      earnerName: profiles.fullName,
+      earnerEmail: profiles.email,
+    })
     .from(payoutRequests)
+    .leftJoin(profiles, eq(payoutRequests.earnerId, profiles.id))
     .where(inArray(payoutRequests.status, ["pending", "approved"]))
     .orderBy(desc(payoutRequests.createdAt));
+  return rows.map((r) => ({
+    ...r.payout,
+    earnerName: r.earnerName,
+    earnerEmail: r.earnerEmail,
+  }));
 }
 
 export async function setStripeConnectAccountId(earnerId: string, accountId: string) {

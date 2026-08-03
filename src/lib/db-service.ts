@@ -48,6 +48,9 @@ export interface Engagement {
   engagement_id: string;
   seeker_id: string;
   earner_id: string;
+  seeker_name?: string | null;
+  earner_name?: string | null;
+  earner_company?: string | null;
   blueprint_id?: string | null;
   scheduling_url: string;
   booking_type: string;

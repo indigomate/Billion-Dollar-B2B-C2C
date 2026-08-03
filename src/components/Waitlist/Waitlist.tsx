@@ -20,23 +20,24 @@ import {
   Send
 } from "lucide-react";
 import { joinWaitlist, syncPendingWaitlist } from "../../lib/db-service";
+import { navigate } from "../../App";
 
 const FAQS = [
   {
     question: "What is HIDI and how does the waitlist work?",
-    answer: "HIDI is a secure, peer-to-peer career marketplace connecting global job seekers (Seekers) with verified professionals (Earners) who have already successfully navigated the intake process. By joining the waitlist, you secure priority placement for the official launch, ensuring early access to CV blueprints and insider screening simulations."
+    answer: "HIDI is invite-only during beta. Join the waitlist to receive a priority invite code from our team — then create your seeker, earner, or lawyer account and complete onboarding."
   },
   {
     question: "Are there any upfront fees to join the waitlist?",
-    answer: "Absolutely not. Joining the waitlist is 100% free. It serves as your priority token to bypass standard registration limits when our platform opens to the public."
+    answer: "Absolutely not. Joining the waitlist is free. When you receive an invite code, signup unlocks your role dashboard with no waitlist fee."
   },
   {
     question: "How do Earners monetize their successful placement blueprints?",
     answer: "Earners who have successfully landed offers at top-tier global companies can upload anonymized versions of their intake blueprints (CV formats, cover letters, study schedules). They can also offer 1-on-1 mock screenings to seekers. All transactions are securely held in escrow."
   },
   {
-    question: "How is my personal identity and data protected?",
-    answer: "Privacy is our core foundation. The HIDI Protocol fully scrubs PII (Personally Identifiable Information) from files. Corporate email domains and LinkedIn accounts are strictly vetted server-side, and no raw credentials or contact details are shared without explicit user consent."
+    question: "I already have an invite code — what do I do?",
+    answer: "Go to Sign up, enter your invite code, choose your role, and finish onboarding. You do not need to wait on the list once you have a valid code."
   }
 ];
 
@@ -68,7 +69,7 @@ export function Waitlist() {
 
   // Unique referral link generated upon submission
   const referralCode = `HIDI-${Math.floor(100000 + Math.random() * 900000)}`;
-  const referralUrl = `https://hidi.marketplace/waitlist?ref=${referralCode}`;
+  const referralUrl = `https://hidijobs.com/waitlist?ref=${referralCode}`;
 
   // Background offline sync check on mount
   useEffect(() => {
@@ -456,12 +457,25 @@ export function Waitlist() {
                           Share on X
                         </button>
                         <button 
-                          onClick={() => window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://hidi.marketplace')}`, '_blank')}
+                          onClick={() => window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://hidijobs.com')}`, '_blank')}
                           className="flex-1 py-2.5 bg-[#0077B5] hover:bg-[#0077B5]/90 text-white rounded-xl font-bold text-[10px] uppercase tracking-wider"
                         >
                           Share LinkedIn
                         </button>
                       </div>
+                    </div>
+
+                    <div className="w-full p-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 space-y-3 text-center">
+                      <p className="text-xs text-emerald-900 font-medium leading-relaxed">
+                        Already have an invite code? Skip the queue and create your account.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/signup')}
+                        className="w-full py-3 rounded-xl bg-[#0F2934] hover:bg-[#107A65] text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                      >
+                        Have a code? Sign up
+                      </button>
                     </div>
 
                     <button 

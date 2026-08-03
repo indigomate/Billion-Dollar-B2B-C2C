@@ -8,7 +8,15 @@ export function AdminPayoutsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payouts, setPayouts] = useState<
-    { id: string; earner_id: string; amount: number; status: string; created_at?: string }[]
+    {
+      id: string;
+      earner_id: string;
+      earner_name?: string | null;
+      earner_email?: string | null;
+      amount: number;
+      status: string;
+      created_at?: string;
+    }[]
   >([]);
 
   const load = useCallback(async () => {
@@ -74,7 +82,7 @@ export function AdminPayoutsDashboard() {
                 <div>
                   <p className="text-sm font-semibold">${p.amount.toFixed(2)}</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    Earner {p.earner_id.slice(0, 12)}… · {p.status} ·{" "}
+                    {p.earner_name || p.earner_email || "Earner"} · {p.status} ·{" "}
                     {p.created_at ? new Date(p.created_at).toLocaleString() : ""}
                   </p>
                 </div>

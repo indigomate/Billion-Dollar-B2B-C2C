@@ -223,6 +223,8 @@ router.get("/admin/pending", requireAdmin, async (_req: AuthenticatedRequest, re
       payouts: rows.map((p) => ({
         id: p.id,
         earner_id: p.earnerId,
+        earner_name: (p as any).earnerName || null,
+        earner_email: (p as any).earnerEmail || null,
         amount_cents: p.amountCents,
         amount: p.amountCents / 100,
         status: p.status,

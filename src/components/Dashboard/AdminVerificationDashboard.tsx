@@ -112,7 +112,6 @@ export function AdminVerificationDashboard() {
                     <div>
                       <p className="text-sm font-semibold">{r.full_name || "Earner"}</p>
                       <p className="text-xs text-gray-500">{r.email}</p>
-                      <p className="text-[10px] text-gray-400 mt-1 font-mono">{r.earner_id}</p>
                     </div>
                     <div className="flex gap-2">
                       <button

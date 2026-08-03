@@ -486,9 +486,26 @@ const SignupView = ({
 // --- SEEKER ONBOARDING FLOW ---
 
 const SeekerStep1 = ({ onNext, data }: StepProps) => {
-  const [originCountry, setOriginCountry] = useState(data.origin_country || 'Nigeria');
-  const [destinationCountry, setDestinationCountry] = useState(data.destination_country || 'United Kingdom');
-  const [visaRoute, setVisaRoute] = useState(data.visa_route || visaRoutesForDestination('United Kingdom')[0]);
+  const pathwayPrefs = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('hidi_pathway_prefs') || '{}') as {
+        origin?: string;
+        destination?: string;
+        track?: string;
+      };
+    } catch {
+      return {};
+    }
+  })();
+  const [originCountry, setOriginCountry] = useState(
+    data.origin_country || pathwayPrefs.origin || 'Nigeria'
+  );
+  const [destinationCountry, setDestinationCountry] = useState(
+    data.destination_country || pathwayPrefs.destination || 'United Kingdom'
+  );
+  const [visaRoute, setVisaRoute] = useState(
+    data.visa_route || visaRoutesForDestination(destinationCountry)[0]
+  );
 
   const routes = visaRoutesForDestination(destinationCountry);
 
@@ -844,12 +861,40 @@ const LawyerStep1 = ({ onNext, data }: StepProps) => {
 // --- MAIN CONTROLLER ---
 
 export function Onboarding() {
-  const [role, setRole] = useState<'seeker' | 'earner' | 'legal_partner' | null>(null);
+  const [role, setRole] = useState<'seeker' | 'earner' | 'legal_partner' | null>(() => {
+    const r = new URLSearchParams(window.location.search).get('role');
+    if (r === 'seeker' || r === 'earner' || r === 'legal_partner') return r;
+    return null;
+  });
   const [step, setStep] = useState(1);
-  const [formData, setFormData] = useState<any>({});
+  const [formData, setFormData] = useState<any>(() => {
+    try {
+      const prefs = JSON.parse(sessionStorage.getItem('hidi_pathway_prefs') || '{}');
+      return {
+        origin_country: prefs.origin,
+        destination_country: prefs.destination,
+        track: prefs.track,
+      };
+    } catch {
+      return {};
+    }
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [authUid, setAuthUid] = useState<string>('');
   const [authEmail, setAuthEmail] = useState<string>('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const emailParam = params.get('email');
+    if (emailParam) setAuthEmail(emailParam);
+    const unsub = auth.onAuthStateChanged((user) => {
+      if (user) {
+        setAuthUid(user.uid);
+        setAuthEmail(user.email || emailParam || '');
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const triggerToast = (msg: string) => setToastMsg(msg);
 

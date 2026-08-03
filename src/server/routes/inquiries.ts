@@ -30,6 +30,8 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
       inquiries: rows.map((i) => ({
         id: i.id,
         seeker_id: i.seekerId,
+        seeker_name: (i as any).seekerName || null,
+        seeker_email: (i as any).seekerEmail || null,
         lawyer_id: i.lawyerId,
         corridor: i.corridor,
         subject: i.subject,

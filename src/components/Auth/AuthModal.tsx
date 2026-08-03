@@ -12,7 +12,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'login' | 'signup';
-  initialRole?: 'seeker' | 'earner';
+  initialRole?: 'seeker' | 'earner' | 'legal_partner';
 }
 
 // Secure offline hashing helper
@@ -27,7 +27,7 @@ async function sha256(str: string): Promise<string> {
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
   const { setAuthPending } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
-  const [role, setRole] = useState<'seeker' | 'earner'>(initialRole);
+  const [role, setRole] = useState<'seeker' | 'earner' | 'legal_partner'>(initialRole);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -67,7 +67,9 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
           if (d?.valid) {
             setInviteHint(`Invite verified for ${d.email}`);
             if (d.email) setEmail(d.email);
-            if (d.role === 'earner' || d.role === 'seeker') setRole(d.role);
+            if (d.role === 'earner' || d.role === 'seeker' || d.role === 'legal_partner') {
+              setRole(d.role);
+            }
           } else {
             setInviteHint('Invite code not found');
           }
@@ -358,7 +360,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                   {mode === 'login' 
                     ? 'Sign in with your HIDI credentials.' 
                     : openSignup
-                      ? 'Open beta — create a seeker or earner account.'
+                      ? 'Open beta — create a seeker, earner, or lawyer account.'
                       : 'Invite-only beta. Use your waitlist invite code to register.'}
                 </p>
               </div>
@@ -397,18 +399,22 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                       </div>
                     )}
                     <div className="flex gap-2">
-                      {(['seeker', 'earner'] as const).map((r) => (
+                      {([
+                        { id: 'seeker' as const, label: 'Seeker' },
+                        { id: 'earner' as const, label: 'Earner' },
+                        { id: 'legal_partner' as const, label: 'Lawyer' },
+                      ]).map((r) => (
                         <button
-                          key={r}
+                          key={r.id}
                           type="button"
-                          onClick={() => setRole(r)}
+                          onClick={() => setRole(r.id)}
                           className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border ${
-                            role === r
+                            role === r.id
                               ? 'bg-[#0F2934] text-white border-[#0F2934]'
                               : 'bg-white text-gray-600 border-gray-200'
                           }`}
                         >
-                          {r}
+                          {r.label}
                         </button>
                       ))}
                     </div>
@@ -617,14 +623,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                   <Briefcase className="w-8 h-8 text-[#1ABC9C]" />
                 </div>
                 <h3 className="text-3xl font-display font-semibold text-white tracking-tight leading-tight mb-4">
-                  {role === 'seeker' 
-                    ? "Unlock global job allocation blueprints." 
-                    : "Monetize your job placement strategy."}
+                  {role === 'seeker'
+                    ? "Unlock global job allocation blueprints."
+                    : role === 'legal_partner'
+                      ? "Counsel seekers across visa corridors."
+                      : "Monetize your job placement strategy."}
                 </h3>
                 <p className="text-white/60 font-medium leading-relaxed max-w-sm">
                   {role === 'seeker'
                     ? "Skip the guesswork. Access verified CV formats and interview guides from candidates who successfully landed the role."
-                    : "Share your exact placement materials, help candidates prepare, and earn tokens securely in our zero-leak escrow."}
+                    : role === 'legal_partner'
+                      ? "Accept corridor inquiries, guide compliance, and work alongside verified earners on HIDI."
+                      : "Share your exact placement materials, help candidates prepare, and earn tokens securely in our zero-leak escrow."}
                 </p>
               </div>
 

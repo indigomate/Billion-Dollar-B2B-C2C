@@ -23,6 +23,7 @@ export function AdminWaitlistDashboard() {
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "name">("date_desc");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
 
   const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
     .split(",")
@@ -244,6 +245,19 @@ export function AdminWaitlistDashboard() {
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-6">
         
+        {inviteNotice ? (
+          <div className="flex items-start justify-between gap-3 p-4 rounded-2xl border border-emerald-100 bg-emerald-50 text-emerald-900 text-sm font-medium">
+            <span>{inviteNotice}</span>
+            <button
+              type="button"
+              onClick={() => setInviteNotice(null)}
+              className="text-xs font-bold uppercase tracking-wider text-emerald-700 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+
         {/* Title Block */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-100 pb-5">
           <div className="space-y-1">
@@ -574,16 +588,16 @@ export function AdminWaitlistDashboard() {
                               });
                               const data = await res.json().catch(() => ({}));
                               if (!res.ok) {
-                                alert(data?.error || `Invite failed for ${entry.email}`);
+                                setInviteNotice(data?.error || `Invite failed for ${entry.email}`);
                                 return;
                               }
-                              alert(
+                              setInviteNotice(
                                 data.inviteCode
-                                  ? `Invite sent to ${entry.email}\nCode: ${data.inviteCode}`
+                                  ? `Invite sent to ${entry.email} — code ${data.inviteCode}`
                                   : `Invite sent to ${entry.email}`
                               );
                             } catch (e: any) {
-                              alert(e?.message || "Invite failed");
+                              setInviteNotice(e?.message || "Invite failed");
                             }
                           }}
                           className="bg-white border border-gray-200 hover:border-gray-300 text-gray-700 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors"
