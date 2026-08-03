@@ -4,8 +4,10 @@ import {
   Engagement,
   PIPELINE_STAGES,
   fetchEngagementsByRole,
+  startConversation,
   updateMilestoneAndFeedback,
 } from "../../../lib/db-service";
+import { navigate } from "../../../App";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function EarnerQueue() {
@@ -46,6 +48,15 @@ export function EarnerQueue() {
     }
   };
 
+  const messageSeeker = async (seekerId: string) => {
+    try {
+      const convo = await startConversation(seekerId, "Consultation chat");
+      navigate(`/dashboard/messages?c=${convo.id}`);
+    } catch (e: any) {
+      setError(e?.message || "Could not open chat");
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -81,16 +92,25 @@ export function EarnerQueue() {
                     {eng.created_at ? new Date(eng.created_at).toLocaleDateString() : ""}
                   </p>
                 </div>
-                {eng.scheduling_url ? (
-                  <a
-                    href={eng.scheduling_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-semibold text-[var(--hidi-teal)]"
+                <div className="flex flex-wrap items-center gap-3">
+                  {eng.scheduling_url ? (
+                    <a
+                      href={eng.scheduling_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-semibold text-[var(--hidi-teal)]"
+                    >
+                      Open link
+                    </a>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => messageSeeker(eng.seeker_id)}
+                    className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
                   >
-                    Open link
-                  </a>
-                ) : null}
+                    Message
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="text-xs font-semibold text-gray-500">Pipeline stage</label>

@@ -1,5 +1,6 @@
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { DashboardShell } from "./shell/DashboardShell";
 import { SeekerOverview } from "./seeker/SeekerOverview";
@@ -20,10 +21,20 @@ import { LawyerCompliance } from "./lawyer/LawyerCompliance";
 import { DashboardSettings } from "./shared/DashboardSettings";
 import { MessagesPage } from "./shared/MessagesPage";
 
+function DashboardLoading() {
+  return (
+    <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3 text-gray-500">
+      <Loader2 className="w-6 h-6 animate-spin" />
+      <p className="text-xs font-semibold uppercase tracking-wider">Loading workspace…</p>
+    </div>
+  );
+}
+
 function RoleHome() {
-  const { profile } = useAuth();
-  if (profile?.role === "earner") return <EarnerOverview />;
-  if (profile?.role === "legal_partner") return <LawyerOverview />;
+  const { profile, isReady } = useAuth();
+  if (!isReady || !profile) return <DashboardLoading />;
+  if (profile.role === "earner") return <EarnerOverview />;
+  if (profile.role === "legal_partner") return <LawyerOverview />;
   return <SeekerOverview />;
 }
 
@@ -34,9 +45,9 @@ function RoleGuard({
   allow: Array<"seeker" | "earner" | "legal_partner">;
   children: React.ReactNode;
 }) {
-  const { profile } = useAuth();
-  const role = profile?.role || "seeker";
-  if (!allow.includes(role)) return <Navigate to="/dashboard" replace />;
+  const { profile, isReady } = useAuth();
+  if (!isReady || !profile) return <DashboardLoading />;
+  if (!allow.includes(profile.role)) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 

@@ -5,7 +5,6 @@ import {
   PIPELINE_STAGES,
   PipelineStage,
   fetchEngagementsByRole,
-  updateMilestoneAndFeedback,
 } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
@@ -26,7 +25,6 @@ export function SeekerPipeline() {
   const [error, setError] = useState<string | null>(null);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!profile?.uid) return;
@@ -51,25 +49,6 @@ export function SeekerPipeline() {
   const currentStage = (selected?.pipeline_stage || "corridor_match") as PipelineStage;
   const currentIndex = Math.max(0, PIPELINE_STAGES.indexOf(currentStage as any));
 
-  const advance = async (stage: PipelineStage) => {
-    if (!selected) return;
-    setSaving(true);
-    try {
-      await updateMilestoneAndFeedback(
-        selected.engagement_id,
-        selected.milestone_status || "application_submitted",
-        undefined,
-        undefined,
-        stage
-      );
-      await load();
-    } catch (e: any) {
-      setError(e?.message || "Failed to update stage");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <div>
       <PageHeader
@@ -85,7 +64,7 @@ export function SeekerPipeline() {
         empty={
           <EmptyState
             title="No active pipeline"
-            description="Book a consultation from Consultations to start tracking your placement stages with an earner. Engaged seekers you own appear here automatically."
+            description="Book a consultation from Consultations to start tracking your placement stages with an earner."
           />
         }
       >
@@ -148,14 +127,9 @@ export function SeekerPipeline() {
                       <span className="text-sm font-semibold">{STAGE_LABELS[stage] || stage}</span>
                     </div>
                     {idx === currentIndex + 1 ? (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => advance(stage)}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--hidi-slate)] text-white disabled:opacity-50 cursor-pointer"
-                      >
-                        Mark complete
-                      </button>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                        Next up
+                      </span>
                     ) : null}
                   </li>
                 );

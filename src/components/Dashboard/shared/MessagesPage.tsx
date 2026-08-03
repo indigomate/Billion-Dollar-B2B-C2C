@@ -1,15 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAuth } from "../../../hooks/useAuth";
 import {
   fetchConversations,
   fetchEarners,
+  fetchEngagementsByRole,
+  fetchInquiries,
   fetchMessages,
   sendMessage,
   startConversation,
 } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
+type DirectoryPerson = { id: string; full_name: string; subtitle?: string };
+
 export function MessagesPage() {
+  const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,10 +34,11 @@ export function MessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [otherIdInput, setOtherIdInput] = useState("");
-  const [earners, setEarners] = useState<
-    { id: string; full_name: string; current_company?: string | null }[]
-  >([]);
-  const [selectedEarner, setSelectedEarner] = useState("");
+  const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
+  const [selectedPerson, setSelectedPerson] = useState("");
+
+  const role = profile?.role || "seeker";
+  const isSeeker = role === "seeker";
 
   const loadConvos = useCallback(async () => {
     setLoading(true);
@@ -51,11 +58,53 @@ export function MessagesPage() {
 
   useEffect(() => {
     loadConvos();
-    fetchEarners()
-      .then(setEarners)
-      .catch(() => setEarners([]));
+    const loadDirectory = async () => {
+      try {
+        if (isSeeker) {
+          const earners = await fetchEarners();
+          setDirectory(
+            earners.map((e) => ({
+              id: e.id,
+              full_name: e.full_name,
+              subtitle: e.current_company || undefined,
+            }))
+          );
+          return;
+        }
+        if (role === "earner" && profile?.uid) {
+          const engs = await fetchEngagementsByRole(profile.uid, "earner");
+          const byId = new Map<string, DirectoryPerson>();
+          engs.forEach((e) => {
+            if (!byId.has(e.seeker_id)) {
+              byId.set(e.seeker_id, {
+                id: e.seeker_id,
+                full_name: e.seeker_name || "Seeker",
+              });
+            }
+          });
+          setDirectory(Array.from(byId.values()));
+          return;
+        }
+        if (role === "legal_partner") {
+          const data = await fetchInquiries();
+          const byId = new Map<string, DirectoryPerson>();
+          (data.inquiries || []).forEach((inq: any) => {
+            if (inq.seeker_id && !byId.has(inq.seeker_id)) {
+              byId.set(inq.seeker_id, {
+                id: inq.seeker_id,
+                full_name: inq.seeker_name || inq.seeker_email || "Seeker",
+              });
+            }
+          });
+          setDirectory(Array.from(byId.values()));
+        }
+      } catch {
+        setDirectory([]);
+      }
+    };
+    loadDirectory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profile?.uid, role]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -87,12 +136,12 @@ export function MessagesPage() {
 
   const startNew = async (e: React.FormEvent) => {
     e.preventDefault();
-    const target = selectedEarner || otherIdInput.trim();
+    const target = selectedPerson || otherIdInput.trim();
     if (!target) return;
     try {
       const c = await startConversation(target);
       setOtherIdInput("");
-      setSelectedEarner("");
+      setSelectedPerson("");
       setActiveId(c.id);
       await loadConvos();
     } catch (err: any) {
@@ -101,12 +150,21 @@ export function MessagesPage() {
   };
 
   const active = conversations.find((c) => c.id === activeId);
+  const pickerLabel = isSeeker
+    ? "Message an earner…"
+    : role === "legal_partner"
+      ? "Message a seeker from inquiries…"
+      : "Message a booked seeker…";
 
   return (
     <div>
       <PageHeader
         title="Messages"
-        description="Chat with earners from the directory, or continue an existing thread."
+        description={
+          isSeeker
+            ? "Chat with earners from the directory, or continue an existing thread."
+            : "Continue threads with seekers from your consultations or inquiries."
+        }
       />
 
       <DataState loading={loading} error={error} onRetry={loadConvos}>
@@ -114,15 +172,15 @@ export function MessagesPage() {
           <aside className="bg-white border border-[var(--hidi-border)] rounded-2xl p-3 flex flex-col">
             <form onSubmit={startNew} className="space-y-2 mb-3">
               <select
-                value={selectedEarner}
-                onChange={(e) => setSelectedEarner(e.target.value)}
+                value={selectedPerson}
+                onChange={(e) => setSelectedPerson(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
               >
-                <option value="">Message an earner…</option>
-                {earners.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.full_name}
-                    {e.current_company ? ` · ${e.current_company}` : ""}
+                <option value="">{pickerLabel}</option>
+                {directory.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}
+                    {p.subtitle ? ` · ${p.subtitle}` : ""}
                   </option>
                 ))}
               </select>
@@ -147,7 +205,14 @@ export function MessagesPage() {
               </div>
             </form>
             {conversations.length === 0 ? (
-              <EmptyState title="No conversations" description="Pick an earner above to start." />
+              <EmptyState
+                title="No conversations"
+                description={
+                  isSeeker
+                    ? "Pick an earner above to start."
+                    : "Accept an inquiry or open Message from your queue."
+                }
+              />
             ) : (
               <ul className="space-y-1 overflow-y-auto flex-1">
                 {conversations.map((c) => (
@@ -172,51 +237,45 @@ export function MessagesPage() {
             )}
           </aside>
 
-          <section className="bg-white border border-[var(--hidi-border)] rounded-2xl flex flex-col min-h-[420px]">
-            {!activeId ? (
-              <div className="flex-1 flex items-center justify-center p-6">
-                <EmptyState title="Select a conversation" />
-              </div>
-            ) : (
+          <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-4 flex flex-col min-h-[360px]">
+            {active ? (
               <>
-                <div className="px-5 py-3 border-b border-[var(--hidi-border)]">
-                  <p className="text-sm font-semibold">
-                    {active?.other_user.full_name || "Conversation"}
-                  </p>
+                <div className="border-b border-[var(--hidi-border)] pb-3 mb-3">
+                  <p className="text-sm font-semibold">{active.other_user.full_name}</p>
+                  <p className="text-xs text-gray-500">{active.subject || "Conversation"}</p>
                 </div>
-                <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                <ul className="flex-1 space-y-2 overflow-y-auto mb-3">
                   {messages.map((m) => (
-                    <div
+                    <li
                       key={m.id}
-                      className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm ${
+                      className={`max-w-[85%] px-3 py-2 rounded-xl text-sm ${
                         m.mine
                           ? "ml-auto bg-[var(--hidi-teal)] text-white"
-                          : "bg-gray-100 text-gray-800"
+                          : "bg-gray-50 text-gray-800"
                       }`}
                     >
                       {m.body}
-                    </div>
+                    </li>
                   ))}
-                </div>
-                <form
-                  onSubmit={send}
-                  className="p-4 border-t border-[var(--hidi-border)] flex gap-2"
-                >
+                </ul>
+                <form onSubmit={send} className="flex gap-2">
                   <input
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder="Write a message…"
-                    className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+                    className="flex-1 px-3 py-2 rounded-xl border border-[var(--hidi-border)] text-sm"
                   />
                   <button
                     type="submit"
                     disabled={sending || !draft.trim()}
-                    className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[var(--hidi-teal)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     Send
                   </button>
                 </form>
               </>
+            ) : (
+              <EmptyState title="Select a conversation" description="Choose a thread on the left." />
             )}
           </section>
         </div>

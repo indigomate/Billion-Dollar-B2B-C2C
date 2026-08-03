@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { CORRIDORS } from "../../../data/corridors";
 import { useAuth } from "../../../hooks/useAuth";
 import { PageHeader } from "../shell/ui";
@@ -9,13 +9,17 @@ export function LawyerCorridors() {
   const od = (profile?.onboardingData || {}) as Record<string, unknown>;
   const initialActive = useMemo(() => {
     const stored = od.active_corridors;
-    if (Array.isArray(stored)) return new Set(stored as string[]);
+    if (Array.isArray(stored) && stored.length > 0) return new Set(stored as string[]);
     return new Set(CORRIDORS.map((c) => c.id));
   }, [od.active_corridors]);
 
   const [active, setActive] = useState<Set<string>>(initialActive);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActive(initialActive);
+  }, [initialActive]);
 
   const toggle = (id: string) => {
     setActive((prev) => {

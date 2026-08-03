@@ -144,6 +144,7 @@ export function AdminWaitlistDashboard() {
   const totalCount = entries.length;
   const seekersCount = entries.filter(e => e.role === "seeker").length;
   const earnersCount = entries.filter(e => e.role === "earner").length;
+  const lawyersCount = entries.filter(e => e.role === "legal_partner").length;
 
   const handleExportCSV = () => {
     if (entries.length === 0) return;
@@ -174,8 +175,7 @@ export function AdminWaitlistDashboard() {
   };
 
   const navigateToHome = () => {
-    window.history.pushState({}, '', '/');
-    window.dispatchEvent(new Event('pushstate'));
+    navigate("/");
   };
 
   if (!isReady) {
@@ -296,7 +296,7 @@ export function AdminWaitlistDashboard() {
         </div>
 
         {/* Analytics Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-center justify-between">
             <div className="space-y-1.5">
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Total Waitlist Rows</span>
@@ -324,6 +324,16 @@ export function AdminWaitlistDashboard() {
             </div>
             <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100 text-indigo-600 shrink-0">
               <Sparkles className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-center justify-between">
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Lawyers / Firms</span>
+              <p className="text-2xl sm:text-3xl font-black text-[#107A65] font-mono">{lawyersCount}</p>
+            </div>
+            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-[#107A65] shrink-0">
+              <Building className="w-5 h-5" />
             </div>
           </div>
         </div>
@@ -529,11 +539,17 @@ export function AdminWaitlistDashboard() {
                       </td>
                       <td className="py-3.5 px-5">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                          entry.role === "seeker" 
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-100" 
-                            : "bg-indigo-50 text-indigo-700 border border-indigo-100"
+                          entry.role === "seeker"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                            : entry.role === "legal_partner"
+                              ? "bg-teal-50 text-teal-800 border border-teal-100"
+                              : "bg-indigo-50 text-indigo-700 border border-indigo-100"
                         }`}>
-                          {entry.role === "seeker" ? "Candidate" : "Vetted Expert"}
+                          {entry.role === "seeker"
+                            ? "Candidate"
+                            : entry.role === "legal_partner"
+                              ? "Lawyer"
+                              : "Earner"}
                         </span>
                       </td>
                       <td className="py-3.5 px-5">

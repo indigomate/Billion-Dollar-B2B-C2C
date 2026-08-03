@@ -26,8 +26,9 @@ function mapBlueprint(b: any) {
   return {
     blueprint_id: b.id,
     guide_id: b.earnerId,
+    guide_name: b.earnerName || null,
     role_title: b.roleTitle || b.title,
-    company_name: b.companyName || "",
+    company_name: b.companyName || b.earnerCompany || "",
     destination_country: b.targetCountry,
     blueprint_document_url: b.documentUrl || "",
     blueprint_status: b.status,

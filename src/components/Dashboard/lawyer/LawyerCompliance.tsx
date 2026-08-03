@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "../../../hooks/useAuth";
 import { PageHeader } from "../shell/ui";
 
@@ -8,6 +8,10 @@ export function LawyerCompliance() {
   const [acked, setAcked] = useState(Boolean(od.ethics_acknowledged));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAcked(Boolean(od.ethics_acknowledged));
+  }, [od.ethics_acknowledged]);
 
   const save = async () => {
     setSaving(true);
