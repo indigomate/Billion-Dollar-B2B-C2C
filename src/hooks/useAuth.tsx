@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
 } from "../lib/supabaseClient";
 import { getApiUrl } from "../lib/api-config";
+import { getBearerToken } from "../lib/auth-token";
 
 export interface UserProfile {
   uid: string;
@@ -42,7 +43,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await getBearerToken();
   if (!token) return null;
   const res = await fetch(getApiUrl("/api/account/me"), {
     headers: { Authorization: `Bearer ${token}` },
@@ -65,7 +66,7 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
 }
 
 async function patchProfileApi(updates: Record<string, unknown>): Promise<UserProfile | null> {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await getBearerToken();
   if (!token) return null;
   const res = await fetch(getApiUrl("/api/account/me"), {
     method: "PATCH",
@@ -214,6 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem("hidi_mock_user");
     localStorage.removeItem("hidi_user_profile");
     localStorage.removeItem("hidi_user_tier");
+    localStorage.removeItem("hidi_api_token");
 
     Object.keys(localStorage).forEach((key) => {
       if (key.startsWith("hidi_")) {
@@ -223,7 +225,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setUser(null);
     setProfile(null);
+    setLoading(false);
+    setIsReady(true);
     window.dispatchEvent(new Event("hidi_auth_change"));
+    if (typeof window !== "undefined") {
+      window.location.assign("/");
+    }
   };
 
   useEffect(() => {

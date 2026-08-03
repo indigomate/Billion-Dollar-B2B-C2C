@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { adminUpdatePayout, fetchAdminPendingPayouts } from "../../lib/db-service";
 import { navigate } from "../../App";
+import { useAuth } from "../../hooks/useAuth";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
 import { HidiLogo } from "../ui/HidiLogo";
 
 export function AdminPayoutsDashboard() {
+  const { signOut } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payouts, setPayouts] = useState<
@@ -74,6 +76,13 @@ export function AdminPayoutsDashboard() {
             className="text-xs font-semibold text-gray-500 cursor-pointer"
           >
             Dashboard
+          </button>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="text-xs font-semibold text-gray-500 cursor-pointer"
+          >
+            Sign out
           </button>
         </div>
       </header>

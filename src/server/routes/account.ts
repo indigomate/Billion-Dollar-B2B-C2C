@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Router, Response, Request } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { getAuth } from "firebase-admin/auth";
 import { getFirebaseAdmin } from "../../lib/firebaseAdmin";
@@ -10,8 +10,72 @@ import {
   stripClientEntitlementFields,
   upsertProfile,
 } from "../lib/data-plane";
+import {
+  ADMIN_LOGIN_ACCOUNTS,
+  sha256Hex,
+  signHidiSession,
+} from "../lib/session-token";
+import { isAdminEmail } from "../../lib/admin";
 
 const router = Router();
+
+/** Offline admin login → HMAC session token (used when Firebase Admin SDK is unavailable). */
+router.post("/admin-login", async (req: Request, res: Response) => {
+  try {
+    const email = String(req.body?.email || "")
+      .trim()
+      .toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password required" });
+    }
+    if (!isAdminEmail(email) || !ADMIN_LOGIN_ACCOUNTS[email]) {
+      return res.status(401).json({ error: "Invalid admin credentials" });
+    }
+    const account = ADMIN_LOGIN_ACCOUNTS[email];
+    const hashed = await sha256Hex(password);
+    const hashedTrim = await sha256Hex(password.trim());
+    if (hashed !== account.passHash && hashedTrim !== account.passHash) {
+      return res.status(401).json({ error: "Invalid admin credentials" });
+    }
+
+    await upsertProfile(account.uid, {
+      email,
+      fullName: account.name,
+      accountType: "seeker",
+      isFirstTimeOnboarding: false,
+    });
+
+    const token = signHidiSession({
+      sub: account.uid,
+      uid: account.uid,
+      email,
+      role: "admin",
+      expSeconds: 60 * 60 * 12,
+    });
+
+    res.json({
+      token,
+      user: {
+        uid: account.uid,
+        email,
+        displayName: account.name,
+        emailVerified: true,
+      },
+      profile: {
+        uid: account.uid,
+        email,
+        fullName: account.name,
+        role: "seeker",
+        isAdmin: true,
+        isFirstTimeOnboarding: false,
+      },
+    });
+  } catch (err: any) {
+    console.error("[AUTH] admin-login failed:", err);
+    res.status(500).json({ error: err?.message || "Admin login failed" });
+  }
+});
 
 function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfileById>>>, unlocked: string[]) {
   return {

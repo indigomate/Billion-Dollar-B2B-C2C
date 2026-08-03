@@ -2,6 +2,9 @@ import { Request, Response, NextFunction } from "express";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import { verifyIdTokenAdmin } from "../../lib/firebaseAdmin";
+import { getAdminEmails, isAdminEmail } from "../../lib/admin";
+import { verifyHidiSession } from "../lib/session-token";
 
 export interface DecodedToken {
   iss: string;
@@ -49,8 +52,8 @@ export async function verifyFirebaseIdToken(token: string): Promise<DecodedToken
 
     const [headerB64, payloadB64, signatureB64] = parts;
     
-    const header = JSON.parse(Buffer.from(headerB64, "base64").toString("utf-8"));
-    const payload: DecodedToken = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf-8"));
+    const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf-8"));
+    const payload: DecodedToken = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf-8"));
 
     const nowInSecs = Math.floor(Date.now() / 1000);
     if (payload.exp < nowInSecs) {
@@ -102,15 +105,25 @@ export async function verifyFirebaseIdToken(token: string): Promise<DecodedToken
   }
 }
 
-import { verifyIdTokenAdmin } from "../../lib/firebaseAdmin";
-import { getAdminEmails, isAdminEmail } from "../../lib/admin";
-
 export async function authenticateBearer(
   req: Request
 ): Promise<(DecodedToken & { uid?: string }) | null> {
   const authHeader = req.headers.authorization || "";
   if (!authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.substring(7);
+
+  const session = verifyHidiSession(token);
+  if (session) {
+    return {
+      iss: "hidi_session",
+      aud: "hidijobs",
+      sub: session.uid,
+      uid: session.uid,
+      email: session.email,
+      email_verified: true,
+      exp: session.exp,
+    };
+  }
 
   const adminDecoded = await verifyIdTokenAdmin(token);
   if (adminDecoded) {

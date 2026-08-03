@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchWallet, fetchWalletLedger } from "../../../lib/db-service";
+import { fetchWallet, fetchWalletLedger, topUpWallet } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
+
+const PACKS: { id: "starter" | "standard" | "pro"; label: string; amount: string }[] = [
+  { id: "starter", label: "Starter", amount: "$25" },
+  { id: "standard", label: "Standard", amount: "$50" },
+  { id: "pro", label: "Pro", amount: "$100" },
+];
 
 export function SeekerWallet() {
   const [loading, setLoading] = useState(true);
@@ -11,6 +17,8 @@ export function SeekerWallet() {
   const [ledger, setLedger] = useState<
     { id: string; entry_type: string; amount: number; description?: string; created_at?: string }[]
   >([]);
+  const [topping, setTopping] = useState<string | null>(null);
+  const [topupMsg, setTopupMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,11 +39,26 @@ export function SeekerWallet() {
     load();
   }, [load]);
 
+  const doTopUp = async (pack: "starter" | "standard" | "pro") => {
+    setTopping(pack);
+    setTopupMsg(null);
+    setError(null);
+    try {
+      const res = await topUpWallet(pack);
+      setTopupMsg(`Added $${res.credited.toFixed(2)}. New balance $${res.balance.toFixed(2)}.`);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Top-up failed");
+    } finally {
+      setTopping(null);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Wallet"
-        description="Purchase history and ledger balance from blueprint unlocks."
+        description="Top up credits, then unlock blueprints from the marketplace."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
@@ -48,19 +71,45 @@ export function SeekerWallet() {
           <StatCard label="Unlocked blueprints" value={String(unlocked)} />
         </div>
 
+        <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
+          <h2 className="text-xl font-display mb-2">Top up</h2>
+          <p className="text-xs text-gray-500 mb-4">
+            Add sandbox credits to your ledger. Marketplace unlocks use secure checkout; wallet
+            balance tracks your HIDI spend.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {PACKS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!!topping}
+                onClick={() => doTopUp(p.id)}
+                className="px-4 py-3 rounded-xl border border-[var(--hidi-border)] hover:border-[var(--hidi-teal)] text-left cursor-pointer disabled:opacity-50"
+              >
+                <p className="text-sm font-semibold">{p.label}</p>
+                <p className="text-lg font-bold text-[var(--hidi-teal)] mt-1">{p.amount}</p>
+                <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-2">
+                  {topping === p.id ? "Adding…" : "Add credits"}
+                </p>
+              </button>
+            ))}
+          </div>
+          {topupMsg ? (
+            <p className="mt-3 text-sm font-medium text-[var(--hidi-teal)]">{topupMsg}</p>
+          ) : null}
+          <Link
+            to="/dashboard/marketplace"
+            className="inline-block mt-4 text-xs font-semibold text-[var(--hidi-teal)]"
+          >
+            Go unlock a blueprint →
+          </Link>
+        </section>
+
         <h2 className="text-xl font-display mb-4">Ledger</h2>
         {ledger.length === 0 ? (
           <EmptyState
             title="No transactions yet"
-            description="When you unlock a blueprint, the spend appears here."
-            action={
-              <Link
-                to="/dashboard/marketplace"
-                className="px-4 py-2 rounded-lg bg-[var(--hidi-teal)] text-white text-sm font-semibold"
-              >
-                Browse marketplace
-              </Link>
-            }
+            description="Top up above or unlock a blueprint from the marketplace."
           />
         ) : (
           <ul className="bg-white border border-[var(--hidi-border)] rounded-2xl divide-y divide-gray-100">

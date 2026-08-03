@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
+import { authenticateToken, authenticateBearer, AuthenticatedRequest } from "../middleware/auth";
 import {
   archiveBlueprint,
   createBlueprint,
@@ -7,6 +7,7 @@ import {
   createEscrowRecord,
   ensureProfileStub,
   getEarnerEarningsSummary,
+  getEngagementById,
   getProfileById,
   listActiveBlueprints,
   listEngagementsForUser,
@@ -52,7 +53,6 @@ router.get("/blueprints", async (req, res: Response) => {
       if (!authHeader.startsWith("Bearer ")) {
         return res.status(401).json({ error: "Authentication required for mine=1" });
       }
-      const { authenticateBearer } = await import("../middleware/auth");
       const decoded = await authenticateBearer(req as any);
       if (!decoded) return res.status(401).json({ error: "Unauthorized" });
       earnerId = (decoded as any).uid || decoded.sub;
@@ -187,8 +187,9 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       pipeline_stage,
       seeker_id,
     } = req.body || {};
-    const seekerId = seeker_id || uid;
+    const seekerId = uid;
     if (!earner_id) return res.status(400).json({ error: "earner_id is required" });
+    void seeker_id;
 
     await ensureProfileStub({
       id: seekerId,
@@ -250,6 +251,15 @@ router.patch(
   authenticateToken,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const existing = await getEngagementById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Engagement not found" });
+      if (existing.seekerId !== uid && existing.earnerId !== uid) {
+        return res.status(403).json({ error: "Not a participant on this engagement" });
+      }
+
       const { milestone_status, pipeline_stage, review_stars, review_text_feedback, status } =
         req.body || {};
       if (!milestone_status && !pipeline_stage && review_stars === undefined && !status) {
@@ -262,6 +272,17 @@ router.patch(
           error: `pipeline_stage must be one of: ${PIPELINE_STAGES.join(", ")}`,
         });
       }
+
+      // Only the earner advances pipeline / completes escrow release
+      if (
+        (pipeline_stage || status === "completed" || milestone_status === "completed") &&
+        existing.earnerId !== uid
+      ) {
+        return res.status(403).json({
+          error: "Only the booked earner can advance pipeline or complete the engagement",
+        });
+      }
+
       const row = await updateEngagementMilestone(req.params.id, {
         milestoneStatus: milestone_status,
         pipelineStage: pipeline_stage,
@@ -274,10 +295,9 @@ router.patch(
       const completed =
         status === "completed" ||
         milestone_status === "completed" ||
-        pipeline_stage === "visa_approved" ||
-        pipeline_stage === "relocation";
+        pipeline_stage === "visa_approved";
       let escrow: unknown = null;
-      if (completed) {
+      if (completed && existing.earnerId === uid) {
         try {
           escrow = await releaseEscrowForEngagement(row.id);
         } catch (e) {

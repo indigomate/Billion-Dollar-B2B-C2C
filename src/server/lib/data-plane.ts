@@ -144,7 +144,7 @@ export async function grantBlueprintEntitlementPg(opts: {
   blueprintTitle: string;
   amount: number;
   currency?: string;
-  provider: "paddle" | "stripe" | "sandbox";
+  provider: "paddle" | "stripe" | "sandbox" | "wallet";
   providerTransactionId: string;
 }): Promise<{ saleId: string }> {
   await ensureProfileStub({
@@ -517,6 +517,11 @@ export async function listEngagementsForUser(
   const nextCursor =
     hasMore && items.length ? items[items.length - 1]!.createdAt?.toISOString() || null : null;
   return { items, nextCursor };
+}
+
+export async function getEngagementById(engagementId: string) {
+  const rows = await db.select().from(engagements).where(eq(engagements.id, engagementId)).limit(1);
+  return rows[0] || null;
 }
 
 export async function createEngagement(opts: {

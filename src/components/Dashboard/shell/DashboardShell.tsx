@@ -1,18 +1,62 @@
-import React, { useState } from "react";
-import { Outlet } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Outlet, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { DashboardNav, DashboardRole } from "./DashboardNav";
+import { getApiUrl } from "../../../lib/api-config";
+import { getBearerToken } from "../../../lib/auth-token";
 
 export function DashboardShell() {
-  const { profile } = useAuth();
+  const { profile, isReady, refreshProfile } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [purchaseNote, setPurchaseNote] = useState<string | null>(null);
 
   const role: DashboardRole =
     profile?.role === "earner" || profile?.role === "legal_partner"
       ? profile.role
       : "seeker";
+
+  useEffect(() => {
+    const purchase = searchParams.get("purchase");
+    const sessionId = searchParams.get("session_id");
+    if (purchase !== "success" || !sessionId) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getBearerToken();
+        if (!token) return;
+        const res = await fetch(getApiUrl("/api/billing/confirm-session"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ sessionId }),
+        });
+        if (!cancelled) {
+          setPurchaseNote(
+            res.ok
+              ? "Purchase confirmed — blueprint unlocked in your library."
+              : "Payment received; confirming entitlement…"
+          );
+          await refreshProfile();
+        }
+      } catch {
+        if (!cancelled) setPurchaseNote("Unable to confirm purchase automatically.");
+      } finally {
+        const next = new URLSearchParams(searchParams);
+        next.delete("purchase");
+        next.delete("session_id");
+        setSearchParams(next, { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, refreshProfile]);
 
   return (
     <div className="min-h-[100dvh] flex bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
@@ -35,15 +79,22 @@ export function DashboardShell() {
           </button>
           <div className="flex-1" />
           <span className="text-xs font-semibold uppercase tracking-wider text-gray-400 hidden sm:inline">
-            {role === "earner"
-              ? "Earner workspace"
-              : role === "legal_partner"
-                ? "Partner workspace"
-                : "Seeker workspace"}
+            {!isReady
+              ? "Loading…"
+              : role === "earner"
+                ? "Earner workspace"
+                : role === "legal_partner"
+                  ? "Partner workspace"
+                  : "Seeker workspace"}
           </span>
         </header>
 
         <main className="flex-1 overflow-y-auto safe-bottom">
+          {purchaseNote ? (
+            <div className="mx-4 sm:mx-6 mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-sm text-emerald-800 font-medium">
+              {purchaseNote}
+            </div>
+          ) : null}
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}

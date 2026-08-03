@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { navigate } from "../../App";
 import { getApiUrl } from "../../lib/api-config";
-import { auth } from "../../lib/supabaseClient";
+import { requireBearerHeaders } from "../../lib/auth-token";
+import { useAuth } from "../../hooks/useAuth";
 import { HidiLogo } from "../ui/HidiLogo";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
 
@@ -19,6 +20,7 @@ type Submission = {
 };
 
 export function AdminVerificationDashboard() {
+  const { signOut } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Submission[]>([]);
@@ -28,9 +30,8 @@ export function AdminVerificationDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const token = await auth.currentUser?.getIdToken();
       const res = await fetch(getApiUrl("/api/verification/admin/pending"), {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: await requireBearerHeaders(false),
       });
       if (!res.ok) throw new Error("Failed to load pending verifications");
       const data = await res.json();
@@ -49,13 +50,9 @@ export function AdminVerificationDashboard() {
   const review = async (id: string, status: "approved" | "rejected") => {
     setBusyId(id);
     try {
-      const token = await auth.currentUser?.getIdToken();
       const res = await fetch(getApiUrl(`/api/verification/admin/${id}`), {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: await requireBearerHeaders(),
         body: JSON.stringify({ status }),
       });
       if (!res.ok) throw new Error("Review failed");
@@ -90,6 +87,13 @@ export function AdminVerificationDashboard() {
             className="text-xs font-semibold text-gray-500 cursor-pointer"
           >
             Payouts
+          </button>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="text-xs font-semibold text-gray-500 cursor-pointer"
+          >
+            Sign out
           </button>
         </div>
       </header>

@@ -1,20 +1,46 @@
-/* HIDI offline shell — cache static assets; network-first for API */
-const CACHE = "hidi-shell-v2";
-const PRECACHE = ["/", "/index.html", "/favicon.svg", "/site.webmanifest"];
+/* HIDI offline shell — cache static assets; network-first for navigations */
+const CACHE = "hidi-shell-v4";
+const PRECACHE = [
+  "/",
+  "/index.html",
+  "/favicon.svg",
+  "/apple-touch-icon.png",
+  "/site.webmanifest",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
+
+function fallbackResponse() {
+  return caches.match("/index.html").then((cached) => {
+    if (cached) return cached;
+    return new Response("<!doctype html><title>HIDI</title><p>Offline</p>", {
+      status: 503,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  });
+}
+
+function asResponse(value) {
+  if (value instanceof Response) return value;
+  return fallbackResponse();
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -22,37 +48,35 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-
-  // Never cache API / auth traffic
   if (url.pathname.startsWith("/api")) return;
 
-  // SPA navigations: network first, fall back to cached shell
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("/index.html", copy));
-          return res;
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/index.html", copy)).catch(() => {});
+          }
+          return asResponse(res);
         })
-        .catch(() => caches.match("/index.html"))
+        .catch(() => fallbackResponse())
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
           }
-          return res;
+          return asResponse(res);
         })
-        .catch(() => cached);
-      return cached || network;
+        .catch(() => (cached instanceof Response ? cached : fallbackResponse()));
+      return cached instanceof Response ? cached : network;
     })
   );
 });

@@ -52,8 +52,9 @@ export function AccountSettings({ userProfile }: AccountSettingsProps) {
       await deleteAccount('DELETE');
       localStorage.removeItem('hidi_user_profile');
       localStorage.removeItem('hidi_mock_user');
+      localStorage.removeItem('hidi_api_token');
       await signOut(auth);
-      navigate('/');
+      window.location.assign('/');
     } catch (e: any) {
       setError(e?.message || 'Could not delete account.');
       setDeleting(false);

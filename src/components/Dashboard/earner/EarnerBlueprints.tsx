@@ -6,7 +6,7 @@ import {
   uploadBlueprint,
 } from "../../../lib/db-service";
 import { getApiUrl } from "../../../lib/api-config";
-import { auth } from "../../../lib/supabaseClient";
+import { requireBearerHeaders } from "../../../lib/auth-token";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function EarnerBlueprints() {
@@ -51,13 +51,9 @@ export function EarnerBlueprints() {
       let binary = "";
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
       const dataBase64 = btoa(binary);
-      const token = await auth.currentUser?.getIdToken();
       const res = await fetch(getApiUrl("/api/uploads"), {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: await requireBearerHeaders(),
         body: JSON.stringify({
           filename: file.name,
           contentType: file.type || "application/octet-stream",

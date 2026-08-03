@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
 import pricingData from "../../pricing_tiers.json";
-import { auth } from '../../lib/supabaseClient';
 import { getApiUrl } from '../../lib/api-config';
+import { getBearerToken } from '../../lib/auth-token';
+import { purchaseWithWallet } from '../../lib/db-service';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -39,6 +40,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [billingLive, setBillingLive] = useState(false);
+  const [payMode, setPayMode] = useState<'card' | 'wallet'>('card');
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
@@ -139,10 +141,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const run = async () => {
       try {
         setProcessStep(1);
-        const token = await auth.currentUser?.getIdToken();
+        const token = await getBearerToken();
         setProcessStep(2);
 
-        if (billingLive) {
+        if (payMode === 'wallet') {
+          await purchaseWithWallet({
+            blueprintId: String(blueprint?.id || ''),
+            blueprintTitle: blueprint?.title,
+            amount: Number(blueprint?.tokensCost) > 0 ? Number(blueprint?.tokensCost) : unlockPrice,
+            earnerId: blueprint?.guide || 'marketplace',
+          });
+          setProcessStep(3);
+        } else if (billingLive) {
           const checkoutRes = await fetch(getApiUrl('/api/billing/checkout'), {
             method: 'POST',
             headers: {
@@ -160,8 +170,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           setProcessStep(3);
           if (checkoutRes.ok) {
             const data = await checkoutRes.json();
-            if (data.url || data.checkout_url) {
-              window.location.href = data.url || data.checkout_url;
+            if (data.checkoutUrl || data.url || data.checkout_url) {
+              window.location.href = data.checkoutUrl || data.url || data.checkout_url;
               return;
             }
             if (data.sessionId) {
@@ -219,10 +229,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isProcessing, blueprint, billingLive]);
+  }, [isProcessing, blueprint, billingLive, payMode, unlockPrice]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (payMode === 'wallet') {
+      setErrorMessage('');
+      setIsProcessing(true);
+      return;
+    }
     if (!billingLive) {
       if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
         setErrorMessage('Please enter a valid credit card number.');
@@ -380,32 +395,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   </div>
                 </div>
-              ) : billingLive ? (
-                <div className="space-y-6 py-4">
-                  {errorMessage && (
-                    <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span className="font-semibold">{errorMessage}</span>
-                    </div>
-                  )}
-                  <p className="text-sm text-gray-600 leading-relaxed">
-                    You will be redirected to Stripe or Paddle to complete payment securely. No card
-                    details are collected on HIDI.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={startLiveCheckout}
-                    className="w-full py-3.5 bg-[var(--hidi-teal)] hover:opacity-90 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
-                  >
-                    Continue to secure checkout
-                  </button>
-                </div>
               ) : (
-                /* Sandbox Card Input View */
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="p-3.5 bg-amber-50 border border-amber-100 rounded-xl text-amber-900 text-xs font-semibold leading-relaxed">
-                    Sandbox mode — this form simulates checkout only. No real payment is charged. Use any card digits to continue.
-                  </div>
+                <div className="space-y-6 py-2">
                   {errorMessage && (
                     <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-800 text-xs">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -413,6 +404,74 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
 
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-gray-50 rounded-xl border border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setPayMode('wallet')}
+                      className={`py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                        payMode === 'wallet'
+                          ? 'bg-white text-[var(--hidi-teal)] shadow-sm'
+                          : 'text-gray-500'
+                      }`}
+                    >
+                      Wallet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayMode('card')}
+                      className={`py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                        payMode === 'card'
+                          ? 'bg-white text-[var(--hidi-teal)] shadow-sm'
+                          : 'text-gray-500'
+                      }`}
+                    >
+                      {billingLive ? 'Card / Stripe' : 'Sandbox card'}
+                    </button>
+                  </div>
+
+                  {payMode === 'wallet' ? (
+                    <div className="space-y-4">
+                      <p className="text-sm text-gray-600 leading-relaxed">
+                        Pay {priceLabel} from your HIDI wallet. Top up under Dashboard → Wallet if you need
+                        credits.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMessage('');
+                          setIsProcessing(true);
+                        }}
+                        className="w-full py-3.5 bg-[var(--hidi-teal)] hover:opacity-90 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+                      >
+                        Pay with wallet · {priceLabel}
+                      </button>
+                      <a
+                        href="/dashboard/wallet"
+                        className="block text-center text-xs font-semibold text-[var(--hidi-teal)]"
+                      >
+                        Top up wallet first →
+                      </a>
+                    </div>
+                  ) : billingLive ? (
+                    <div className="space-y-4">
+                      <p className="text-sm text-gray-600 leading-relaxed">
+                        You will be redirected to Stripe or Paddle to complete payment securely. No card
+                        details are collected on HIDI.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={startLiveCheckout}
+                        className="w-full py-3.5 bg-[var(--hidi-teal)] hover:opacity-90 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+                      >
+                        Continue to secure checkout
+                      </button>
+                    </div>
+                  ) : (
+                /* Sandbox Card Input View */
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  <div className="p-3.5 bg-amber-50 border border-amber-100 rounded-xl text-amber-900 text-xs font-semibold leading-relaxed">
+                    Sandbox mode — this form simulates checkout only. No real payment is charged. Use any card digits to continue.
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Card Number */}
                     <div className="col-span-1 sm:col-span-2 space-y-1.5 text-left">
@@ -497,6 +556,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     Verify & Pay {priceLabel}
                   </button>
                 </form>
+                  )}
+                </div>
               )}
             </div>
 

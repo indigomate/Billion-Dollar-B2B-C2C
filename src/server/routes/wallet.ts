@@ -1,6 +1,13 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
-import { getProfileById, getWalletBalanceCents, listWalletLedger } from "../lib/data-plane";
+import {
+  getProfileById,
+  getWalletBalanceCents,
+  listWalletLedger,
+  addWalletLedgerEntry,
+  listEntitlementBlueprintIds,
+  grantBlueprintEntitlementPg,
+} from "../lib/data-plane";
 
 const router = Router();
 
@@ -23,9 +30,7 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
     }
 
     const balanceCents = await getWalletBalanceCents(uid);
-    const entitlements = await import("../lib/data-plane").then((m) =>
-      m.listEntitlementBlueprintIds(uid)
-    );
+    const entitlements = await listEntitlementBlueprintIds(uid);
 
     res.json({
       balance_cents: balanceCents,
@@ -66,6 +71,116 @@ router.get("/ledger", authenticateToken, async (req: AuthenticatedRequest, res: 
   } catch (err: any) {
     console.error("[WALLET] ledger failed:", err);
     res.status(500).json({ error: err?.message || "Failed to load ledger" });
+  }
+});
+
+const TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
+  starter: { cents: 2500, label: "Starter credit $25" },
+  standard: { cents: 5000, label: "Standard credit $50" },
+  pro: { cents: 10000, label: "Pro credit $100" },
+};
+
+/** Sandbox / beta wallet top-up — credits ledger so seekers can fund purchases. */
+router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const gate = await requireSeeker(uid);
+    if ("error" in gate && gate.error) {
+      return res.status(gate.status).json({ error: gate.error });
+    }
+
+    const packId = String(req.body?.pack || "standard");
+    const pack = TOPUP_PACKS[packId];
+    if (!pack) {
+      return res.status(400).json({
+        error: "Invalid pack",
+        packs: Object.keys(TOPUP_PACKS),
+      });
+    }
+
+    const entry = await addWalletLedgerEntry({
+      seekerId: uid,
+      entryType: "credit",
+      amountCents: pack.cents,
+      description: `Wallet top-up · ${pack.label}`,
+      referenceType: "topup",
+      referenceId: `topup_${packId}_${Date.now()}`,
+    });
+
+    const balanceCents = await getWalletBalanceCents(uid);
+    res.status(201).json({
+      ok: true,
+      entry_id: entry.id,
+      credited: pack.cents / 100,
+      balance: balanceCents / 100,
+      balance_cents: balanceCents,
+      pack: packId,
+    });
+  } catch (err: any) {
+    console.error("[WALLET] topup failed:", err);
+    res.status(500).json({ error: err?.message || "Top-up failed" });
+  }
+});
+
+/** Unlock a blueprint by spending wallet credits (must have sufficient balance). */
+router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const gate = await requireSeeker(uid);
+    if ("error" in gate && gate.error) {
+      return res.status(gate.status).json({ error: gate.error });
+    }
+
+    const blueprintId = String(req.body?.blueprintId || "").trim();
+    const blueprintTitle = String(req.body?.blueprintTitle || "HIDI Blueprint").trim();
+    const earnerId = String(req.body?.earnerId || "marketplace").trim();
+    const amount = Number(req.body?.amount || 0);
+    if (!blueprintId) return res.status(400).json({ error: "blueprintId required" });
+    if (!(amount > 0)) return res.status(400).json({ error: "Valid amount required" });
+
+    const amountCents = Math.round(amount * 100);
+    const balanceCents = await getWalletBalanceCents(uid);
+    if (balanceCents < amountCents) {
+      return res.status(402).json({
+        error: "Insufficient wallet balance. Top up first.",
+        balance: balanceCents / 100,
+        required: amount,
+      });
+    }
+
+    const owned = await listEntitlementBlueprintIds(uid);
+    if (owned.includes(blueprintId)) {
+      return res.json({
+        ok: true,
+        already_owned: true,
+        blueprintId,
+        balance: balanceCents / 100,
+      });
+    }
+
+    await grantBlueprintEntitlementPg({
+      seekerId: uid,
+      earnerId,
+      blueprintId,
+      blueprintTitle,
+      amount,
+      provider: "wallet",
+      providerTransactionId: `wallet_${uid}_${blueprintId}_${Date.now()}`,
+    });
+
+    const nextBalance = await getWalletBalanceCents(uid);
+    res.status(201).json({
+      ok: true,
+      blueprintId,
+      charged: amount,
+      balance: nextBalance / 100,
+      balance_cents: nextBalance,
+    });
+  } catch (err: any) {
+    console.error("[WALLET] purchase failed:", err);
+    res.status(500).json({ error: err?.message || "Wallet purchase failed" });
   }
 });
 
