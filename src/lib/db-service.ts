@@ -2,8 +2,8 @@
  * Client data access — all marketplace/waitlist I/O goes through Express → Postgres.
  * Firebase client SDK is not used for product data.
  */
-import { auth } from './supabaseClient';
 import { getApiUrl } from './api-config';
+import { authBearerHeaders, requireBearerHeaders } from './auth-token';
 
 export interface Profile {
   id: string;
@@ -96,15 +96,11 @@ export function getDbDiagnostics(): DbConnectionDiagnostics {
 }
 
 async function authHeaders(json = true): Promise<Record<string, string>> {
-  const headers: Record<string, string> = {};
-  if (json) headers['Content-Type'] = 'application/json';
-  try {
-    const token = await auth.currentUser?.getIdToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  } catch {
-    // public endpoints may omit auth
-  }
-  return headers;
+  return authBearerHeaders(json);
+}
+
+export async function requireAuthHeaders(json = true): Promise<Record<string, string>> {
+  return requireBearerHeaders(json);
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage = 'Operation timed out'): Promise<T> {
@@ -125,7 +121,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage = 'Operati
 
 export async function fetchProfile(uid: string): Promise<Profile | null> {
   try {
-    const res = await fetch(getApiUrl('/api/account/me'), { headers: await authHeaders(false) });
+    const res = await fetch(getApiUrl('/api/account/me'), { headers: await requireAuthHeaders(false) });
     if (!res.ok) return null;
     const data = await res.json();
     if (data.uid && data.uid !== uid) return null;
@@ -149,7 +145,7 @@ export async function fetchProfile(uid: string): Promise<Profile | null> {
 export async function saveProfile(profile: Profile): Promise<void> {
   const res = await fetch(getApiUrl('/api/account/me'), {
     method: 'PATCH',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({
       email: profile.email,
       role: profile.account_type,
@@ -184,7 +180,7 @@ export async function uploadBlueprint(
 ): Promise<string> {
   const res = await fetch(getApiUrl('/api/marketplace/blueprints'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({
       title: blueprint.title || blueprint.role_title,
       role_title: blueprint.role_title,
@@ -207,7 +203,7 @@ export async function uploadBlueprint(
 export async function fetchEngagementsByRole(userId: string, role: 'seeker' | 'earner'): Promise<Engagement[]> {
   try {
     const res = await fetch(getApiUrl(`/api/marketplace/engagements?role=${role}&limit=100`), {
-      headers: await authHeaders(false),
+      headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -221,7 +217,7 @@ export async function fetchEngagementsByRole(userId: string, role: 'seeker' | 'e
 export async function recordEngagement(engagement: Omit<Engagement, 'engagement_id'>): Promise<string> {
   const res = await fetch(getApiUrl('/api/marketplace/engagements'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify(engagement),
   });
   if (!res.ok) {
@@ -240,7 +236,7 @@ export async function updateMilestoneAndFeedback(
 ): Promise<void> {
   const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
     method: 'PATCH',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({
       milestone_status,
       pipeline_stage,
@@ -256,7 +252,7 @@ export async function updateMilestoneAndFeedback(
 export async function fetchMyBlueprints(): Promise<IntakeBlueprint[]> {
   try {
     const res = await fetch(getApiUrl('/api/marketplace/blueprints?mine=1&limit=100'), {
-      headers: await authHeaders(false),
+      headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -270,7 +266,7 @@ export async function fetchMyBlueprints(): Promise<IntakeBlueprint[]> {
 export async function archiveMyBlueprint(blueprintId: string): Promise<void> {
   const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/archive`), {
     method: 'PATCH',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
   });
   if (!res.ok) throw new Error('Failed to archive blueprint');
 }
@@ -278,7 +274,7 @@ export async function archiveMyBlueprint(blueprintId: string): Promise<void> {
 export async function fetchSavedBlueprints(): Promise<{ blueprint_id: string; created_at?: string }[]> {
   try {
     const res = await fetch(getApiUrl('/api/marketplace/saved'), {
-      headers: await authHeaders(false),
+      headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -291,7 +287,7 @@ export async function fetchSavedBlueprints(): Promise<{ blueprint_id: string; cr
 export async function saveBlueprintBookmark(blueprintId: string): Promise<void> {
   const res = await fetch(getApiUrl('/api/marketplace/saved'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ blueprint_id: blueprintId }),
   });
   if (!res.ok) throw new Error('Failed to save blueprint');
@@ -300,7 +296,7 @@ export async function saveBlueprintBookmark(blueprintId: string): Promise<void> 
 export async function unsaveBlueprintBookmark(blueprintId: string): Promise<void> {
   const res = await fetch(getApiUrl(`/api/marketplace/saved/${blueprintId}`), {
     method: 'DELETE',
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to unsave blueprint');
 }
@@ -308,7 +304,7 @@ export async function unsaveBlueprintBookmark(blueprintId: string): Promise<void
 export async function fetchEntitlements(): Promise<{ blueprint_id: string; created_at?: string }[]> {
   try {
     const res = await fetch(getApiUrl('/api/marketplace/entitlements'), {
-      headers: await authHeaders(false),
+      headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -318,12 +314,44 @@ export async function fetchEntitlements(): Promise<{ blueprint_id: string; creat
   }
 }
 
+export async function topUpWallet(pack: 'starter' | 'standard' | 'pro' = 'standard'): Promise<{
+  balance: number;
+  credited: number;
+}> {
+  const res = await fetch(getApiUrl('/api/wallet/topup'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ pack }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Top-up failed');
+  }
+  return res.json();
+}
+
+export async function purchaseWithWallet(opts: {
+  blueprintId: string;
+  blueprintTitle?: string;
+  amount: number;
+  earnerId?: string;
+}): Promise<{ ok: boolean; balance: number; blueprintId: string }> {
+  const res = await fetch(getApiUrl('/api/wallet/purchase'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(opts),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'Wallet purchase failed');
+  return body;
+}
+
 export async function fetchWallet(): Promise<{
   balance_cents: number;
   balance: number;
   unlocked_blueprints: string[];
 }> {
-  const res = await fetch(getApiUrl('/api/wallet'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/wallet'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load wallet');
   return res.json();
 }
@@ -338,7 +366,7 @@ export async function fetchWalletLedger(): Promise<
     created_at?: string;
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/wallet/ledger'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/wallet/ledger'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load ledger');
   const data = await res.json();
   return Array.isArray(data.entries) ? data.entries : [];
@@ -352,7 +380,7 @@ export async function fetchEarningsSummary(): Promise<{
   sales_count: number;
 }> {
   const res = await fetch(getApiUrl('/api/marketplace/earnings'), {
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load earnings');
   return res.json();
@@ -365,7 +393,7 @@ export async function fetchPayoutSummary(): Promise<{
   pending_payout_cents: number;
   available: number;
 }> {
-  const res = await fetch(getApiUrl('/api/payouts/summary'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/payouts/summary'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load payout summary');
   return res.json();
 }
@@ -373,7 +401,7 @@ export async function fetchPayoutSummary(): Promise<{
 export async function fetchPayouts(): Promise<
   { id: string; amount_cents: number; amount: number; status: string; created_at?: string }[]
 > {
-  const res = await fetch(getApiUrl('/api/payouts'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/payouts'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load payouts');
   const data = await res.json();
   return Array.isArray(data.payouts) ? data.payouts : [];
@@ -382,7 +410,7 @@ export async function fetchPayouts(): Promise<
 export async function requestPayout(amountCents: number, notes?: string): Promise<void> {
   const res = await fetch(getApiUrl('/api/payouts/request'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ amount_cents: amountCents, notes }),
   });
   if (!res.ok) {
@@ -404,7 +432,7 @@ export async function fetchInquiries(): Promise<{
   }[];
   open_count: number;
 }> {
-  const res = await fetch(getApiUrl('/api/inquiries'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/inquiries'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load inquiries');
   return res.json();
 }
@@ -417,7 +445,7 @@ export async function createInquiry(payload: {
 }): Promise<void> {
   const res = await fetch(getApiUrl('/api/inquiries'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Failed to create inquiry');
@@ -429,7 +457,7 @@ export async function updateInquiryStatus(
 ): Promise<void> {
   const res = await fetch(getApiUrl(`/api/inquiries/${id}`), {
     method: 'PATCH',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ status }),
   });
   if (!res.ok) throw new Error('Failed to update inquiry');
@@ -447,7 +475,7 @@ export async function fetchVerification(): Promise<{
   profile_verified?: boolean;
   badge_visible?: boolean;
 }> {
-  const res = await fetch(getApiUrl('/api/verification'), { headers: await authHeaders(false) });
+  const res = await fetch(getApiUrl('/api/verification'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load verification');
   return res.json();
 }
@@ -460,7 +488,7 @@ export async function submitVerification(payload: {
 }): Promise<void> {
   const res = await fetch(getApiUrl('/api/verification'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Failed to submit verification');
@@ -503,7 +531,7 @@ export async function fetchEarners(): Promise<
   }[]
 > {
   const res = await fetch(getApiUrl('/api/marketplace/earners'), {
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
   const data = await res.json();
@@ -525,7 +553,7 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
 }> {
   const res = await fetch(getApiUrl('/api/jobs/match'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ limit }),
   });
   if (!res.ok) return { matches: [] };
@@ -535,7 +563,7 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
 export async function startConnectOnboarding(): Promise<{ url: string }> {
   const res = await fetch(getApiUrl('/api/payouts/connect/onboard'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -553,7 +581,7 @@ export async function fetchConversations(): Promise<
   }[]
 > {
   const res = await fetch(getApiUrl('/api/chat/conversations'), {
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load conversations');
   const data = await res.json();
@@ -563,7 +591,7 @@ export async function fetchConversations(): Promise<
 export async function startConversation(otherUserId: string, subject?: string): Promise<{ id: string }> {
   const res = await fetch(getApiUrl('/api/chat/conversations'), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ other_user_id: otherUserId, subject }),
   });
   if (!res.ok) throw new Error('Failed to start conversation');
@@ -574,7 +602,7 @@ export async function fetchMessages(
   conversationId: string
 ): Promise<{ id: string; sender_id: string; body: string; created_at?: string; mine: boolean }[]> {
   const res = await fetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load messages');
   const data = await res.json();
@@ -584,7 +612,7 @@ export async function fetchMessages(
 export async function sendMessage(conversationId: string, body: string): Promise<void> {
   const res = await fetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
     method: 'POST',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ body }),
   });
   if (!res.ok) throw new Error('Failed to send message');
@@ -594,7 +622,7 @@ export async function fetchAdminPendingPayouts(): Promise<
   { id: string; earner_id: string; amount: number; status: string; created_at?: string }[]
 > {
   const res = await fetch(getApiUrl('/api/payouts/admin/pending'), {
-    headers: await authHeaders(false),
+    headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
   const data = await res.json();
@@ -608,7 +636,7 @@ export async function adminUpdatePayout(
 ): Promise<void> {
   const res = await fetch(getApiUrl(`/api/payouts/admin/${id}`), {
     method: 'PATCH',
-    headers: await authHeaders(),
+    headers: await requireAuthHeaders(),
     body: JSON.stringify({ status, ...opts }),
   });
   if (!res.ok) {
@@ -837,36 +865,41 @@ export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {
 
   try {
     const res = await fetch(getApiUrl('/api/waitlist/entries'), {
-      headers: await authHeaders(false),
+      headers: await requireAuthHeaders(false),
     });
-    if (res.ok) {
-      const serverEntries = await res.json();
-      if (Array.isArray(serverEntries)) {
-        serverEntries.forEach((e: any) => {
-          if (e.email) {
-            entriesMap.set(e.email.toLowerCase(), {
-              email: e.email,
-              full_name: e.fullName || e.full_name || '',
-              role: e.role || 'seeker',
-              target_role: e.targetRole || e.target_role || '',
-              target_company: e.targetCompany || e.target_company || '',
-              corridor_id: e.corridorId || e.corridor_id,
-              origin_country: e.originCountry || e.origin_country,
-              destination_country: e.destinationCountry || e.destination_country,
-              visa_category: e.visaCategory || e.visa_category,
-              firm_name: e.firmName || e.firm_name,
-              bar_number: e.barNumber || e.bar_number,
-              jurisdiction: e.jurisdiction,
-              created_at: e.createdAt || e.created_at || new Date().toISOString(),
-            });
-          }
-        });
-      }
-    } else if (res.status === 401 || res.status === 403) {
-      throw new Error('Admin authentication required to view waitlist entries.');
+    if (!res.ok) {
+      throw new Error(
+        res.status === 401 || res.status === 403
+          ? 'Admin session expired. Sign out and sign in again.'
+          : 'Failed to load waitlist'
+      );
+    }
+    const serverEntries = await res.json();
+    if (Array.isArray(serverEntries)) {
+      serverEntries.forEach((e: any) => {
+        if (e.email) {
+          entriesMap.set(e.email.toLowerCase(), {
+            email: e.email,
+            full_name: e.fullName || e.full_name || '',
+            role: e.role || 'seeker',
+            target_role: e.targetRole || e.target_role || '',
+            target_company: e.targetCompany || e.target_company || '',
+            corridor_id: e.corridorId || e.corridor_id,
+            origin_country: e.originCountry || e.origin_country,
+            destination_country: e.destinationCountry || e.destination_country,
+            visa_category: e.visaCategory || e.visa_category,
+            firm_name: e.firmName || e.firm_name,
+            bar_number: e.barNumber || e.bar_number,
+            jurisdiction: e.jurisdiction,
+            created_at: e.createdAt || e.created_at || new Date().toISOString(),
+          });
+        }
+      });
     }
   } catch (err: any) {
-    if (err?.message?.includes('Admin authentication')) throw err;
+    if (err?.message?.includes('Admin session') || err?.message?.includes('Sign in required')) {
+      throw err;
+    }
     console.warn('Backend API waitlist fetch notice:', err);
   }
 

@@ -60,7 +60,7 @@ export async function grantBlueprintEntitlement(opts: {
   blueprintTitle: string;
   amount: number;
   currency?: string;
-  provider: "paddle" | "stripe" | "sandbox";
+  provider: "paddle" | "stripe" | "sandbox" | "wallet";
   providerTransactionId: string;
 }): Promise<{ saleId: string }> {
   return grantBlueprintEntitlementPg(opts);

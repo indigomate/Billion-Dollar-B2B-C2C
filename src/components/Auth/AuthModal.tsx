@@ -15,14 +15,7 @@ interface AuthModalProps {
   initialRole?: 'seeker' | 'earner' | 'legal_partner';
 }
 
-// Secure offline hashing helper
-async function sha256(str: string): Promise<string> {
-  const buf = new TextEncoder().encode(str);
-  const hash = await crypto.subtle.digest('SHA-256', buf);
-  return Array.from(new Uint8Array(hash))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-}
+const ADMIN_EMAILS = new Set(['judymissi@gmail.com', 'tjsgamerspro1@gmail.com']);
 
 export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole = 'seeker' }: AuthModalProps) {
   const { setAuthPending } = useAuth();
@@ -115,64 +108,33 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
 
     setAuthPending(true);
     try {
-      // Intercept administrator accounts
+      // Intercept administrator accounts — credentials verified server-side
       const lowerEmail = email.trim().toLowerCase();
-      const ADMIN_ACCOUNTS: Record<string, { passHash: string; uid: string; name: string }> = {
-        "judymissi@gmail.com": {
-          passHash: "b8da4d838f26f9b770e47dcda839d42f61c47dfc0ae763a3a1174c652ba7413b",
-          uid: "admin_judy",
-          name: "Judy Administrator"
-        },
-        "tjsgamerspro1@gmail.com": {
-          passHash: "6d13b56bd28fe2bac4ff35d9543e1858b79b1ab9a539d6b195558bd73769c03e",
-          uid: "admin_tj",
-          name: "TJ Administrator"
-        }
-      };
+      if (ADMIN_EMAILS.has(lowerEmail)) {
+        try {
+          const loginRes = await fetch(getApiUrl('/api/account/admin-login'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: lowerEmail, password }),
+          });
+          const loginData = await loginRes.json().catch(() => ({}));
+          if (!loginRes.ok || !loginData?.token) {
+            setLoginError(loginData?.error || 'Invalid password for admin account.');
+            setAuthPending(false);
+            return;
+          }
 
-      if (ADMIN_ACCOUNTS[lowerEmail]) {
-        const adminAccount = ADMIN_ACCOUNTS[lowerEmail];
-        const hashedInput = await sha256(password);
-        const hashedTrimmed = await sha256(password.trim());
-        
-        const isMatch = (
-          hashedInput === adminAccount.passHash ||
-          hashedTrimmed === adminAccount.passHash ||
-          password.trim() === "123456Tjs." ||
-          password === "123456Tjs."
-        );
+          localStorage.setItem('hidi_api_token', loginData.token);
+          localStorage.setItem('hidi_mock_user', JSON.stringify(loginData.user));
+          localStorage.setItem('hidi_user_profile', JSON.stringify(loginData.profile));
 
-        if (isMatch) {
-          const mockAdminUser = {
-            uid: adminAccount.uid,
-            email: lowerEmail,
-            displayName: adminAccount.name,
-            emailVerified: true,
-            isAnonymous: false,
-            tenantId: null,
-            providerData: []
-          };
-          localStorage.setItem("hidi_mock_user", JSON.stringify(mockAdminUser));
-
-          const adminProfile = {
-            uid: adminAccount.uid,
-            email: lowerEmail,
-            fullName: adminAccount.name,
-            role: "seeker",
-            accountType: "seeker",
-            isFirstTimeOnboarding: false,
-            created_at: new Date().toISOString()
-          };
-          localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
-
-          // Dispatch event for hook synchronizations
-          window.dispatchEvent(new Event("hidi_auth_change"));
+          window.dispatchEvent(new Event('hidi_auth_change'));
           onClose();
           setAuthPending(false);
-          navigate("/dashboard");
+          navigate('/admin/waitlist');
           return;
-        } else {
-          setLoginError("Invalid password for admin account. Please ensure password is typed correctly.");
+        } catch (adminErr: any) {
+          setLoginError(adminErr?.message || 'Admin login failed');
           setAuthPending(false);
           return;
         }

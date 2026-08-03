@@ -18,7 +18,7 @@ import {
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
-import { auth, signOut } from "../../../lib/supabaseClient";
+import { useAuth } from "../../../hooks/useAuth";
 import { isAdminEmail } from "../../../lib/admin";
 import { navigate } from "../../../App";
 import { HidiLogo } from "../../ui/HidiLogo";
@@ -87,6 +87,7 @@ export function DashboardNav({
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const { signOut } = useAuth();
   const isAdmin = isAdminEmail(userProfile?.email);
   const items = navForRole(role, isAdmin);
 
@@ -157,8 +158,8 @@ export function DashboardNav({
         <button
           type="button"
           onClick={async () => {
-            await signOut(auth);
-            navigate("/");
+            onClose();
+            await signOut();
           }}
           className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 cursor-pointer"
         >

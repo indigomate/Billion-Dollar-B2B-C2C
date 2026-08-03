@@ -7,13 +7,13 @@ import {
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
-import { auth } from "../../lib/supabaseClient";
 import { getApiUrl } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
+import { requireBearerHeaders } from "../../lib/auth-token";
 import { HidiLogo } from "../ui/HidiLogo";
 
 export function AdminWaitlistDashboard() {
-  const { user, profile, isReady } = useAuth();
+  const { user, profile, isReady, signOut } = useAuth();
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,11 +37,8 @@ export function AdminWaitlistDashboard() {
 
   const fetchEmailLogs = async () => {
     try {
-      const token = await auth.currentUser?.getIdToken();
       const res = await fetch(getApiUrl("/api/waitlist/welcome-logs"), {
-        headers: {
-          "Authorization": `Bearer ${token}`
-        }
+        headers: await requireBearerHeaders(false),
       });
       if (res.ok) {
         const data = await res.json();
@@ -55,12 +52,9 @@ export function AdminWaitlistDashboard() {
   const handleClearEmailLogs = async () => {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
-        const token = await auth.currentUser?.getIdToken();
         const res = await fetch(getApiUrl("/api/waitlist/clear-logs"), { 
           method: "POST",
-          headers: {
-            "Authorization": `Bearer ${token}`
-          }
+          headers: await requireBearerHeaders(false),
         });
         if (res.ok) {
           setEmailLogs([]);
@@ -238,6 +232,13 @@ export function AdminWaitlistDashboard() {
             className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] flex items-center gap-1 transition-colors"
           >
             Back to Dashboard <ExternalLink className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="text-xs font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer"
+          >
+            Sign out
           </button>
         </div>
       </header>
@@ -587,13 +588,9 @@ export function AdminWaitlistDashboard() {
                         <button
                           onClick={async () => {
                             try {
-                              const token = await auth.currentUser?.getIdToken();
                               const res = await fetch(getApiUrl("/api/waitlist/invite"), {
                                 method: "POST",
-                                headers: {
-                                  "Content-Type": "application/json",
-                                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                                },
+                                headers: await requireBearerHeaders(),
                                 body: JSON.stringify({
                                   email: entry.email,
                                   full_name: entry.full_name,
