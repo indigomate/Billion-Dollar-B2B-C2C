@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { fetchWallet, fetchWalletLedger } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 
@@ -52,6 +53,14 @@ export function SeekerWallet() {
           <EmptyState
             title="No transactions yet"
             description="When you unlock a blueprint, the spend appears here."
+            action={
+              <Link
+                to="/dashboard/marketplace"
+                className="px-4 py-2 rounded-lg bg-[var(--hidi-teal)] text-white text-sm font-semibold"
+              >
+                Browse marketplace
+              </Link>
+            }
           />
         ) : (
           <ul className="bg-white border border-[var(--hidi-border)] rounded-2xl divide-y divide-gray-100">

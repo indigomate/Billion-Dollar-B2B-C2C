@@ -14,6 +14,7 @@ export function SeekerLibrary() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState<IntakeBlueprint[]>([]);
+  const [archivedUnlocked, setArchivedUnlocked] = useState<string[]>([]);
   const [saved, setSaved] = useState<IntakeBlueprint[]>([]);
 
   const load = useCallback(async () => {
@@ -26,15 +27,18 @@ export function SeekerLibrary() {
         fetchSavedBlueprints(),
       ]);
       const byId = new Map(all.map((b) => [b.blueprint_id, b]));
-      const unlockedIds = new Set([
-        ...(profile?.unlocked_blueprints || []),
-        ...ents.map((e) => e.blueprint_id),
-      ]);
-      setUnlocked(
-        Array.from(unlockedIds)
-          .map((id) => byId.get(id))
-          .filter(Boolean) as IntakeBlueprint[]
+      const unlockedIds = Array.from(
+        new Set([...(profile?.unlocked_blueprints || []), ...ents.map((e) => e.blueprint_id)])
       );
+      const found: IntakeBlueprint[] = [];
+      const missing: string[] = [];
+      unlockedIds.forEach((id) => {
+        const bp = byId.get(id);
+        if (bp) found.push(bp);
+        else missing.push(id);
+      });
+      setUnlocked(found);
+      setArchivedUnlocked(missing);
       setSaved(
         savedRows
           .map((s) => byId.get(s.blueprint_id))
@@ -61,7 +65,7 @@ export function SeekerLibrary() {
       <DataState loading={loading} error={error} onRetry={load}>
         <section className="mb-10">
           <h2 className="text-xl font-display mb-4">Unlocked</h2>
-          {unlocked.length === 0 ? (
+          {unlocked.length === 0 && archivedUnlocked.length === 0 ? (
             <EmptyState
               title="Nothing unlocked yet"
               description="Purchase a blueprint from the marketplace to add it here."
@@ -83,7 +87,7 @@ export function SeekerLibrary() {
                 >
                   <p className="text-sm font-semibold">{b.title || b.role_title}</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    {b.company_name} · {b.destination_country}
+                    {b.guide_name || b.company_name} · {b.destination_country}
                   </p>
                   {b.blueprint_document_url ? (
                     <a
@@ -95,6 +99,17 @@ export function SeekerLibrary() {
                       Open document
                     </a>
                   ) : null}
+                </li>
+              ))}
+              {archivedUnlocked.map((id) => (
+                <li
+                  key={id}
+                  className="bg-gray-50 border border-dashed border-[var(--hidi-border)] rounded-2xl p-4"
+                >
+                  <p className="text-sm font-semibold text-gray-700">Blueprint unavailable</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Still unlocked in your wallet, but the listing was archived or removed.
+                  </p>
                 </li>
               ))}
             </ul>

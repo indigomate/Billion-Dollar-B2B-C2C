@@ -19,6 +19,7 @@ export interface Profile {
 export interface IntakeBlueprint {
   blueprint_id: string;
   guide_id: string;
+  guide_name?: string | null;
   role_title: string;
   company_name: string;
   destination_country: string;

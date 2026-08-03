@@ -53,13 +53,29 @@ export function AdminPayoutsDashboard() {
             Admin · Payouts
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate("/admin/waitlist")}
-          className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
-        >
-          Waitlist
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => navigate("/admin/verification")}
+            className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
+          >
+            Verification
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/waitlist")}
+            className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
+          >
+            Waitlist
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard")}
+            className="text-xs font-semibold text-gray-500 cursor-pointer"
+          >
+            Dashboard
+          </button>
+        </div>
       </header>
       <main className="max-w-4xl mx-auto px-4 py-8">
         <PageHeader

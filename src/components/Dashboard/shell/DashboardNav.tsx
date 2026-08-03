@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { auth, signOut } from "../../../lib/supabaseClient";
+import { isAdminEmail } from "../../../lib/admin";
 import { navigate } from "../../../App";
 import { HidiLogo } from "../../ui/HidiLogo";
 
@@ -86,12 +87,7 @@ export function DashboardNav({
   isOpen: boolean;
   onClose: () => void;
 }) {
-  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "")
-    .split(",")
-    .map((e: string) => e.trim().toLowerCase())
-    .filter(Boolean);
-  const isAdmin =
-    !!userProfile?.email && adminEmails.includes(userProfile.email.toLowerCase());
+  const isAdmin = isAdminEmail(userProfile?.email);
   const items = navForRole(role, isAdmin);
 
   const roleLabel =

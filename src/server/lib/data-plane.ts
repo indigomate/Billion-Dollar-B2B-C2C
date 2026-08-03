@@ -413,14 +413,24 @@ export async function listActiveBlueprints(opts: {
     conditions.push(lt(intakeBlueprints.createdAt, new Date(opts.cursor)));
   }
   const rows = await db
-    .select()
+    .select({
+      blueprint: intakeBlueprints,
+      earnerName: profiles.fullName,
+      earnerCompany: profiles.currentCompany,
+    })
     .from(intakeBlueprints)
+    .leftJoin(profiles, eq(intakeBlueprints.earnerId, profiles.id))
     .where(and(...conditions))
     .orderBy(desc(intakeBlueprints.createdAt))
     .limit(limit + 1);
 
   const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
+  const sliced = hasMore ? rows.slice(0, limit) : rows;
+  const items = sliced.map((r) => ({
+    ...r.blueprint,
+    earnerName: r.earnerName,
+    earnerCompany: r.earnerCompany || r.blueprint.companyName,
+  }));
   const nextCursor =
     hasMore && items.length
       ? items[items.length - 1]!.createdAt?.toISOString() || null

@@ -12,6 +12,7 @@ interface CheckoutModalProps {
     id: string;
     title: string;
     guide: string;
+    guideName?: string;
     tokensCost: number;
     company: string;
   } | null;
@@ -67,6 +68,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const cardType = getCardType(cardNumber);
+  const unlockPrice =
+    Number(blueprint?.tokensCost) > 0
+      ? Number(blueprint?.tokensCost)
+      : pricingData.pricing_tiers.blueprint_unlock.price / 100;
+  const guideLabel =
+    blueprint?.guideName ||
+    (blueprint?.company ? `Expert at ${blueprint.company}` : "Verified earner");
+  const priceLabel = `$${unlockPrice.toFixed(2)} USD`;
 
   // Format credit card number with spaces (XXXX XXXX XXXX XXXX)
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -180,15 +189,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             body: JSON.stringify({
               blueprintId: blueprint?.id,
               blueprintTitle: blueprint?.title,
-              amount: blueprint?.tokensCost || 49,
+              amount: Number(blueprint?.tokensCost) > 0 ? Number(blueprint?.tokensCost) : 49,
               earnerId: blueprint?.guide || 'marketplace',
               transactionId: `sandbox_${Date.now()}`,
               productType: 'blueprint',
             }),
           });
           setProcessStep(3);
-          if (!res.ok && res.status !== 401) {
-            console.warn('[CHECKOUT] Sandbox confirm returned', res.status);
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody?.error || 'Sandbox unlock failed. Please try again.');
           }
         }
 
@@ -484,7 +494,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     className="w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs uppercase tracking-widest py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-gray-900/10 cursor-pointer hover:shadow-lg active:scale-98"
                   >
                     <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                    Verify & Pay ${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD
+                    Verify & Pay {priceLabel}
                   </button>
                 </form>
               )}
@@ -598,13 +608,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="border-b border-gray-200/50 pb-3 text-left">
                 <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Selected Item</span>
                 <h4 className="font-bold text-gray-900 text-sm tracking-tight mt-0.5">{blueprint.title}</h4>
-                <p className="text-xs text-gray-500 font-medium mt-0.5">by Expert {blueprint.guide} ({blueprint.company})</p>
+                <p className="text-xs text-gray-500 font-medium mt-0.5">
+                  by {guideLabel}
+                  {blueprint.company && blueprint.guideName ? ` (${blueprint.company})` : ""}
+                </p>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-xs text-gray-500 font-semibold">
                   <span>Blueprint Fee</span>
-                  <span>${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD</span>
+                  <span>{priceLabel}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs text-gray-500 font-semibold">
                   <span>SSL Encryption</span>
@@ -616,7 +629,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
                 <div className="border-t border-dashed border-gray-200 my-2 pt-2 flex justify-between items-center">
                   <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">Total Amount</span>
-                  <span className="text-base font-extrabold text-gray-900">${(pricingData.pricing_tiers.blueprint_unlock.price / 100).toFixed(2)} USD</span>
+                  <span className="text-base font-extrabold text-gray-900">{priceLabel}</span>
                 </div>
               </div>
 

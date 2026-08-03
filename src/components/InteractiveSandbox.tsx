@@ -232,6 +232,35 @@ const CORRIDOR_PROOFS: CorridorProof[] = [
       { step: '3. Entry Visa', status: 'Completed', detail: 'D visa / stamp pathway cleared' },
       { step: '4. Counsel Review', status: 'Verified', detail: 'Bar counsel reviewed permit pack before filing' }
     ]
+  },
+  {
+    id: 'mw-uk',
+    flag: '🇲🇼',
+    name: 'Malawi',
+    destFlag: '🇬🇧',
+    destName: 'United Kingdom',
+    visaRoute: 'Health & Care Worker Route',
+    verifiedEarner: {
+      name: 'Thandiwe M.',
+      role: 'Staff Nurse',
+      company: 'NHS Trust (Manchester)',
+      auditStatus: 'HIDI Verified NMC & Payslip',
+      verifiedSalary: '£36,000 / yr',
+      timeline: 'NMC to start in 54 Days'
+    },
+    legalPartner: {
+      firm: 'Jenkins & Partners LLP',
+      attorney: 'Sarah Jenkins, Esq.',
+      jurisdiction: 'United Kingdom (SRA Registered)',
+      barId: 'SRA-628491',
+      badge: 'SRA Verified Partner'
+    },
+    milestones: [
+      { step: '1. NMC Mapping', status: 'Verified', detail: 'Nursing credentials mapped to UK NMC registration' },
+      { step: '2. NHS Offer Pack', status: 'Completed', detail: 'Trust issued Certificate of Sponsorship' },
+      { step: '3. Health & Care Visa', status: 'Completed', detail: 'UKVI health & care worker visa granted' },
+      { step: '4. Counsel Filing', status: 'Verified', detail: 'SRA counsel reviewed relocation pack' }
+    ]
   }
 ];
 

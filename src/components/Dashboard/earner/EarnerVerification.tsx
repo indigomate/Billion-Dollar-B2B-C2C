@@ -45,8 +45,11 @@ export function EarnerVerification() {
     load();
   }, [load]);
 
+  const locked = verified || status === "approved" || status === "pending";
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (locked) return;
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -84,6 +87,14 @@ export function EarnerVerification() {
           </strong>
         </div>
 
+        {locked ? (
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-800 font-medium">
+            {verified || status === "approved"
+              ? "Your profile is verified. Contact support if you need to update documents."
+              : "Submission is under review. You can update details after a decision."}
+          </div>
+        ) : null}
+
         <form
           onSubmit={onSubmit}
           className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 grid grid-cols-1 gap-3 max-w-xl"
@@ -91,35 +102,41 @@ export function EarnerVerification() {
           <input
             placeholder="LinkedIn URL"
             value={form.linkedin_url}
+            disabled={locked}
             onChange={(e) => setForm({ ...form, linkedin_url: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm disabled:opacity-60"
           />
           <input
             placeholder="CV / document URL"
             value={form.cv_document_url}
+            disabled={locked}
             onChange={(e) => setForm({ ...form, cv_document_url: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm disabled:opacity-60"
           />
           <input
             placeholder="Calendly URL"
             value={form.calendly_url}
+            disabled={locked}
             onChange={(e) => setForm({ ...form, calendly_url: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm disabled:opacity-60"
           />
           <textarea
             placeholder="Short bio / corridor experience"
             value={form.bio}
+            disabled={locked}
             onChange={(e) => setForm({ ...form, bio: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm min-h-[100px]"
+            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm min-h-[100px] disabled:opacity-60"
           />
           {message ? <p className="text-sm text-[var(--hidi-teal)] font-medium">{message}</p> : null}
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-          >
-            {saving ? "Submitting…" : "Submit for review"}
-          </button>
+          {!locked ? (
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? "Submitting…" : "Submit for review"}
+            </button>
+          ) : null}
         </form>
       </DataState>
     </div>

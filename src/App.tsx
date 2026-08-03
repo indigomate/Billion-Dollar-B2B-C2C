@@ -160,7 +160,16 @@ function LandingPage() {
 
 // Protected route guard for Dashboard
 function ProtectedDashboardGuard({ children }: { children: React.ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, isReady } = useAuth();
+
+  if (!isReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F8F9FA] text-gray-500">
+        <Loader2 className="w-7 h-7 animate-spin" />
+        <p className="text-xs font-semibold uppercase tracking-wider">Loading…</p>
+      </div>
+    );
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;

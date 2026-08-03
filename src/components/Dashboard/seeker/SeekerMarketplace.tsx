@@ -199,6 +199,7 @@ export function SeekerMarketplace() {
                 id: checkoutBp.blueprint_id,
                 title: checkoutBp.title || checkoutBp.role_title,
                 guide: checkoutBp.guide_id,
+                guideName: checkoutBp.guide_name || checkoutBp.company_name || undefined,
                 tokensCost: Number(checkoutBp.token_price || 0),
                 company: checkoutBp.company_name || "",
               }
