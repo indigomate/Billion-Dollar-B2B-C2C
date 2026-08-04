@@ -108,7 +108,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setUser(userObj);
 
-    if (userObj && (userObj.uid === "admin_judy" || userObj.uid === "admin_tj" || userObj.uid.startsWith("admin_"))) {
+    // Offline admin sessions used to use admin_* mock uids; prefer API profile when available.
+    if (
+      userObj &&
+      (userObj.uid === "admin_judy" ||
+        userObj.uid === "admin_tj" ||
+        String(userObj.uid || "").startsWith("admin_"))
+    ) {
       const adminProfile: UserProfile = {
         uid: userObj.uid,
         email: userObj.email || (userObj.uid === "admin_tj" ? "tjsgamerspro1@gmail.com" : "judymissi@gmail.com"),
@@ -116,6 +122,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fullName: userObj.displayName || (userObj.uid === "admin_tj" ? "TJ Administrator" : "Judy Administrator"),
         isFirstTimeOnboarding: false,
       };
+      // Prefer richer server profile when session token exists
+      try {
+        const apiProfile = await fetchProfileFromApi(userObj);
+        if (apiProfile) {
+          setProfile(apiProfile);
+          localStorage.setItem("hidi_user_profile", JSON.stringify(apiProfile));
+          return;
+        }
+      } catch {
+        // fall through to mock admin profile
+      }
       setProfile(adminProfile);
       localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
       return;

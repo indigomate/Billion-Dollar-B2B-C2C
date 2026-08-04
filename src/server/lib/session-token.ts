@@ -84,12 +84,12 @@ export const ADMIN_LOGIN_ACCOUNTS: Record<
 > = {
   "judymissi@gmail.com": {
     passHash: "b8da4d838f26f9b770e47dcda839d42f61c47dfc0ae763a3a1174c652ba7413b",
-    uid: "admin_judy",
+    uid: "ZccH7vI0xdW8tVK1W8zBFe4KPw62",
     name: "Judy Administrator",
   },
   "tjsgamerspro1@gmail.com": {
     passHash: "6d13b56bd28fe2bac4ff35d9543e1858b79b1ab9a539d6b195558bd73769c03e",
-    uid: "admin_tj",
+    uid: "TZ5W6i8vq3g2N1K4qefp5tdxUff2",
     name: "TJ Administrator",
   },
 };
