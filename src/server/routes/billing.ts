@@ -34,8 +34,8 @@ function getPaddle(): Paddle {
 let stripeClient: Stripe | null = null;
 async function getStripe(): Promise<Stripe | null> {
   if (stripeClient) return stripeClient;
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) return null;
+  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+  if (!key || key === "dummy_key") return null;
   stripeClient = new Stripe(key);
   return stripeClient;
 }
@@ -631,9 +631,9 @@ router.get("/status", (_req: Request, res: Response) => {
   const paddleConfigured = Boolean(
     process.env.PADDLE_API_KEY && process.env.PADDLE_API_KEY !== "dummy_key"
   );
-  const stripeKey = process.env.STRIPE_SECRET_KEY || "";
-  const stripeConfigured = Boolean(stripeKey);
-  const webhookConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+  const stripeKey = (process.env.STRIPE_SECRET_KEY || "").trim();
+  const stripeConfigured = Boolean(stripeKey) && stripeKey !== "dummy_key";
+  const webhookConfigured = Boolean((process.env.STRIPE_WEBHOOK_SECRET || "").trim());
   const stripeMode = stripeKey.startsWith("sk_test")
     ? "test"
     : stripeKey.startsWith("sk_live")
