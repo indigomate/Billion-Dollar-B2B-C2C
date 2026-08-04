@@ -468,8 +468,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   ) : billingLive ? (
                     <div className="space-y-4">
                       <p className="text-sm text-gray-600 leading-relaxed">
-                        You will be redirected to Stripe or Paddle to complete payment securely. No card
-                        details are collected on HIDI.
+                        {stripeMode === 'test'
+                          ? 'You will be redirected to Stripe Test Checkout. Use card 4242 4242 4242 4242 — no real charge.'
+                          : 'You will be redirected to Stripe or Paddle to complete payment securely. No card details are collected on HIDI.'}
                       </p>
                       <button
                         type="button"
