@@ -720,6 +720,22 @@ export async function addWalletLedgerEntry(opts: {
   referenceType?: string;
   referenceId?: string;
 }) {
+  // Idempotent when a stable provider reference is supplied (e.g. Stripe session id).
+  if (opts.referenceType && opts.referenceId) {
+    const existing = await db
+      .select()
+      .from(walletLedger)
+      .where(
+        and(
+          eq(walletLedger.seekerId, opts.seekerId),
+          eq(walletLedger.referenceType, opts.referenceType),
+          eq(walletLedger.referenceId, opts.referenceId)
+        )
+      )
+      .limit(1);
+    if (existing[0]) return existing[0];
+  }
+
   const [row] = await db
     .insert(walletLedger)
     .values({

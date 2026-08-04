@@ -11,9 +11,15 @@ import {
   grantBlueprintEntitlement,
   setSubscriptionStatus,
 } from "../../lib/firebaseAdmin";
-import { claimWebhookEvent } from "../lib/data-plane";
+import { addWalletLedgerEntry, claimWebhookEvent } from "../lib/data-plane";
 
 const router = Router();
+
+const WALLET_TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
+  starter: { cents: 2500, label: "Starter credit $25" },
+  standard: { cents: 5000, label: "Standard credit $50" },
+  pro: { cents: 10000, label: "Pro credit $100" },
+};
 
 let paddleClient: Paddle | null = null;
 function getPaddle(): Paddle {
@@ -34,11 +40,42 @@ async function getStripe(): Promise<Stripe | null> {
   return stripeClient;
 }
 
+function appBaseUrl(): string {
+  return (
+    process.env.APP_URL ||
+    process.env.FRONTEND_URL ||
+    process.env.VITE_APP_URL ||
+    "https://hidijobs.com"
+  );
+}
+
+function withSessionId(successBase: string): string {
+  return successBase.includes("{CHECKOUT_SESSION_ID}")
+    ? successBase
+    : `${successBase}${successBase.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
+}
+
 async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
   const meta = session.metadata || {};
   const seekerId = meta.seekerId || session.client_reference_id || "";
   if (!seekerId) {
     console.warn("[BILLING] Stripe session missing seekerId", session.id);
+    return;
+  }
+
+  if (meta.productType === "wallet_topup") {
+    const cents =
+      Number(meta.topupCents || 0) || Number(session.amount_total || 0) || 0;
+    if (cents > 0) {
+      await addWalletLedgerEntry({
+        seekerId,
+        entryType: "credit",
+        amountCents: cents,
+        description: `Stripe top-up · ${meta.packLabel || "Wallet credit"}`,
+        referenceType: "topup",
+        referenceId: session.id,
+      });
+    }
     return;
   }
 
@@ -57,62 +94,72 @@ async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
     earnerId: meta.earnerId || "marketplace",
     blueprintId: meta.blueprintId,
     blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
-    amount: Number(session.amount_total || 0) / 100 || 15,
+    amount: Number(session.amount_total || 0) / 100 || 49,
     provider: "stripe",
     providerTransactionId: session.id,
   });
 }
 
-async function handleStripeWebhook(req: Request, res: Response) {
-  const stripeSignature = req.headers["stripe-signature"] as string;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+function rawWebhookBody(req: Request): Buffer {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === "string") return Buffer.from(req.body, "utf8");
+  return Buffer.from(JSON.stringify(req.body ?? {}), "utf8");
+}
 
-  if (webhookSecret && stripeSignature) {
-    try {
-      const payload = JSON.stringify(req.body);
-      const parts = stripeSignature.split(",").reduce((acc: Record<string, string>, item) => {
-        const [k, v] = item.split("=");
-        if (k && v) acc[k.trim()] = v.trim();
-        return acc;
-      }, {});
-      const timestamp = parts["t"];
-      const signature = parts["v1"];
-      if (!timestamp || !signature) {
-        return res.status(400).json({ error: "Invalid Stripe signature header" });
-      }
-      const expectedSignature = crypto
-        .createHmac("sha256", webhookSecret)
-        .update(`${timestamp}.${payload}`)
-        .digest("hex");
-      if (crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature)) === false) {
-        return res.status(400).json({ error: "Webhook signature verification failed" });
-      }
-    } catch (err) {
-      console.error("[BILLING ALERT] Stripe signature error:", err);
-      return res.status(400).json({ error: "Signature verification error" });
+async function handleStripeWebhook(req: Request, res: Response) {
+  const stripeSignature = req.headers["stripe-signature"] as string | undefined;
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const stripe = await getStripe();
+
+  let event: Stripe.Event;
+
+  if (webhookSecret) {
+    if (!stripeSignature) {
+      return res.status(400).json({ error: "Missing stripe-signature header" });
     }
-  } else if (process.env.NODE_ENV === "production" && webhookSecret) {
-    return res.status(400).json({ error: "Missing stripe-signature header" });
+    if (!stripe) {
+      return res.status(503).json({ error: "Stripe not configured" });
+    }
+    try {
+      event = stripe.webhooks.constructEvent(
+        rawWebhookBody(req),
+        stripeSignature,
+        webhookSecret
+      );
+    } catch (err: any) {
+      console.error("[BILLING ALERT] Stripe signature error:", err?.message || err);
+      return res.status(400).json({ error: "Webhook signature verification failed" });
+    }
+  } else if (process.env.NODE_ENV === "production") {
+    return res.status(500).json({ error: "STRIPE_WEBHOOK_SECRET not configured" });
+  } else {
+    // Local/dev without webhook secret — accept JSON or raw body.
+    try {
+      const parsed = Buffer.isBuffer(req.body)
+        ? JSON.parse(req.body.toString("utf8"))
+        : req.body;
+      event = parsed as Stripe.Event;
+    } catch {
+      return res.status(400).json({ error: "Invalid webhook payload" });
+    }
   }
 
-  const eventId = req.body?.id || `evt_${Date.now()}`;
-  const claimed = await claimWebhookEvent(eventId, "stripe", req.body?.type);
+  const eventId = event.id || `evt_${Date.now()}`;
+  const claimed = await claimWebhookEvent(eventId, "stripe", event.type);
   if (!claimed) {
     return res.json({ received: true, status: "duplicate_skipped" });
   }
 
   try {
-    if (req.body?.type === "checkout.session.completed") {
-      const session = req.body.data?.object as Stripe.Checkout.Session | undefined;
-      if (session) {
-        await applyStripeCheckoutCompleted(session);
-      }
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object as Stripe.Checkout.Session;
+      await applyStripeCheckoutCompleted(session);
     }
   } catch (grantErr) {
     console.error("[BILLING] Stripe entitlement grant failed:", grantErr);
   }
 
-  console.log(`[BILLING AUDIT] Stripe webhook ${eventId} (${req.body?.type})`);
+  console.log(`[BILLING AUDIT] Stripe webhook ${eventId} (${event.type})`);
   res.json({ received: true, provider: "stripe", eventId });
 }
 
@@ -212,24 +259,37 @@ router.post("/checkout", async (req: Request, res: Response) => {
       plan_id,
       item_type,
       amount_usd,
+      pack,
     } = req.body || {};
 
-    const resolvedAmount = amount ?? amount_usd;
-    const resolvedBlueprintId = blueprintId || plan_id || "blueprint_unlock";
-    const resolvedTitle = blueprintTitle || item_type || "HIDI Blueprint";
+    const isWalletTopup = productType === "wallet_topup";
+    const topupPack = isWalletTopup
+      ? WALLET_TOPUP_PACKS[String(pack || "standard")] || WALLET_TOPUP_PACKS.standard
+      : null;
 
-    const appUrl =
-      process.env.APP_URL ||
-      process.env.FRONTEND_URL ||
-      process.env.VITE_APP_URL ||
-      "https://hidijobs.com";
-    const successBase =
-      successUrl ||
-      `${appUrl}/dashboard?purchase=success&blueprint=${encodeURIComponent(resolvedBlueprintId || "")}`;
-    const success = successBase.includes("{CHECKOUT_SESSION_ID}")
-      ? successBase
-      : `${successBase}${successBase.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
-    const cancel = cancelUrl || `${appUrl}/dashboard?purchase=cancelled`;
+    const resolvedAmount = isWalletTopup
+      ? (topupPack!.cents / 100)
+      : amount ?? amount_usd;
+    const resolvedBlueprintId = isWalletTopup
+      ? `wallet_topup_${pack || "standard"}`
+      : blueprintId || plan_id || "blueprint_unlock";
+    const resolvedTitle = isWalletTopup
+      ? topupPack!.label
+      : blueprintTitle || item_type || "HIDI Blueprint";
+
+    const appUrl = appBaseUrl();
+    const defaultSuccess = isWalletTopup
+      ? `${appUrl}/dashboard/wallet?purchase=success`
+      : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
+          String(resolvedBlueprintId || "")
+        )}`;
+    const successBase = successUrl || defaultSuccess;
+    const success = withSessionId(successBase);
+    const cancel =
+      cancelUrl ||
+      (isWalletTopup
+        ? `${appUrl}/dashboard/wallet?purchase=cancelled`
+        : `${appUrl}/dashboard/marketplace?purchase=cancelled`);
 
     const basePrice = resolvedAmount
       ? parseFloat(String(resolvedAmount))
@@ -290,20 +350,32 @@ router.post("/checkout", async (req: Request, res: Response) => {
                   product_data: {
                     name: resolvedTitle,
                     metadata: {
-                      blueprintId: resolvedBlueprintId || "",
+                      blueprintId: isWalletTopup ? "" : resolvedBlueprintId || "",
                       earnerId: earnerId || "",
+                      productType: isWalletTopup ? "wallet_topup" : isPlus ? "plus" : "blueprint",
                     },
                   },
                 },
               },
             ],
-        metadata: {
-          seekerId,
-          blueprintId: resolvedBlueprintId || "",
-          earnerId: earnerId || "",
-          blueprintTitle: resolvedTitle || "",
-          productType: isPlus ? "plus" : "blueprint",
-        },
+        metadata: isWalletTopup
+          ? {
+              seekerId,
+              productType: "wallet_topup",
+              topupCents: String(unitAmount),
+              packId: String(pack || "standard"),
+              packLabel: topupPack!.label,
+              blueprintId: "",
+              earnerId: "",
+              blueprintTitle: "",
+            }
+          : {
+              seekerId,
+              blueprintId: resolvedBlueprintId || "",
+              earnerId: earnerId || "",
+              blueprintTitle: resolvedTitle || "",
+              productType: isPlus ? "plus" : "blueprint",
+            },
       });
 
       return res.json({
@@ -317,8 +389,8 @@ router.post("/checkout", async (req: Request, res: Response) => {
           amount_usd: basePrice,
           revenue_split: {
             ratio: "70/30",
-            earner_payout_usd: earnerShare,
-            platform_take_usd: platformShare,
+            earner_payout_usd: isWalletTopup ? 0 : earnerShare,
+            platform_take_usd: isWalletTopup ? basePrice : platformShare,
           },
           checkout_url: session.url,
           status: "created",
@@ -441,6 +513,27 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       });
     }
 
+    if (meta.productType === "wallet_topup") {
+      const cents =
+        Number(meta.topupCents || 0) || Number(session.amount_total || 0) || 0;
+      if (cents > 0) {
+        await addWalletLedgerEntry({
+          seekerId: uid,
+          entryType: "credit",
+          amountCents: cents,
+          description: `Stripe top-up · ${meta.packLabel || "Wallet credit"}`,
+          referenceType: "topup",
+          referenceId: session.id,
+        });
+      }
+      return res.json({
+        ok: true,
+        productType: "wallet_topup",
+        credited_cents: cents,
+        packId: meta.packId || null,
+      });
+    }
+
     if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
       await setSubscriptionStatus(uid, "plus_subscriber");
       return res.json({ ok: true, productType: "plus", blueprintId: "hidi_plus" });
@@ -455,17 +548,19 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       earnerId: meta.earnerId || "marketplace",
       blueprintId: meta.blueprintId,
       blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
-      amount: Number(session.amount_total || 0) / 100 || 15,
+      amount: Number(session.amount_total || 0) / 100 || 49,
       provider: "stripe",
       providerTransactionId: session.id,
     });
 
-    return res.json({ ok: true, productType: "blueprint", blueprintId: meta.blueprintId });
+    return res.json({
+      ok: true,
+      productType: "blueprint",
+      blueprintId: meta.blueprintId,
+    });
   } catch (error: any) {
     console.error("[BILLING] confirm-session failed:", error);
-    res.status(500).json({
-      error: error?.raw?.message || error?.message || "Failed to confirm Stripe session",
-    });
+    res.status(500).json({ error: error?.message || "Session confirmation failed" });
   }
 });
 
@@ -536,15 +631,29 @@ router.get("/status", (_req: Request, res: Response) => {
   const paddleConfigured = Boolean(
     process.env.PADDLE_API_KEY && process.env.PADDLE_API_KEY !== "dummy_key"
   );
-  const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
+  const stripeKey = process.env.STRIPE_SECRET_KEY || "";
+  const stripeConfigured = Boolean(stripeKey);
+  const webhookConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+  const stripeMode = stripeKey.startsWith("sk_test")
+    ? "test"
+    : stripeKey.startsWith("sk_live")
+      ? "live"
+      : stripeConfigured
+        ? "unknown"
+        : "unconfigured";
+  const sandboxAllowed =
+    process.env.ALLOW_SANDBOX_CHECKOUT === "true" ||
+    process.env.NODE_ENV !== "production" ||
+    stripeMode === "test";
 
   res.json({
     status: "active",
     revenue_split: "70/30",
     providers: {
       paddle: { configured: paddleConfigured, env: process.env.PADDLE_ENVIRONMENT || "sandbox" },
-      stripe: { configured: stripeConfigured },
+      stripe: { configured: stripeConfigured, webhookConfigured, mode: stripeMode },
     },
+    sandboxAllowed,
   });
 });
 

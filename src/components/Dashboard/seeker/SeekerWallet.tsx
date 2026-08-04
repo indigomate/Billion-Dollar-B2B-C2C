@@ -39,13 +39,30 @@ export function SeekerWallet() {
     load();
   }, [load]);
 
+  // After Stripe return (?purchase=success), shell confirms session — reload once credits land.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("purchase") !== "success") return;
+    const t = window.setTimeout(() => {
+      load();
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [load]);
+
   const doTopUp = async (pack: "starter" | "standard" | "pro") => {
     setTopping(pack);
     setTopupMsg(null);
     setError(null);
     try {
       const res = await topUpWallet(pack);
-      setTopupMsg(`Added $${res.credited.toFixed(2)}. New balance $${res.balance.toFixed(2)}.`);
+      if (res.checkoutUrl) {
+        setTopupMsg("Redirecting to Stripe Checkout…");
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      setTopupMsg(
+        `Added $${Number(res.credited || 0).toFixed(2)}. New balance $${Number(res.balance || 0).toFixed(2)}.`
+      );
       await load();
     } catch (e: any) {
       setError(e?.message || "Top-up failed");
@@ -74,8 +91,8 @@ export function SeekerWallet() {
         <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
           <h2 className="text-xl font-display mb-2">Top up</h2>
           <p className="text-xs text-gray-500 mb-4">
-            Add sandbox credits to your ledger. Marketplace unlocks use secure checkout; wallet
-            balance tracks your HIDI spend.
+            Add credits via Stripe Checkout, then unlock blueprints from the marketplace with your
+            wallet balance.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {PACKS.map((p) => (
@@ -89,7 +106,7 @@ export function SeekerWallet() {
                 <p className="text-sm font-semibold">{p.label}</p>
                 <p className="text-lg font-bold text-[var(--hidi-teal)] mt-1">{p.amount}</p>
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-2">
-                  {topping === p.id ? "Adding…" : "Add credits"}
+                  {topping === p.id ? "Starting checkout…" : "Pay with Stripe"}
                 </p>
               </button>
             ))}

@@ -40,6 +40,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [billingLive, setBillingLive] = useState(false);
+  const [stripeMode, setStripeMode] = useState<'test' | 'live' | 'unknown' | 'unconfigured'>('unconfigured');
   const [payMode, setPayMode] = useState<'card' | 'wallet'>('card');
 
   // Refs for focusing next
@@ -55,6 +56,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         const stripe = Boolean(data?.providers?.stripe?.configured);
         const paddle = Boolean(data?.providers?.paddle?.configured);
         setBillingLive(stripe || paddle);
+        const mode = data?.providers?.stripe?.mode;
+        if (mode === 'test' || mode === 'live' || mode === 'unknown' || mode === 'unconfigured') {
+          setStripeMode(mode);
+        }
       })
       .catch(() => setBillingLive(false));
   }, [isOpen]);
@@ -162,7 +167,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             body: JSON.stringify({
               blueprintId: blueprint?.id,
               blueprintTitle: blueprint?.title,
-              amount: blueprint?.tokensCost || 49,
+              amount: unlockPrice,
               earnerId: blueprint?.guide || 'marketplace',
               productType: 'blueprint',
             }),
@@ -199,7 +204,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             body: JSON.stringify({
               blueprintId: blueprint?.id,
               blueprintTitle: blueprint?.title,
-              amount: Number(blueprint?.tokensCost) > 0 ? Number(blueprint?.tokensCost) : 49,
+              amount: unlockPrice,
               earnerId: blueprint?.guide || 'marketplace',
               transactionId: `sandbox_${Date.now()}`,
               productType: 'blueprint',
@@ -313,10 +318,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div>
                     <h3 className="font-bold text-gray-900 tracking-tight text-lg">
-                      {billingLive ? 'Secure Checkout' : 'Secure Sandbox Checkout'}
+                      {billingLive
+                        ? stripeMode === 'test'
+                          ? 'Stripe Test Checkout'
+                          : 'Secure Checkout'
+                        : 'Secure Sandbox Checkout'}
                     </h3>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                      {billingLive ? 'Stripe / Paddle' : 'Sandbox mode — no live charge'}
+                      {billingLive
+                        ? stripeMode === 'test'
+                          ? 'Test mode — use card 4242 4242 4242 4242'
+                          : 'Stripe / Paddle'
+                        : 'Sandbox mode — no live charge'}
                     </p>
                   </div>
                 </div>
@@ -565,9 +578,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {!isSuccess && (
               <div className="mt-8 border-t border-gray-50 pt-4 flex items-center gap-2 justify-center text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
                 <Lock className="w-3.5 h-3.5 text-gray-400" />
-                <span>Simulated Secure Session</span>
+                <span>{billingLive ? "Stripe Secure Checkout" : "Sandbox Session"}</span>
                 <span className="text-gray-300">•</span>
-                <span>TLS 1.3 Key Exchange</span>
+                <span>TLS 1.3</span>
               </div>
             )}
           </div>
