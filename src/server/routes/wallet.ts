@@ -15,10 +15,25 @@ const router = Router();
 let stripeClient: Stripe | null = null;
 function getStripe(): Stripe | null {
   if (stripeClient) return stripeClient;
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) return null;
+  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+  if (!key || key === "dummy_key") return null;
   stripeClient = new Stripe(key);
   return stripeClient;
+}
+
+function sanitizeClientError(err: unknown): string {
+  const raw = String((err as any)?.message || "Top-up failed");
+  if (/invalid api key/i.test(raw) || (err as any)?.type === "StripeAuthenticationError") {
+    return "Stripe is misconfigured (invalid API key). Use sandbox top-up or update STRIPE_SECRET_KEY.";
+  }
+  return raw.replace(/sk_(test|live)_[A-Za-z0-9]+/g, "sk_***").slice(0, 200);
+}
+
+function isStripeAuthError(err: unknown): boolean {
+  return (
+    (err as any)?.type === "StripeAuthenticationError" ||
+    /invalid api key/i.test(String((err as any)?.message || ""))
+  );
 }
 
 function appBaseUrl(): string {
@@ -130,48 +145,59 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
       process.env.NODE_ENV !== "production";
 
     if (stripe && !forceSandbox) {
-      const appUrl = appBaseUrl();
-      const successBase = `${appUrl}/dashboard/wallet?purchase=success`;
-      const success = `${successBase}&session_id={CHECKOUT_SESSION_ID}`;
-      const session = await stripe.checkout.sessions.create({
-        mode: "payment",
-        success_url: success,
-        cancel_url: `${appUrl}/dashboard/wallet?purchase=cancelled`,
-        customer_email: (req.user as any)?.email || undefined,
-        client_reference_id: uid,
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: "usd",
-              unit_amount: pack.cents,
-              product_data: {
-                name: pack.label,
-                metadata: { productType: "wallet_topup", packId },
+      try {
+        const appUrl = appBaseUrl();
+        const successBase = `${appUrl}/dashboard/wallet?purchase=success`;
+        const success = `${successBase}&session_id={CHECKOUT_SESSION_ID}`;
+        const session = await stripe.checkout.sessions.create({
+          mode: "payment",
+          success_url: success,
+          cancel_url: `${appUrl}/dashboard/wallet?purchase=cancelled`,
+          customer_email: (req.user as any)?.email || undefined,
+          client_reference_id: uid,
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: "usd",
+                unit_amount: pack.cents,
+                product_data: {
+                  name: pack.label,
+                  metadata: { productType: "wallet_topup", packId },
+                },
               },
             },
+          ],
+          metadata: {
+            seekerId: uid,
+            productType: "wallet_topup",
+            topupCents: String(pack.cents),
+            packId,
+            packLabel: pack.label,
+            blueprintId: "",
+            earnerId: "",
+            blueprintTitle: "",
           },
-        ],
-        metadata: {
-          seekerId: uid,
-          productType: "wallet_topup",
-          topupCents: String(pack.cents),
-          packId,
-          packLabel: pack.label,
-          blueprintId: "",
-          earnerId: "",
-          blueprintTitle: "",
-        },
-      });
+        });
 
-      return res.json({
-        ok: true,
-        mode: "live",
-        provider: "stripe",
-        checkoutUrl: session.url,
-        pack: packId,
-        amount: pack.cents / 100,
-      });
+        return res.json({
+          ok: true,
+          mode: "live",
+          provider: "stripe",
+          checkoutUrl: session.url,
+          pack: packId,
+          amount: pack.cents / 100,
+        });
+      } catch (stripeErr: any) {
+        console.error(
+          "[WALLET] Stripe topup failed:",
+          isStripeAuthError(stripeErr) ? "authentication/invalid key" : stripeErr?.message
+        );
+        if (!allowFreeTopup || !isStripeAuthError(stripeErr)) {
+          return res.status(502).json({ error: sanitizeClientError(stripeErr) });
+        }
+        // Fall through to sandbox credit when Stripe key is bad and sandbox is allowed.
+      }
     }
 
     if (!allowFreeTopup) {
@@ -201,7 +227,7 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
     });
   } catch (err: any) {
     console.error("[WALLET] topup failed:", err);
-    res.status(500).json({ error: err?.message || "Top-up failed" });
+    res.status(500).json({ error: sanitizeClientError(err) });
   }
 });
 

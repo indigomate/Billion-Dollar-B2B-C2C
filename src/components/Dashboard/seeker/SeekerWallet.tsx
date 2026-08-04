@@ -91,8 +91,8 @@ export function SeekerWallet() {
         <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
           <h2 className="text-xl font-display mb-2">Top up</h2>
           <p className="text-xs text-gray-500 mb-4">
-            Add credits via Stripe Checkout, then unlock blueprints from the marketplace with your
-            wallet balance.
+            Add credits to unlock blueprints. With Stripe configured this opens Checkout; otherwise
+            sandbox credits are added instantly for testing.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {PACKS.map((p) => (
@@ -106,7 +106,7 @@ export function SeekerWallet() {
                 <p className="text-sm font-semibold">{p.label}</p>
                 <p className="text-lg font-bold text-[var(--hidi-teal)] mt-1">{p.amount}</p>
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-2">
-                  {topping === p.id ? "Starting checkout…" : "Pay with Stripe"}
+                  {topping === p.id ? "Working…" : "Add credits"}
                 </p>
               </button>
             ))}
