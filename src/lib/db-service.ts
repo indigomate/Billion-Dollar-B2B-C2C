@@ -312,7 +312,10 @@ export async function fetchEntitlements(): Promise<{ blueprint_id: string; creat
   }
 }
 
-export async function topUpWallet(pack: 'starter' | 'standard' | 'pro' = 'standard'): Promise<{
+export async function topUpWallet(
+  pack: 'starter' | 'standard' | 'pro' = 'standard',
+  opts?: { sandbox?: boolean }
+): Promise<{
   balance?: number;
   credited?: number;
   mode?: string;
@@ -321,7 +324,7 @@ export async function topUpWallet(pack: 'starter' | 'standard' | 'pro' = 'standa
   const res = await fetch(getApiUrl('/api/wallet/topup'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
-    body: JSON.stringify({ pack }),
+    body: JSON.stringify({ pack, sandbox: opts?.sandbox === true }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {

@@ -29,13 +29,6 @@ function sanitizeClientError(err: unknown): string {
   return raw.replace(/sk_(test|live)_[A-Za-z0-9]+/g, "sk_***").slice(0, 200);
 }
 
-function isStripeAuthError(err: unknown): boolean {
-  return (
-    (err as any)?.type === "StripeAuthenticationError" ||
-    /invalid api key/i.test(String((err as any)?.message || ""))
-  );
-}
-
 function appBaseUrl(): string {
   return (
     process.env.APP_URL ||
@@ -116,8 +109,9 @@ const TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
 
 /**
  * Wallet top-up.
- * - Production with Stripe: returns a Stripe Checkout URL (credits applied after pay).
- * - Dev / ALLOW_SANDBOX_CHECKOUT: can mint free sandbox credits.
+ * - With Stripe + sandbox:false → Stripe Checkout URL (full hosted checkout).
+ * - With sandbox:true → mint credits only after client completes checkout UI.
+ * Instant free mint without sandbox:true is blocked when Stripe is off (forces checkout UX).
  */
 router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -189,20 +183,22 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
           amount: pack.cents / 100,
         });
       } catch (stripeErr: any) {
-        console.error(
-          "[WALLET] Stripe topup failed:",
-          isStripeAuthError(stripeErr) ? "authentication/invalid key" : stripeErr?.message
-        );
-        if (!allowFreeTopup || !isStripeAuthError(stripeErr)) {
-          return res.status(502).json({ error: sanitizeClientError(stripeErr) });
-        }
-        // Fall through to sandbox credit when Stripe key is bad and sandbox is allowed.
+        console.error("[WALLET] Stripe topup failed:", stripeErr?.type || stripeErr?.message);
+        return res.status(502).json({ error: sanitizeClientError(stripeErr) });
       }
+    }
+
+    if (!forceSandbox) {
+      return res.status(400).json({
+        error: "Complete checkout in the wallet top-up modal first.",
+        mode: "checkout_required",
+        sandboxAllowed: allowFreeTopup,
+      });
     }
 
     if (!allowFreeTopup) {
       return res.status(403).json({
-        error: "Wallet top-up requires Stripe. Card checkout is not configured.",
+        error: "Wallet top-up requires Stripe. Configure STRIPE_SECRET_KEY for Checkout.",
       });
     }
 
