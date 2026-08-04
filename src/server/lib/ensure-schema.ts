@@ -1,4 +1,4 @@
-import { queryClient } from "../db";
+import { queryClient } from "../../db";
 
 /**
  * Idempotent additive schema patches for production Neon.
