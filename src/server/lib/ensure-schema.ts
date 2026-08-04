@@ -18,6 +18,17 @@ export async function ensureSchemaPatches(): Promise<void> {
     `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invited_at timestamptz`,
     `CREATE UNIQUE INDEX IF NOT EXISTS waitlist_invite_code_uidx ON waitlist (invite_code) WHERE invite_code IS NOT NULL`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_connect_account_id text`,
+    `CREATE TABLE IF NOT EXISTS email_logs (
+      id text PRIMARY KEY,
+      email text NOT NULL,
+      full_name text,
+      type text,
+      status text,
+      subject text,
+      invited_by text,
+      sent_at timestamptz,
+      created_at timestamptz DEFAULT now()
+    )`,
   ];
 
   for (const sql of statements) {
