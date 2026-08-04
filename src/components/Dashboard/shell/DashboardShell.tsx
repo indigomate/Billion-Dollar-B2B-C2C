@@ -37,11 +37,18 @@ export function DashboardShell() {
           body: JSON.stringify({ sessionId }),
         });
         if (!cancelled) {
-          setPurchaseNote(
-            res.ok
-              ? "Purchase confirmed — blueprint unlocked in your library."
-              : "Payment received; confirming entitlement…"
-          );
+          const data = res.ok ? await res.json().catch(() => ({})) : {};
+          if (res.ok && data?.productType === "wallet_topup") {
+            setPurchaseNote(
+              `Top-up confirmed — $${(Number(data.credited_cents || 0) / 100).toFixed(2)} added to your wallet.`
+            );
+          } else {
+            setPurchaseNote(
+              res.ok
+                ? "Purchase confirmed — blueprint unlocked in your library."
+                : "Payment received; confirming entitlement…"
+            );
+          }
           await refreshProfile();
         }
       } catch {

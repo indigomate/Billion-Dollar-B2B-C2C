@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import Stripe from "stripe";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import {
   getProfileById,
@@ -10,6 +11,24 @@ import {
 } from "../lib/data-plane";
 
 const router = Router();
+
+let stripeClient: Stripe | null = null;
+function getStripe(): Stripe | null {
+  if (stripeClient) return stripeClient;
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  stripeClient = new Stripe(key);
+  return stripeClient;
+}
+
+function appBaseUrl(): string {
+  return (
+    process.env.APP_URL ||
+    process.env.FRONTEND_URL ||
+    process.env.VITE_APP_URL ||
+    "https://hidijobs.com"
+  );
+}
 
 async function requireSeeker(uid: string) {
   const profile = await getProfileById(uid);
@@ -80,16 +99,13 @@ const TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
   pro: { cents: 10000, label: "Pro credit $100" },
 };
 
-/** Sandbox / beta wallet top-up — credits ledger so seekers can fund purchases. */
+/**
+ * Wallet top-up.
+ * - Production with Stripe: returns a Stripe Checkout URL (credits applied after pay).
+ * - Dev / ALLOW_SANDBOX_CHECKOUT: can mint free sandbox credits.
+ */
 router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const allowTopup = process.env.ALLOW_WALLET_TOPUP !== "false";
-    if (!allowTopup) {
-      return res.status(403).json({
-        error: "Wallet top-up is disabled. Use card checkout or contact support.",
-      });
-    }
-
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
     const gate = await requireSeeker(uid);
@@ -106,18 +122,77 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
       });
     }
 
+    const forceSandbox = req.body?.sandbox === true;
+    const stripe = getStripe();
+    const allowFreeTopup =
+      process.env.ALLOW_WALLET_TOPUP === "true" ||
+      process.env.ALLOW_SANDBOX_CHECKOUT === "true" ||
+      process.env.NODE_ENV !== "production";
+
+    if (stripe && !forceSandbox) {
+      const appUrl = appBaseUrl();
+      const successBase = `${appUrl}/dashboard/wallet?purchase=success`;
+      const success = `${successBase}&session_id={CHECKOUT_SESSION_ID}`;
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        success_url: success,
+        cancel_url: `${appUrl}/dashboard/wallet?purchase=cancelled`,
+        customer_email: (req.user as any)?.email || undefined,
+        client_reference_id: uid,
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "usd",
+              unit_amount: pack.cents,
+              product_data: {
+                name: pack.label,
+                metadata: { productType: "wallet_topup", packId },
+              },
+            },
+          },
+        ],
+        metadata: {
+          seekerId: uid,
+          productType: "wallet_topup",
+          topupCents: String(pack.cents),
+          packId,
+          packLabel: pack.label,
+          blueprintId: "",
+          earnerId: "",
+          blueprintTitle: "",
+        },
+      });
+
+      return res.json({
+        ok: true,
+        mode: "live",
+        provider: "stripe",
+        checkoutUrl: session.url,
+        pack: packId,
+        amount: pack.cents / 100,
+      });
+    }
+
+    if (!allowFreeTopup) {
+      return res.status(403).json({
+        error: "Wallet top-up requires Stripe. Card checkout is not configured.",
+      });
+    }
+
     const entry = await addWalletLedgerEntry({
       seekerId: uid,
       entryType: "credit",
       amountCents: pack.cents,
-      description: `Wallet top-up · ${pack.label}`,
+      description: `Sandbox wallet top-up · ${pack.label}`,
       referenceType: "topup",
-      referenceId: `topup_${packId}_${Date.now()}`,
+      referenceId: `sandbox_topup_${packId}_${Date.now()}`,
     });
 
     const balanceCents = await getWalletBalanceCents(uid);
     res.status(201).json({
       ok: true,
+      mode: "sandbox",
       entry_id: entry.id,
       credited: pack.cents / 100,
       balance: balanceCents / 100,

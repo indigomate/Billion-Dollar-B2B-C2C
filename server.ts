@@ -113,6 +113,13 @@ if (process.env.NODE_ENV === "production") {
   );
 }
 
+// Stripe webhooks need the raw body for signature verification (must run before json()).
+const stripeWebhookRaw = express.raw({ type: "application/json" });
+app.use("/api/billing/stripe-webhook", stripeWebhookRaw);
+app.use("/api/billing/stripe", stripeWebhookRaw);
+app.use("/api/webhooks/stripe-webhook", stripeWebhookRaw);
+app.use("/api/webhooks/stripe", stripeWebhookRaw);
+
 app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (req, res) => {

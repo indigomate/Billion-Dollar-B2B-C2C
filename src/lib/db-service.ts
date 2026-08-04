@@ -313,19 +313,21 @@ export async function fetchEntitlements(): Promise<{ blueprint_id: string; creat
 }
 
 export async function topUpWallet(pack: 'starter' | 'standard' | 'pro' = 'standard'): Promise<{
-  balance: number;
-  credited: number;
+  balance?: number;
+  credited?: number;
+  mode?: string;
+  checkoutUrl?: string;
 }> {
   const res = await fetch(getApiUrl('/api/wallet/topup'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ pack }),
   });
+  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'Top-up failed');
   }
-  return res.json();
+  return body;
 }
 
 export async function purchaseWithWallet(opts: {
