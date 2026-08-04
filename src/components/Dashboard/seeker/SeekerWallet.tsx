@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchWallet, fetchWalletLedger, topUpWallet } from "../../../lib/db-service";
+import { fetchWallet, fetchWalletLedger } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
+import { TopUpPackId, WalletTopUpModal } from "./WalletTopUpModal";
 
-const PACKS: { id: "starter" | "standard" | "pro"; label: string; amount: string }[] = [
+const PACKS: { id: TopUpPackId; label: string; amount: string }[] = [
   { id: "starter", label: "Starter", amount: "$25" },
   { id: "standard", label: "Standard", amount: "$50" },
   { id: "pro", label: "Pro", amount: "$100" },
@@ -17,7 +18,7 @@ export function SeekerWallet() {
   const [ledger, setLedger] = useState<
     { id: string; entry_type: string; amount: number; description?: string; created_at?: string }[]
   >([]);
-  const [topping, setTopping] = useState<string | null>(null);
+  const [checkoutPack, setCheckoutPack] = useState<TopUpPackId | null>(null);
   const [topupMsg, setTopupMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -39,43 +40,21 @@ export function SeekerWallet() {
     load();
   }, [load]);
 
-  // After Stripe return (?purchase=success), shell confirms session — reload once credits land.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("purchase") !== "success") return;
+    setTopupMsg("Payment received — confirming wallet credit…");
     const t = window.setTimeout(() => {
-      load();
+      load().then(() => setTopupMsg("Top-up complete. Credits are in your ledger."));
     }, 1200);
     return () => window.clearTimeout(t);
   }, [load]);
-
-  const doTopUp = async (pack: "starter" | "standard" | "pro") => {
-    setTopping(pack);
-    setTopupMsg(null);
-    setError(null);
-    try {
-      const res = await topUpWallet(pack);
-      if (res.checkoutUrl) {
-        setTopupMsg("Redirecting to Stripe Checkout…");
-        window.location.href = res.checkoutUrl;
-        return;
-      }
-      setTopupMsg(
-        `Added $${Number(res.credited || 0).toFixed(2)}. New balance $${Number(res.balance || 0).toFixed(2)}.`
-      );
-      await load();
-    } catch (e: any) {
-      setError(e?.message || "Top-up failed");
-    } finally {
-      setTopping(null);
-    }
-  };
 
   return (
     <div>
       <PageHeader
         title="Wallet"
-        description="Top up credits, then unlock blueprints from the marketplace."
+        description="Top up credits through checkout, then unlock blueprints from the marketplace."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
@@ -91,22 +70,23 @@ export function SeekerWallet() {
         <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
           <h2 className="text-xl font-display mb-2">Top up</h2>
           <p className="text-xs text-gray-500 mb-4">
-            Add credits to unlock blueprints. With Stripe configured this opens Checkout; otherwise
-            sandbox credits are added instantly for testing.
+            Choose a pack to open checkout. You will complete payment before credits are added.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {PACKS.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                disabled={!!topping}
-                onClick={() => doTopUp(p.id)}
-                className="px-4 py-3 rounded-xl border border-[var(--hidi-border)] hover:border-[var(--hidi-teal)] text-left cursor-pointer disabled:opacity-50"
+                onClick={() => {
+                  setTopupMsg(null);
+                  setCheckoutPack(p.id);
+                }}
+                className="px-4 py-3 rounded-xl border border-[var(--hidi-border)] hover:border-[var(--hidi-teal)] text-left cursor-pointer"
               >
                 <p className="text-sm font-semibold">{p.label}</p>
                 <p className="text-lg font-bold text-[var(--hidi-teal)] mt-1">{p.amount}</p>
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-2">
-                  {topping === p.id ? "Working…" : "Add credits"}
+                  Open checkout
                 </p>
               </button>
             ))}
@@ -126,7 +106,7 @@ export function SeekerWallet() {
         {ledger.length === 0 ? (
           <EmptyState
             title="No transactions yet"
-            description="Top up above or unlock a blueprint from the marketplace."
+            description="Complete a top-up checkout or unlock a blueprint from the marketplace."
           />
         ) : (
           <ul className="bg-white border border-[var(--hidi-border)] rounded-2xl divide-y divide-gray-100">
@@ -150,6 +130,17 @@ export function SeekerWallet() {
           </ul>
         )}
       </DataState>
+
+      <WalletTopUpModal
+        isOpen={!!checkoutPack}
+        packId={checkoutPack}
+        onClose={() => setCheckoutPack(null)}
+        onSuccess={(nextBalance) => {
+          setBalance(nextBalance);
+          setTopupMsg(`Checkout complete. Balance $${nextBalance.toFixed(2)}.`);
+          load();
+        }}
+      />
     </div>
   );
 }
