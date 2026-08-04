@@ -324,11 +324,38 @@ Please join 2 minutes early and bring the role/company you are targeting.
 
 router.get("/entries", requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const entries = await listWaitlistEntries(1000);
-    res.json(entries);
-  } catch (error) {
+    const rows = await listWaitlistEntries(1000);
+    res.json(
+      rows.map((e) => ({
+        id: e.id,
+        email: e.email,
+        full_name: e.fullName,
+        fullName: e.fullName,
+        role: e.role,
+        target_role: e.targetRole,
+        targetRole: e.targetRole,
+        target_company: e.targetCompany,
+        targetCompany: e.targetCompany,
+        corridor_id: e.corridorId,
+        origin_country: e.originCountry,
+        destination_country: e.destinationCountry,
+        visa_category: e.visaCategory,
+        firm_name: e.firmName,
+        bar_number: e.barNumber,
+        jurisdiction: e.jurisdiction,
+        status: e.status,
+        invite_code: e.inviteCode,
+        invited_at: e.invitedAt,
+        created_at: e.createdAt,
+        createdAt: e.createdAt,
+      }))
+    );
+  } catch (error: any) {
     console.error("Failed to query waitlist table from DB:", error);
-    res.status(500).json({ error: "Failed to load waitlist entries" });
+    res.status(500).json({
+      error: "Failed to load waitlist entries",
+      detail: error?.cause?.message || error?.message || String(error),
+    });
   }
 });
 

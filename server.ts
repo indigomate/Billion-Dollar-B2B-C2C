@@ -18,6 +18,7 @@ import chatRouter from "./src/server/routes/chat";
 import uploadsRouter from "./src/server/routes/uploads";
 import { startJobWorker } from "./src/server/lib/queue";
 import { createApiRateLimiter } from "./src/server/lib/rate-limit";
+import { ensureSchemaPatches } from "./src/server/lib/ensure-schema";
 
 dotenv.config();
 
@@ -189,6 +190,11 @@ ${urlEntries}
 });
 
 async function startServer() {
+  try {
+    await ensureSchemaPatches();
+  } catch (err) {
+    console.error("[SCHEMA] Failed to apply patches — continuing boot:", err);
+  }
   startJobWorker();
 
   const distPath = path.join(process.cwd(), "dist");

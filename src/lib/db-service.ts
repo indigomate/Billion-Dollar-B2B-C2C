@@ -866,10 +866,11 @@ export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {
       headers: await requireAuthHeaders(false),
     });
     if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
       throw new Error(
         res.status === 401 || res.status === 403
           ? 'Admin session expired. Sign out and sign in again.'
-          : 'Failed to load waitlist'
+          : body.detail || body.error || 'Failed to load waitlist'
       );
     }
     const serverEntries = await res.json();
