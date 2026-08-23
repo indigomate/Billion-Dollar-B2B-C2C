@@ -289,6 +289,28 @@ export const entitlements = pgTable(
   (t) => [uniqueIndex('entitlements_seeker_blueprint_uidx').on(t.seekerId, t.blueprintId)]
 );
 
+export const blueprintWorkspaces = pgTable(
+  'blueprint_workspaces',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    blueprintId: text('blueprint_id').notNull(),
+    notes: text('notes'),
+    checklist: jsonb('checklist').default([]),
+    aiSummary: text('ai_summary'),
+    aiChat: jsonb('ai_chat').default([]),
+    folderLabel: text('folder_label'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('blueprint_workspaces_seeker_blueprint_uidx').on(t.seekerId, t.blueprintId),
+    index('blueprint_workspaces_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
 export const escrow = pgTable(
   'escrow',
   {

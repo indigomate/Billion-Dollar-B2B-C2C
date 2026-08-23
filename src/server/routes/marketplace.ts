@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import crypto from "crypto";
 import { authenticateToken, authenticateBearer, AuthenticatedRequest } from "../middleware/auth";
 import {
   archiveBlueprint,
@@ -6,8 +7,10 @@ import {
   createEngagement,
   createEscrowRecord,
   ensureProfileStub,
+  getBlueprintById,
   getEarnerEarningsSummary,
   getEngagementById,
+  getOrCreateBlueprintWorkspace,
   getProfileById,
   listActiveBlueprints,
   listEngagementsForUser,
@@ -16,10 +19,15 @@ import {
   listSavedBlueprints,
   releaseEscrowForEngagement,
   saveBlueprint,
+  seekerHasBlueprintEntitlement,
   unsaveBlueprint,
+  updateBlueprintWorkspace,
   updateEngagementMilestone,
   PIPELINE_STAGES,
+  type AiChatMessage,
+  type ChecklistItem,
 } from "../lib/data-plane";
+import { enqueueOrRunGemini } from "../lib/queue";
 
 const router = Router();
 
@@ -71,6 +79,194 @@ router.get("/blueprints", async (req, res: Response) => {
   } catch (err: any) {
     console.error("[MARKET] list blueprints failed:", err);
     res.status(500).json({ error: err?.message || "Failed to list blueprints" });
+  }
+});
+
+router.get("/blueprints/:id", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const row = await getBlueprintById(req.params.id);
+    if (!row) return res.status(404).json({ error: "Blueprint not found" });
+
+    const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+    const earner = await getProfileById(row.earnerId);
+    const od = (earner?.onboardingData || {}) as Record<string, unknown>;
+
+    const base = mapBlueprint(row);
+    res.json({
+      ...base,
+      owned,
+      earner: {
+        id: row.earnerId,
+        full_name: row.earnerName || earner?.fullName || "Corridor earner",
+        company: row.earnerCompany || earner?.currentCompany || null,
+        verified: row.earnerVerified || false,
+        success_score: row.earnerSuccessScore ?? 100,
+        visa_route: od.visaRouteUsed || od.visa_route || null,
+        current_country: od.currentCountry || od.current_country || null,
+      },
+      document_url: owned ? base.blueprint_document_url : undefined,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] get blueprint failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load blueprint" });
+  }
+});
+
+router.get(
+  "/blueprints/:id/workspace",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+      if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
+
+      const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      res.json({ workspace });
+    } catch (err: any) {
+      console.error("[MARKET] get workspace failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to load workspace" });
+    }
+  }
+);
+
+router.patch(
+  "/blueprints/:id/workspace",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+      if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
+
+      const { notes, checklist, folder_label } = req.body || {};
+      const patch: {
+        notes?: string;
+        checklist?: ChecklistItem[];
+        folder_label?: string | null;
+      } = {};
+
+      if (notes !== undefined) patch.notes = String(notes).slice(0, 12000);
+      if (folder_label !== undefined) patch.folder_label = folder_label ? String(folder_label).slice(0, 80) : null;
+      if (checklist !== undefined && Array.isArray(checklist)) {
+        patch.checklist = checklist.slice(0, 40).map((item: ChecklistItem) => ({
+          id: String(item.id || crypto.randomUUID()).slice(0, 64),
+          text: String(item.text || "").slice(0, 500),
+          done: Boolean(item.done),
+        }));
+      }
+
+      const workspace = await updateBlueprintWorkspace(uid, req.params.id, patch);
+      res.json({ workspace });
+    } catch (err: any) {
+      console.error("[MARKET] update workspace failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to update workspace" });
+    }
+  }
+);
+
+function buildBlueprintAiFallback(blueprint: ReturnType<typeof mapBlueprint>, action: string, message?: string) {
+  const title = blueprint.title || blueprint.role_title;
+  const corridor = blueprint.destination_country;
+  const company = blueprint.company_name || "the target employer";
+  if (action === "summary") {
+    return `**${title} — Corridor playbook overview**
+
+This blueprint maps a verified path to **${title}** in **${corridor}** (${company}).
+
+**What you get**
+- Documented application sequence and employer expectations
+- Corridor-specific positioning for CV and cover letter
+- Direct access to your earner for clarifications
+
+**Recommended next steps**
+1. Read the source document end-to-end
+2. Complete your workspace checklist
+3. Message your earner with 2–3 targeted questions
+4. Track each pipeline stage in HIDI
+
+${blueprint.description_text ? `\n**Earner notes:** ${blueprint.description_text}` : ""}`;
+  }
+  return `For **${title}** (${corridor}): ${message || "Focus on tailoring your application to corridor norms, highlighting transferable impact, and preparing for employer-specific interview loops. Message your earner for role-specific nuance."}`;
+}
+
+router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+    if (!owned) return res.status(403).json({ error: "Unlock this blueprint to use AI features" });
+
+    const row = await getBlueprintById(req.params.id);
+    if (!row) return res.status(404).json({ error: "Blueprint not found" });
+
+    const { action, message } = req.body || {};
+    const act = action === "chat" ? "chat" : "summary";
+    const userMessage = message ? String(message).slice(0, 2000) : "";
+
+    const blueprint = mapBlueprint(row);
+    const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+
+    let replyText = "";
+    let provider = "fallback";
+
+    if (process.env.GEMINI_API_KEY) {
+      const context = [
+        `Blueprint: ${blueprint.title || blueprint.role_title}`,
+        `Company: ${blueprint.company_name || "N/A"}`,
+        `Corridor: ${blueprint.destination_country}`,
+        `Industry: ${blueprint.industry_track || "general"}`,
+        blueprint.description_text ? `Description: ${blueprint.description_text}` : "",
+        workspace.notes ? `Seeker notes: ${workspace.notes.slice(0, 800)}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const prompt =
+        act === "summary"
+          ? `Generate a structured premium playbook summary for a seeker who purchased this placement blueprint. Use markdown headings and bullet lists. Be actionable and corridor-specific.\n\n${context}`
+          : `You are the AI guide inside a purchased HIDI placement blueprint workspace. Answer concisely with actionable advice. Context:\n${context}\n\nSeeker question: ${userMessage}`;
+
+      const result = await enqueueOrRunGemini({
+        type: "gemini_analyze",
+        prompt,
+        userId: uid,
+      });
+      replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage);
+      provider = result.mode === "queued" ? "gemini_queued" : "gemini";
+    } else {
+      replyText = buildBlueprintAiFallback(blueprint, act, userMessage);
+    }
+
+    const now = new Date().toISOString();
+    const aiChat: AiChatMessage[] = [...workspace.ai_chat];
+
+    if (act === "chat" && userMessage) {
+      aiChat.push({ role: "user", content: userMessage, at: now });
+      aiChat.push({ role: "assistant", content: replyText, at: now });
+    }
+
+    const updated = await updateBlueprintWorkspace(uid, req.params.id, {
+      ai_summary: act === "summary" ? replyText : workspace.ai_summary,
+      ai_chat: act === "chat" ? aiChat.slice(-40) : workspace.ai_chat,
+    });
+
+    res.json({
+      text: replyText,
+      provider,
+      workspace: updated,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] blueprint AI failed:", err);
+    res.status(500).json({ error: err?.message || "AI request failed" });
   }
 });
 

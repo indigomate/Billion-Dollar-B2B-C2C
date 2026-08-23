@@ -8,6 +8,7 @@ import { SeekerMarketplace } from "./seeker/SeekerMarketplace";
 import { SeekerPipeline } from "./seeker/SeekerPipeline";
 import { SeekerConsultations } from "./seeker/SeekerConsultations";
 import { SeekerLibrary } from "./seeker/SeekerLibrary";
+import { BlueprintWorkspace } from "./seeker/BlueprintWorkspace";
 import { SeekerWallet } from "./seeker/SeekerWallet";
 import { EarnerOverview } from "./earner/EarnerOverview";
 import { EarnerBlueprints } from "./earner/EarnerBlueprints";
@@ -88,6 +89,14 @@ export function DashboardRoutes() {
           element={
             <RoleGuard allow={["seeker"]}>
               <SeekerLibrary />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="library/:blueprintId"
+          element={
+            <RoleGuard allow={["seeker"]}>
+              <BlueprintWorkspace />
             </RoleGuard>
           }
         />

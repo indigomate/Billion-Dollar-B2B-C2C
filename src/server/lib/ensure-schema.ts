@@ -29,6 +29,20 @@ export async function ensureSchemaPatches(): Promise<void> {
       sent_at timestamptz,
       created_at timestamptz DEFAULT now()
     )`,
+    `CREATE TABLE IF NOT EXISTS blueprint_workspaces (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seeker_id text NOT NULL REFERENCES profiles(id),
+      blueprint_id text NOT NULL,
+      notes text,
+      checklist jsonb DEFAULT '[]'::jsonb,
+      ai_summary text,
+      ai_chat jsonb DEFAULT '[]'::jsonb,
+      folder_label text,
+      updated_at timestamptz DEFAULT now(),
+      created_at timestamptz DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS blueprint_workspaces_seeker_blueprint_uidx ON blueprint_workspaces (seeker_id, blueprint_id)`,
+    `CREATE INDEX IF NOT EXISTS blueprint_workspaces_seeker_id_idx ON blueprint_workspaces (seeker_id)`,
   ];
 
   for (const sql of statements) {
