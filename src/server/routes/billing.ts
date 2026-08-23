@@ -45,6 +45,16 @@ async function getStripe(): Promise<Stripe | null> {
   return stripeClient;
 }
 
+/** Stripe v22+ moved period bounds onto subscription items. */
+function subscriptionPeriodEnd(sub: Stripe.Subscription): Date | null {
+  const items = sub.items?.data ?? [];
+  const ends = items
+    .map((item) => item.current_period_end)
+    .filter((value): value is number => typeof value === "number");
+  if (ends.length === 0) return null;
+  return new Date(Math.max(...ends) * 1000);
+}
+
 function appBaseUrl(): string {
   return (
     process.env.APP_URL ||
@@ -201,9 +211,7 @@ async function handleStripeWebhook(req: Request, res: Response) {
       const sub = event.data.object as Stripe.Subscription;
       const seekerId = sub.metadata?.seekerId || "";
       if (seekerId) {
-        const periodEnd = sub.current_period_end
-          ? new Date(sub.current_period_end * 1000)
-          : null;
+        const periodEnd = subscriptionPeriodEnd(sub);
         const active = sub.status === "active" || sub.status === "trialing";
         await setSubscriptionStatus(seekerId, active ? "plus_subscriber" : "free", {
           stripeCustomerId: typeof sub.customer === "string" ? sub.customer : undefined,

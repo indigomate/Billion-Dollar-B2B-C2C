@@ -1125,7 +1125,6 @@ router.post("/engagements/checkout", authenticateToken, async (req: Authenticate
         blueprintId: blueprint_id,
         bookingType: booking_type,
         amountCents,
-        paymentReference: `sandbox_consult_${Date.now()}`,
       });
       const mapped = await mapEngagementResponse(row);
       return res.status(201).json({
