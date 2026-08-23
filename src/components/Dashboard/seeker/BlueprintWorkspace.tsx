@@ -519,6 +519,41 @@ export function BlueprintWorkspace() {
                 </div>
               ) : null}
 
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
+                <h3 className="text-sm font-semibold text-indigo-950 flex items-center gap-2 mb-3">
+                  <User className="w-4 h-4" />
+                  Guidance from your earner
+                </h3>
+                {workspace.extras.earner_guidance?.length ? (
+                  <ul className="space-y-3 max-h-64 overflow-y-auto">
+                    {[...workspace.extras.earner_guidance].reverse().slice(0, 6).map((g) => (
+                      <li
+                        key={g.id}
+                        className="rounded-xl bg-white border border-indigo-100 p-3"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          {g.pipeline_stage ? (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                              {PIPELINE_STAGE_LABELS[g.pipeline_stage] ||
+                                g.pipeline_stage.replace(/_/g, " ")}
+                            </span>
+                          ) : null}
+                          <span className="text-[10px] text-gray-400">
+                            {new Date(g.at).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap">{g.message}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-indigo-800/80">
+                    Your earner will post step-by-step instructions here after you unlock this blueprint.
+                    Use Message earner if you have questions.
+                  </p>
+                )}
+              </div>
+
               <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5">
                 <h3 className="text-sm font-semibold mb-3">Recent activity</h3>
                 {workspace.extras.activity.length === 0 ? (

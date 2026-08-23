@@ -13,6 +13,8 @@ import { SeekerWallet } from "./seeker/SeekerWallet";
 import { EarnerOverview } from "./earner/EarnerOverview";
 import { EarnerBlueprints } from "./earner/EarnerBlueprints";
 import { EarnerQueue } from "./earner/EarnerQueue";
+import { EarnerSeekers } from "./earner/EarnerSeekers";
+import { EarnerSeekerGuide } from "./earner/EarnerSeekerGuide";
 import { EarnerPayouts } from "./earner/EarnerPayouts";
 import { EarnerVerification } from "./earner/EarnerVerification";
 import { LawyerOverview } from "./lawyer/LawyerOverview";
@@ -115,6 +117,22 @@ export function DashboardRoutes() {
           element={
             <RoleGuard allow={["earner"]}>
               <EarnerBlueprints />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="seekers"
+          element={
+            <RoleGuard allow={["earner"]}>
+              <EarnerSeekers />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="seekers/:seekerId/:blueprintId"
+          element={
+            <RoleGuard allow={["earner"]}>
+              <EarnerSeekerGuide />
             </RoleGuard>
           }
         />

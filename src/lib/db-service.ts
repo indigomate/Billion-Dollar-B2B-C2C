@@ -107,6 +107,14 @@ export interface WorkspaceActivity {
   message: string;
 }
 
+export interface EarnerGuidanceItem {
+  id: string;
+  message: string;
+  pipeline_stage?: string | null;
+  at: string;
+  from_earner_id: string;
+}
+
 export interface WorkspaceExtras {
   application_status: ApplicationStatus;
   deadlines: WorkspaceDeadline[];
@@ -117,6 +125,7 @@ export interface WorkspaceExtras {
   cv_draft: string;
   match_score: number | null;
   match_reasons: string[];
+  earner_guidance: EarnerGuidanceItem[];
 }
 
 export interface BlueprintContext {
@@ -354,6 +363,93 @@ export async function askBlueprintAi(
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.error || 'AI request failed');
+  }
+  return res.json();
+}
+
+export interface EarnerBuyerSummary {
+  sale_id: string;
+  seeker_id: string;
+  seeker_name: string;
+  seeker_email: string | null;
+  blueprint_id: string;
+  blueprint_title: string;
+  destination_country: string;
+  amount: string | number;
+  purchased_at: string;
+  progress_percent: number;
+  application_status: ApplicationStatus;
+  workspace_opened: boolean;
+  pipeline_stage: string;
+  engagement_id: string | null;
+  cv_draft_length: number;
+  guidance_count: number;
+  last_activity: string | null;
+}
+
+export interface EarnerBuyerDetail {
+  seeker: { id: string; full_name: string; email: string | null };
+  blueprint: {
+    id: string;
+    title: string | null;
+    role_title: string;
+    target_country: string;
+    company_name: string;
+  };
+  workspace: BlueprintWorkspaceData;
+  engagement: {
+    id: string;
+    pipeline_stage: string;
+    status: string | null;
+    created_at: string;
+  } | null;
+  pipeline_stages: string[];
+}
+
+export async function fetchEarnerBuyers(): Promise<{
+  buyers: EarnerBuyerSummary[];
+  pipeline_stages: string[];
+}> {
+  const res = await fetch(getApiUrl('/api/marketplace/earner/buyers'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to load buyers');
+  }
+  return res.json();
+}
+
+export async function fetchEarnerBuyerDetail(
+  seekerId: string,
+  blueprintId: string
+): Promise<EarnerBuyerDetail> {
+  const res = await fetch(
+    getApiUrl(`/api/marketplace/earner/buyers/${seekerId}/${blueprintId}`),
+    { headers: await requireAuthHeaders(false) }
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to load buyer detail');
+  }
+  return res.json();
+}
+
+export async function pushEarnerGuidance(opts: {
+  seeker_id: string;
+  blueprint_id: string;
+  message: string;
+  pipeline_stage?: string;
+  checklist_item?: string;
+}): Promise<{ guidance: EarnerGuidanceItem; workspace: BlueprintWorkspaceData }> {
+  const res = await fetch(getApiUrl('/api/marketplace/earner/guidance'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(opts),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to send guidance');
   }
   return res.json();
 }

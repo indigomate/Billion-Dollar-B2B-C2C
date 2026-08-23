@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
@@ -7,6 +8,7 @@ import {
   startConversation,
   updateMilestoneAndFeedback,
 } from "../../../lib/db-service";
+import { PIPELINE_STAGE_LABELS } from "../../../lib/blueprint-workspace-utils";
 import { navigate } from "../../../App";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
@@ -62,6 +64,14 @@ export function EarnerQueue() {
       <PageHeader
         title="Seeker consultations"
         description="Manage booked seekers and advance their pipeline stages."
+        actions={
+          <Link
+            to="/dashboard/seekers"
+            className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold"
+          >
+            Guide blueprint buyers
+          </Link>
+        }
       />
 
       <DataState
@@ -89,10 +99,20 @@ export function EarnerQueue() {
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {eng.booking_type || "Consultation"} ·{" "}
-                    {eng.created_at ? new Date(eng.created_at).toLocaleDateString() : ""}
+                    {PIPELINE_STAGE_LABELS[eng.pipeline_stage || ""] ||
+                      (eng.pipeline_stage || "corridor_match").replace(/_/g, " ")}{" "}
+                    · {eng.created_at ? new Date(eng.created_at).toLocaleDateString() : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
+                  {eng.blueprint_id ? (
+                    <Link
+                      to={`/dashboard/seekers/${eng.seeker_id}/${eng.blueprint_id}`}
+                      className="text-xs font-semibold text-[var(--hidi-teal)]"
+                    >
+                      Guide seeker
+                    </Link>
+                  ) : null}
                   {eng.scheduling_url ? (
                     <a
                       href={eng.scheduling_url}
