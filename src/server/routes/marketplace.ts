@@ -3,13 +3,16 @@ import crypto from "crypto";
 import { authenticateToken, authenticateBearer, AuthenticatedRequest } from "../middleware/auth";
 import {
   archiveBlueprint,
+  appendWorkspaceActivity,
   createBlueprint,
   createEngagement,
   createEscrowRecord,
+  ensureEngagementForBlueprint,
   ensureProfileStub,
   getBlueprintById,
   getEarnerEarningsSummary,
   getEngagementById,
+  getEngagementForBlueprint,
   getOrCreateBlueprintWorkspace,
   getProfileById,
   listActiveBlueprints,
@@ -17,6 +20,7 @@ import {
   listEntitlementsDetailed,
   listPublicEarners,
   listSavedBlueprints,
+  listWorkspaceSummaries,
   releaseEscrowForEngagement,
   saveBlueprint,
   seekerHasBlueprintEntitlement,
@@ -25,9 +29,12 @@ import {
   updateEngagementMilestone,
   PIPELINE_STAGES,
   type AiChatMessage,
+  type ApplicationStatus,
   type ChecklistItem,
+  type WorkspaceExtras,
 } from "../lib/data-plane";
 import { enqueueOrRunGemini } from "../lib/queue";
+import { matchCandidateToBlueprints } from "../lib/matching";
 
 const router = Router();
 
@@ -116,6 +123,152 @@ router.get("/blueprints/:id", authenticateToken, async (req: AuthenticatedReques
 });
 
 router.get(
+  "/blueprints/:id/context",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const row = await getBlueprintById(req.params.id);
+      if (!row) return res.status(404).json({ error: "Blueprint not found" });
+
+      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+      if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
+
+      const earner = await getProfileById(row.earnerId);
+      const od = (earner?.onboardingData || {}) as Record<string, unknown>;
+      const base = mapBlueprint(row);
+
+      let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      let engagement = await getEngagementForBlueprint(uid, req.params.id);
+
+      if (!engagement) {
+        engagement = await ensureEngagementForBlueprint({
+          seekerId: uid,
+          earnerId: row.earnerId,
+          blueprintId: req.params.id,
+        });
+        const extras = appendWorkspaceActivity(
+          { ...workspace.extras, engagement_id: engagement.id },
+          "engagement",
+          "Pipeline linked to this blueprint"
+        );
+        workspace = (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
+      }
+
+      let matchScore = workspace.extras.match_score;
+      let matchReasons = workspace.extras.match_reasons;
+      if (matchScore === null) {
+        try {
+          const match = await matchCandidateToBlueprints({
+            candidateId: uid,
+            blueprintId: req.params.id,
+            limit: 1,
+          });
+          const best = match.best;
+          if (best) {
+            matchScore = best.match_score;
+            matchReasons = best.reasons || [];
+            const extras = { ...workspace.extras, match_score: matchScore, match_reasons: matchReasons };
+            workspace = (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+
+      res.json({
+        blueprint: {
+          ...base,
+          owned: true,
+          document_url: base.blueprint_document_url,
+          earner: {
+            id: row.earnerId,
+            full_name: row.earnerName || earner?.fullName || "Corridor earner",
+            company: row.earnerCompany || earner?.currentCompany || null,
+            verified: row.earnerVerified || false,
+            success_score: row.earnerSuccessScore ?? 100,
+            visa_route: od.visaRouteUsed || od.visa_route || null,
+            current_country: od.currentCountry || od.current_country || null,
+          },
+        },
+        workspace,
+        engagement: engagement
+          ? {
+              engagement_id: engagement.id,
+              pipeline_stage: engagement.pipelineStage || "corridor_match",
+              milestone_status: engagement.milestoneStatus,
+              status: engagement.status,
+              created_at: engagement.createdAt,
+            }
+          : null,
+        match: {
+          score: matchScore,
+          reasons: matchReasons,
+        },
+      });
+    } catch (err: any) {
+      console.error("[MARKET] blueprint context failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to load blueprint context" });
+    }
+  }
+);
+
+router.post(
+  "/blueprints/:id/engage",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+      if (!owned) return res.status(403).json({ error: "Unlock this blueprint first" });
+
+      const row = await getBlueprintById(req.params.id);
+      if (!row) return res.status(404).json({ error: "Blueprint not found" });
+
+      const engagement = await ensureEngagementForBlueprint({
+        seekerId: uid,
+        earnerId: row.earnerId,
+        blueprintId: req.params.id,
+        bookingType: req.body?.booking_type || "blueprint_consultation",
+      });
+
+      const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      const extras = appendWorkspaceActivity(
+        { ...workspace.extras, engagement_id: engagement.id },
+        "consultation",
+        "Consultation pipeline activated"
+      );
+      await updateBlueprintWorkspace(uid, req.params.id, { extras });
+
+      res.status(201).json({
+        engagement_id: engagement.id,
+        pipeline_stage: engagement.pipelineStage,
+        status: engagement.status,
+      });
+    } catch (err: any) {
+      console.error("[MARKET] engage failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to start consultation" });
+    }
+  }
+);
+
+router.get("/workspaces/summary", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const summaries = await listWorkspaceSummaries(uid);
+    res.json({ summaries });
+  } catch (err: any) {
+    console.error("[MARKET] workspace summaries failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load summaries" });
+  }
+});
+
+router.get(
   "/blueprints/:id/workspace",
   authenticateToken,
   async (req: AuthenticatedRequest, res: Response) => {
@@ -126,7 +279,24 @@ router.get(
       const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
       if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
 
-      const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      const blueprint = await getBlueprintById(req.params.id);
+
+      if (blueprint && !workspace.extras.engagement_id) {
+        const engagement = await ensureEngagementForBlueprint({
+          seekerId: uid,
+          earnerId: blueprint.earnerId,
+          blueprintId: req.params.id,
+        });
+        const extras = appendWorkspaceActivity(
+          { ...workspace.extras, engagement_id: engagement.id },
+          "engagement",
+          "Pipeline linked to this blueprint"
+        );
+        workspace =
+          (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
+      }
+
       res.json({ workspace });
     } catch (err: any) {
       console.error("[MARKET] get workspace failed:", err);
@@ -146,11 +316,12 @@ router.patch(
       const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
       if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
 
-      const { notes, checklist, folder_label } = req.body || {};
+      const { notes, checklist, folder_label, extras } = req.body || {};
       const patch: {
         notes?: string;
         checklist?: ChecklistItem[];
         folder_label?: string | null;
+        extras?: WorkspaceExtras;
       } = {};
 
       if (notes !== undefined) patch.notes = String(notes).slice(0, 12000);
@@ -160,7 +331,45 @@ router.patch(
           id: String(item.id || crypto.randomUUID()).slice(0, 64),
           text: String(item.text || "").slice(0, 500),
           done: Boolean(item.done),
+          due_date: item.due_date ? String(item.due_date).slice(0, 32) : null,
         }));
+      }
+      if (extras !== undefined && extras && typeof extras === "object") {
+        const current = (await getOrCreateBlueprintWorkspace(uid, req.params.id)).extras;
+        const merged: WorkspaceExtras = {
+          ...current,
+          application_status: (extras.application_status as ApplicationStatus) || current.application_status,
+          deadlines: Array.isArray(extras.deadlines)
+            ? extras.deadlines.slice(0, 20).map((d) => ({
+                id: String(d.id || crypto.randomUUID()).slice(0, 64),
+                title: String(d.title || "").slice(0, 200),
+                due_date: String(d.due_date || "").slice(0, 32),
+                done: Boolean(d.done),
+              }))
+            : current.deadlines,
+          contacts: Array.isArray(extras.contacts)
+            ? extras.contacts.slice(0, 20).map((c) => ({
+                id: String(c.id || crypto.randomUUID()).slice(0, 64),
+                name: String(c.name || "").slice(0, 120),
+                role: String(c.role || "").slice(0, 120),
+                email: String(c.email || "").slice(0, 200),
+                notes: String(c.notes || "").slice(0, 500),
+              }))
+            : current.contacts,
+          document_links: Array.isArray(extras.document_links)
+            ? extras.document_links.slice(0, 20).map((d) => ({
+                id: String(d.id || crypto.randomUUID()).slice(0, 64),
+                label: String(d.label || "").slice(0, 120),
+                url: String(d.url || "").slice(0, 2000),
+              }))
+            : current.document_links,
+          activity: current.activity,
+          engagement_id: extras.engagement_id !== undefined ? extras.engagement_id : current.engagement_id,
+          cv_draft: extras.cv_draft !== undefined ? String(extras.cv_draft).slice(0, 12000) : current.cv_draft,
+          match_score: current.match_score,
+          match_reasons: current.match_reasons,
+        };
+        patch.extras = merged;
       }
 
       const workspace = await updateBlueprintWorkspace(uid, req.params.id, patch);
@@ -172,12 +381,19 @@ router.patch(
   }
 );
 
-function buildBlueprintAiFallback(blueprint: ReturnType<typeof mapBlueprint>, action: string, message?: string) {
+function buildBlueprintAiFallback(
+  blueprint: ReturnType<typeof mapBlueprint>,
+  action: string,
+  message?: string,
+  cvDraft?: string
+) {
   const title = blueprint.title || blueprint.role_title;
   const corridor = blueprint.destination_country;
   const company = blueprint.company_name || "the target employer";
-  if (action === "summary") {
-    return `**${title} — Corridor playbook overview**
+
+  switch (action) {
+    case "summary":
+      return `**${title} — Corridor playbook overview**
 
 This blueprint maps a verified path to **${title}** in **${corridor}** (${company}).
 
@@ -193,8 +409,68 @@ This blueprint maps a verified path to **${title}** in **${corridor}** (${compan
 4. Track each pipeline stage in HIDI
 
 ${blueprint.description_text ? `\n**Earner notes:** ${blueprint.description_text}` : ""}`;
+    case "cv_review":
+      return `**CV review for ${title} (${corridor})**
+
+**Strengths to emphasize**
+- Quantify impact in your top 3 role bullets
+- Mirror the blueprint role title in your headline
+- Add a one-line work-authorization note for ${corridor}
+
+**Gaps to fix**
+- Remove generic summaries; lead with role-specific wins
+- Align skills section with ${blueprint.industry_track || "role"} keywords
+- Add a projects section if technical
+
+${cvDraft ? `\n**Draft excerpt reviewed:** ${cvDraft.slice(0, 400)}…` : "Paste your CV draft in the workspace for a deeper review."}`;
+    case "interview_prep":
+      return `**Interview prep — ${title}**
+
+**Likely themes**
+- Why ${company} and why ${corridor} now
+- Examples of ownership, collaboration, and measurable delivery
+- Visa/sponsorship timeline and flexibility
+
+**Practice questions**
+1. Walk me through your most relevant project for this role.
+2. How would you ramp in the first 30 days?
+3. What do you know about hiring norms in ${corridor}?
+
+**Your move:** Book a mock screen with your earner via Message earner.`;
+    default:
+      return `For **${title}** (${corridor}): ${message || "Focus on tailoring your application to corridor norms, highlighting transferable impact, and preparing for employer-specific interview loops. Message your earner for role-specific nuance."}`;
   }
-  return `For **${title}** (${corridor}): ${message || "Focus on tailoring your application to corridor norms, highlighting transferable impact, and preparing for employer-specific interview loops. Message your earner for role-specific nuance."}`;
+}
+
+function buildAiPrompt(
+  act: string,
+  blueprint: ReturnType<typeof mapBlueprint>,
+  workspace: Awaited<ReturnType<typeof getOrCreateBlueprintWorkspace>>,
+  userMessage: string,
+  cvDraft?: string
+): string {
+  const context = [
+    `Blueprint: ${blueprint.title || blueprint.role_title}`,
+    `Company: ${blueprint.company_name || "N/A"}`,
+    `Corridor: ${blueprint.destination_country}`,
+    `Industry: ${blueprint.industry_track || "general"}`,
+    blueprint.description_text ? `Description: ${blueprint.description_text}` : "",
+    workspace.notes ? `Seeker notes: ${workspace.notes.slice(0, 800)}` : "",
+    cvDraft ? `CV draft:\n${cvDraft.slice(0, 3000)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  switch (act) {
+    case "summary":
+      return `Generate a structured premium playbook summary for a seeker who purchased this placement blueprint. Use markdown headings and bullet lists. Be actionable and corridor-specific.\n\n${context}`;
+    case "cv_review":
+      return `Review this seeker's CV draft against the purchased placement blueprint. Give specific, actionable feedback with strengths, gaps, and 3 rewritten bullet examples. Context:\n${context}`;
+    case "interview_prep":
+      return `Generate interview preparation for this blueprint purchase: likely themes, 8 practice questions with answer frameworks, and red flags to avoid. Context:\n${context}`;
+    default:
+      return `You are the AI guide inside a purchased HIDI placement blueprint workspace. Answer concisely with actionable advice. Context:\n${context}\n\nSeeker question: ${userMessage}`;
+  }
 }
 
 router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
@@ -208,55 +484,64 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
     const row = await getBlueprintById(req.params.id);
     if (!row) return res.status(404).json({ error: "Blueprint not found" });
 
-    const { action, message } = req.body || {};
-    const act = action === "chat" ? "chat" : "summary";
+    const { action, message, cv_draft } = req.body || {};
+    const validActions = ["summary", "chat", "cv_review", "interview_prep"] as const;
+    const act = validActions.includes(action) ? action : "summary";
     const userMessage = message ? String(message).slice(0, 2000) : "";
 
     const blueprint = mapBlueprint(row);
-    const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+    let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+    const cvDraft =
+      cv_draft !== undefined ? String(cv_draft).slice(0, 12000) : workspace.extras.cv_draft;
+
+    if (cv_draft !== undefined) {
+      const extras = { ...workspace.extras, cv_draft: cvDraft };
+      workspace = (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
+    }
 
     let replyText = "";
     let provider = "fallback";
 
     if (process.env.GEMINI_API_KEY) {
-      const context = [
-        `Blueprint: ${blueprint.title || blueprint.role_title}`,
-        `Company: ${blueprint.company_name || "N/A"}`,
-        `Corridor: ${blueprint.destination_country}`,
-        `Industry: ${blueprint.industry_track || "general"}`,
-        blueprint.description_text ? `Description: ${blueprint.description_text}` : "",
-        workspace.notes ? `Seeker notes: ${workspace.notes.slice(0, 800)}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      const prompt =
-        act === "summary"
-          ? `Generate a structured premium playbook summary for a seeker who purchased this placement blueprint. Use markdown headings and bullet lists. Be actionable and corridor-specific.\n\n${context}`
-          : `You are the AI guide inside a purchased HIDI placement blueprint workspace. Answer concisely with actionable advice. Context:\n${context}\n\nSeeker question: ${userMessage}`;
-
+      const prompt = buildAiPrompt(act, blueprint, workspace, userMessage, cvDraft);
       const result = await enqueueOrRunGemini({
         type: "gemini_analyze",
         prompt,
         userId: uid,
       });
-      replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage);
+      replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
       provider = result.mode === "queued" ? "gemini_queued" : "gemini";
     } else {
-      replyText = buildBlueprintAiFallback(blueprint, act, userMessage);
+      replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
     }
 
     const now = new Date().toISOString();
     const aiChat: AiChatMessage[] = [...workspace.ai_chat];
+    const chatActions = ["chat", "cv_review", "interview_prep"] as const;
 
-    if (act === "chat" && userMessage) {
-      aiChat.push({ role: "user", content: userMessage, at: now });
-      aiChat.push({ role: "assistant", content: replyText, at: now });
+    if (chatActions.includes(act as (typeof chatActions)[number])) {
+      const userContent =
+        act === "cv_review"
+          ? "Review my CV draft"
+          : act === "interview_prep"
+            ? "Generate interview prep"
+            : userMessage;
+      if (userContent) {
+        aiChat.push({ role: "user", content: userContent, at: now });
+        aiChat.push({ role: "assistant", content: replyText, at: now });
+      }
     }
+
+    let extras = appendWorkspaceActivity(
+      workspace.extras,
+      `ai_${act}`,
+      act === "summary" ? "Generated AI playbook summary" : `Ran AI ${act.replace("_", " ")}`
+    );
 
     const updated = await updateBlueprintWorkspace(uid, req.params.id, {
       ai_summary: act === "summary" ? replyText : workspace.ai_summary,
-      ai_chat: act === "chat" ? aiChat.slice(-40) : workspace.ai_chat,
+      ai_chat: chatActions.includes(act as (typeof chatActions)[number]) ? aiChat.slice(-40) : workspace.ai_chat,
+      extras,
     });
 
     res.json({

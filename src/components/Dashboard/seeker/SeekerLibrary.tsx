@@ -7,7 +7,10 @@ import {
   fetchAllActiveBlueprints,
   fetchEntitlements,
   fetchSavedBlueprints,
+  fetchWorkspaceSummaries,
+  WorkspaceSummary,
 } from "../../../lib/db-service";
+import { APPLICATION_STATUS_LABELS } from "../../../lib/blueprint-workspace-utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function SeekerLibrary() {
@@ -17,16 +20,19 @@ export function SeekerLibrary() {
   const [unlocked, setUnlocked] = useState<IntakeBlueprint[]>([]);
   const [archivedUnlocked, setArchivedUnlocked] = useState<string[]>([]);
   const [saved, setSaved] = useState<IntakeBlueprint[]>([]);
+  const [summaries, setSummaries] = useState<Map<string, WorkspaceSummary>>(new Map());
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [all, ents, savedRows] = await Promise.all([
+      const [all, ents, savedRows, wsSummaries] = await Promise.all([
         fetchAllActiveBlueprints(),
         fetchEntitlements(),
         fetchSavedBlueprints(),
+        fetchWorkspaceSummaries(),
       ]);
+      setSummaries(new Map(wsSummaries.map((s) => [s.blueprint_id, s])));
       const byId = new Map(all.map((b) => [b.blueprint_id, b]));
       const unlockedIds = Array.from(
         new Set([...(profile?.unlocked_blueprints || []), ...ents.map((e) => e.blueprint_id)])
@@ -81,7 +87,9 @@ export function SeekerLibrary() {
             />
           ) : (
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {unlocked.map((b) => (
+              {unlocked.map((b) => {
+                const summary = summaries.get(b.blueprint_id);
+                return (
                 <li
                   key={b.blueprint_id}
                   className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-col gap-3 hover:border-[var(--hidi-teal)]/40 transition-colors"
@@ -99,9 +107,25 @@ export function SeekerLibrary() {
                     </div>
                     <FolderOpen className="w-5 h-5 text-[var(--hidi-teal)] shrink-0" />
                   </div>
-                  <p className="text-xs text-gray-500 leading-relaxed">
-                    AI guide · private notes · checklist · message your earner
-                  </p>
+                  {summary ? (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-semibold">
+                        {summary.progress_percent}% complete
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800">
+                        {APPLICATION_STATUS_LABELS[summary.application_status]}
+                      </span>
+                      {summary.next_deadline ? (
+                        <span className="text-gray-500">
+                          Due {summary.next_deadline.due_date}: {summary.next_deadline.title}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-500 leading-relaxed">
+                      AI guide · private notes · checklist · message your earner
+                    </p>
+                  )}
                   <Link
                     to={`/dashboard/library/${b.blueprint_id}`}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[var(--hidi-slate)] px-4 py-2.5 rounded-xl hover:opacity-90 w-fit"
@@ -110,7 +134,7 @@ export function SeekerLibrary() {
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </li>
-              ))}
+              );})}
               {archivedUnlocked.map((id) => (
                 <li
                   key={id}
