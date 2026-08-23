@@ -1,7 +1,4 @@
-/**
- * Client data access — all marketplace/waitlist I/O goes through Express → Postgres.
- * Firebase client SDK is not used for product data.
- */
+import type { PlaybookSection, ProgressBreakdown, WorkspaceTabId } from './workspace-types';
 import { getApiUrl } from './api-config';
 import { authBearerHeaders, requireBearerHeaders } from './auth-token';
 
@@ -30,6 +27,7 @@ export interface IntakeBlueprint {
   industry_track?: string;
   token_price?: string | number | null;
   created_at?: string;
+  playbook_sections?: PlaybookSection[];
 }
 
 export interface BlueprintEarner {
@@ -69,6 +67,7 @@ export interface BlueprintWorkspaceData {
   folder_label: string | null;
   extras: WorkspaceExtras;
   progress_percent: number;
+  progress_breakdown?: ProgressBreakdown;
   updated_at?: string;
 }
 
@@ -85,6 +84,7 @@ export interface WorkspaceDeadline {
   title: string;
   due_date: string;
   done: boolean;
+  track?: 'application' | 'legal' | 'interview';
 }
 
 export interface WorkspaceContact {
@@ -99,6 +99,7 @@ export interface WorkspaceDocLink {
   id: string;
   label: string;
   url: string;
+  category?: 'cv' | 'cover_letter' | 'legal' | 'offer' | 'other';
 }
 
 export interface WorkspaceActivity {
@@ -126,6 +127,18 @@ export interface WorkspaceExtras {
   match_score: number | null;
   match_reasons: string[];
   earner_guidance: EarnerGuidanceItem[];
+  guidance_read_ids: string[];
+  last_active_tab: WorkspaceTabId | string | null;
+  coach_marks_dismissed: boolean;
+  match_computed_at: string | null;
+  onboarding_hash: string | null;
+  work_auth_status?: 'unknown' | 'eu_citizen' | 'authorized' | 'needs_permit';
+  legal_checklist?: { id: string; label: string; done: boolean; doc_type?: string }[];
+  legal_milestone?: 'not_started' | 'assessing' | 'docs_gathered' | 'filed' | 'approved';
+  counsel_inquiry_id?: string | null;
+  legal_disclaimer_ack_at?: string | null;
+  playbook_sections_done?: string[];
+  pinned_notes?: string[];
 }
 
 export interface BlueprintContext {
@@ -148,6 +161,9 @@ export interface WorkspaceSummary {
   folder_label: string | null;
   next_deadline: WorkspaceDeadline | null;
   updated_at?: string;
+  last_active_tab?: string | null;
+  unread_guidance_count?: number;
+  pipeline_stage?: string | null;
 }
 
 export const PIPELINE_STAGES = [
@@ -179,6 +195,9 @@ export interface Engagement {
   review_stars?: number | null;
   review_text_feedback?: string | null;
   created_at: string;
+  escrow_status?: string | null;
+  escrow_amount_cents?: number;
+  escrow_public_id?: string;
 }
 
 export interface WaitlistEntry {
@@ -351,7 +370,14 @@ export async function updateBlueprintWorkspace(
 
 export async function askBlueprintAi(
   blueprintId: string,
-  action: 'summary' | 'chat' | 'cv_review' | 'interview_prep',
+  action:
+    | 'summary'
+    | 'chat'
+    | 'cv_review'
+    | 'interview_prep'
+    | 'playbook_extract'
+    | 'legal_prep'
+    | 'offer_review',
   message?: string,
   cvDraft?: string
 ): Promise<{ text: string; workspace: BlueprintWorkspaceData; provider?: string }> {
@@ -498,17 +524,74 @@ export async function fetchEngagementsByRole(userId: string, role: 'seeker' | 'e
   }
 }
 
-export async function recordEngagement(engagement: Omit<Engagement, 'engagement_id'>): Promise<string> {
+export async function recordEngagement(payload: {
+  earner_id: string;
+  blueprint_id?: string;
+  scheduling_url?: string;
+  booking_type?: string;
+  payment_method?: 'wallet' | 'none';
+  amount_cents?: number;
+}): Promise<Engagement> {
   const res = await fetch(getApiUrl('/api/marketplace/engagements'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
-    body: JSON.stringify(engagement),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error('Database failure during scheduling sequence.');
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Database failure during scheduling sequence.');
   }
-  const data = await res.json();
-  return data.engagement_id;
+  return res.json();
+}
+
+export async function startConsultationCheckout(payload: {
+  earner_id: string;
+  blueprint_id?: string;
+  booking_type?: string;
+  sandbox?: boolean;
+}): Promise<{ checkoutUrl?: string; mode?: string; engagement_id?: string }> {
+  const res = await fetch(getApiUrl('/api/marketplace/engagements/checkout'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'Failed to start consultation checkout');
+  return body;
+}
+
+export async function advanceEngagementPipeline(
+  engagementId: string,
+  pipeline_stage: PipelineStage
+): Promise<void> {
+  const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ pipeline_stage }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Unable to advance pipeline stage.');
+  }
+}
+
+export async function submitEngagementReview(
+  engagementId: string,
+  stars: number,
+  feedback?: string
+): Promise<void> {
+  const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({
+      review_stars: stars,
+      review_text_feedback: feedback || null,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Unable to submit review.');
+  }
 }
 
 export async function updateMilestoneAndFeedback(
@@ -651,6 +734,7 @@ export async function fetchWalletLedger(): Promise<
     amount: number;
     description?: string;
     created_at?: string;
+    reference_type?: string;
   }[]
 > {
   const res = await fetch(getApiUrl('/api/wallet/ledger'), { headers: await requireAuthHeaders(false) });
@@ -670,6 +754,22 @@ export async function fetchEarningsSummary(): Promise<{
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load earnings');
+  return res.json();
+}
+
+export async function fetchSpendingSummary(): Promise<{
+  total_spent_cents: number;
+  wallet_balance_cents: number;
+  in_escrow_cents: number;
+  unlocked_count: number;
+  consultation_count: number;
+  active_pipeline_count: number;
+  saved_count: number;
+}> {
+  const res = await fetch(getApiUrl('/api/marketplace/spending'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load spending summary');
   return res.json();
 }
 
@@ -729,13 +829,73 @@ export async function createInquiry(payload: {
   corridor?: string;
   subject?: string;
   lawyer_id?: string;
-}): Promise<void> {
+  blueprint_id?: string;
+}): Promise<{ id: string }> {
   const res = await fetch(getApiUrl('/api/inquiries'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Failed to create inquiry');
+  return res.json();
+}
+
+export async function fetchLegalPartners(corridor?: string): Promise<
+  {
+    id: string;
+    full_name: string;
+    firm_name?: string | null;
+    jurisdiction?: string | null;
+    corridors?: string[];
+    profile_verified?: boolean;
+    bio?: string | null;
+  }[]
+> {
+  const q = corridor ? `?corridor=${encodeURIComponent(corridor)}` : '';
+  const res = await fetch(getApiUrl(`/api/inquiries/lawyers${q}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load legal partners');
+  const data = await res.json();
+  return Array.isArray(data.lawyers) ? data.lawyers : [];
+}
+
+export async function startProductCheckout(opts: {
+  blueprintId: string;
+  blueprintTitle?: string;
+  amount?: number;
+  earnerId?: string;
+  productType: 'blueprint' | 'plus' | 'insider_session' | 'subscription';
+  successUrl?: string;
+  cancelUrl?: string;
+}): Promise<{ checkoutUrl?: string | null; url?: string; mode?: string; sessionId?: string }> {
+  const token = await requireAuthHeaders();
+  const res = await fetch(getApiUrl('/api/billing/checkout'), {
+    method: 'POST',
+    headers: token,
+    body: JSON.stringify(opts),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (body.mode === 'sandbox') {
+      const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+        method: 'POST',
+        headers: token,
+        body: JSON.stringify({
+          blueprintId: opts.blueprintId,
+          blueprintTitle: opts.blueprintTitle,
+          amount: opts.amount,
+          earnerId: opts.earnerId,
+          productType: opts.productType,
+          transactionId: `sandbox_${Date.now()}`,
+        }),
+      });
+      if (!sandboxRes.ok) throw new Error('Sandbox checkout failed');
+      return { mode: 'sandbox' };
+    }
+    throw new Error(body.error || 'Checkout failed');
+  }
+  return body;
 }
 
 export async function updateInquiryStatus(
@@ -815,6 +975,8 @@ export async function fetchEarners(): Promise<
     badge_visible?: boolean;
     success_score?: number;
     role_title?: string | null;
+    consultation_rate_cents?: number | null;
+    scheduling_url?: string | null;
   }[]
 > {
   const res = await fetch(getApiUrl('/api/marketplace/earners'), {
@@ -875,14 +1037,64 @@ export async function fetchConversations(): Promise<
   return Array.isArray(data.conversations) ? data.conversations : [];
 }
 
-export async function startConversation(otherUserId: string, subject?: string): Promise<{ id: string }> {
+export async function startConversation(
+  otherUserId: string,
+  subject?: string,
+  opts?: { blueprintId?: string; contextLabel?: string }
+): Promise<{ id: string; blueprint_id?: string | null }> {
   const res = await fetch(getApiUrl('/api/chat/conversations'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
-    body: JSON.stringify({ other_user_id: otherUserId, subject }),
+    body: JSON.stringify({
+      other_user_id: otherUserId,
+      subject,
+      blueprint_id: opts?.blueprintId,
+      context_label: opts?.contextLabel,
+    }),
   });
   if (!res.ok) throw new Error('Failed to start conversation');
   return res.json();
+}
+
+export async function uploadSeekerDocument(opts: {
+  blueprintId: string;
+  filename: string;
+  contentType: string;
+  dataBase64: string;
+  purpose?: string;
+}): Promise<{ url: string; provider: string }> {
+  const res = await fetch(getApiUrl('/api/uploads'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({
+      filename: opts.filename,
+      contentType: opts.contentType,
+      dataBase64: opts.dataBase64,
+      blueprint_id: opts.blueprintId,
+      purpose: opts.purpose,
+    }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Upload failed');
+  }
+  return res.json();
+}
+
+export async function exportWorkspaceFromServer(
+  blueprintId: string,
+  format: 'md' | 'json' = 'md'
+): Promise<Blob | Record<string, unknown>> {
+  const res = await fetch(
+    getApiUrl(`/api/marketplace/blueprints/${blueprintId}/export?format=${format}`),
+    { headers: await requireAuthHeaders(false) }
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Export failed');
+  }
+  if (format === 'json') return res.json();
+  return res.blob();
 }
 
 export async function fetchMessages(
@@ -906,7 +1118,16 @@ export async function sendMessage(conversationId: string, body: string): Promise
 }
 
 export async function fetchAdminPendingPayouts(): Promise<
-  { id: string; earner_id: string; amount: number; status: string; created_at?: string }[]
+  {
+    id: string;
+    earner_id: string;
+    earner_name?: string | null;
+    earner_email?: string | null;
+    amount: number;
+    status: string;
+    created_at?: string;
+    stripe_connect_account_id?: string | null;
+  }[]
 > {
   const res = await fetch(getApiUrl('/api/payouts/admin/pending'), {
     headers: await requireAuthHeaders(false),
@@ -914,6 +1135,206 @@ export async function fetchAdminPendingPayouts(): Promise<
   if (!res.ok) return [];
   const data = await res.json();
   return Array.isArray(data.payouts) ? data.payouts : [];
+}
+
+export async function fetchAdminPayoutHistory(): Promise<
+  {
+    id: string;
+    earner_id: string;
+    earner_name?: string | null;
+    earner_email?: string | null;
+    amount: number;
+    status: string;
+    created_at?: string;
+    stripe_connect_account_id?: string | null;
+  }[]
+> {
+  const res = await fetch(getApiUrl('/api/admin/payouts/history'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data.payouts) ? data.payouts : [];
+}
+
+export interface AdminOverviewStats {
+  waitlist_total: number;
+  waitlist_seekers: number;
+  waitlist_earners: number;
+  pending_verifications: number;
+  pending_payouts: number;
+  active_subscribers: number;
+  open_engagements: number;
+  revenue_7d: number;
+  revenue_30d: number;
+  recent_sales: {
+    id: string;
+    amount: number;
+    blueprint_id: string;
+    blueprint_title?: string | null;
+    provider: string;
+    seeker_id: string;
+    seeker_email?: string | null;
+    created_at?: string | Date | null;
+  }[];
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverviewStats> {
+  const res = await fetch(getApiUrl('/api/admin/overview'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load admin overview');
+  return res.json();
+}
+
+export interface AdminSaleRow {
+  id: string;
+  amount: number;
+  blueprint_id: string;
+  blueprint_title?: string | null;
+  provider: string;
+  seeker_id: string;
+  seeker_email?: string | null;
+  seeker_name?: string | null;
+  created_at?: string | Date | null;
+}
+
+export async function fetchAdminSales(product?: string): Promise<AdminSaleRow[]> {
+  const q = product ? `?product=${encodeURIComponent(product)}` : '';
+  const res = await fetch(getApiUrl(`/api/admin/sales${q}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load sales');
+  const data = await res.json();
+  return data.sales || [];
+}
+
+export interface AdminSubscriptionRow {
+  user_id: string;
+  email: string;
+  full_name: string;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  subscription_period_end?: string | Date | null;
+  entitlements_count: number;
+  updated_at?: string | Date | null;
+}
+
+export async function fetchAdminSubscriptions(): Promise<AdminSubscriptionRow[]> {
+  const res = await fetch(getApiUrl('/api/admin/subscriptions'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load subscriptions');
+  const data = await res.json();
+  return data.subscriptions || [];
+}
+
+export async function adminUpdateSubscription(
+  userId: string,
+  status: 'free' | 'plus_subscriber'
+): Promise<void> {
+  const res = await fetch(getApiUrl(`/api/admin/subscriptions/${userId}`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to update subscription');
+  }
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  full_name: string;
+  account_type: string;
+  subscription_status: string;
+  unlocked_count: number;
+  wallet_balance_cents: number;
+  created_at?: string | Date | null;
+}
+
+export async function fetchAdminUsers(q = ''): Promise<AdminUserRow[]> {
+  const res = await fetch(getApiUrl(`/api/admin/users?q=${encodeURIComponent(q)}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to search users');
+  const data = await res.json();
+  return data.users || [];
+}
+
+export interface AdminEngagementRow {
+  id: string;
+  seeker_id: string;
+  seeker_name?: string | null;
+  seeker_email?: string | null;
+  earner_id: string;
+  earner_name?: string | null;
+  earner_email?: string | null;
+  booking_type?: string | null;
+  pipeline_stage?: string | null;
+  status?: string | null;
+  scheduling_url?: string | null;
+  sale_id?: string | null;
+  gross_booking?: number;
+  created_at?: string | Date | null;
+  paid: boolean;
+}
+
+export async function fetchAdminEngagements(): Promise<AdminEngagementRow[]> {
+  const res = await fetch(getApiUrl('/api/admin/engagements'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load engagements');
+  const data = await res.json();
+  return data.engagements || [];
+}
+
+export async function createInsiderSessionCheckout(opts: {
+  earnerId: string;
+  schedulingUrl?: string;
+}): Promise<{ checkoutUrl: string | null; mode: string; engagementId?: string }> {
+  const res = await fetch(getApiUrl('/api/billing/insider-session'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(opts),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to start insider session checkout');
+  }
+  return res.json();
+}
+
+export async function cancelPathwaySubscription(): Promise<void> {
+  const res = await fetch(getApiUrl('/api/billing/cancel-subscription'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to cancel subscription');
+  }
+}
+
+export async function startPathwaySubscriptionCheckout(): Promise<{ checkoutUrl: string | null; mode: string }> {
+  const res = await fetch(getApiUrl('/api/billing/checkout'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({
+      plan_id: 'pathway_subscription',
+      productType: 'subscription',
+      blueprintId: 'pathway_subscription',
+      blueprintTitle: 'Pathway Subscription',
+      amount: 79,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to start subscription checkout');
+  }
+  return res.json();
 }
 
 export async function adminUpdatePayout(

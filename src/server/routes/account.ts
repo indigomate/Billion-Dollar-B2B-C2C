@@ -90,6 +90,8 @@ function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfi
     unlocked_blueprints: unlocked,
     profile_verified: profile.profileVerified,
     success_score: profile.successScore,
+    consultation_rate_cents: profile.consultationRateCents ?? null,
+    scheduling_url: profile.schedulingUrl ?? null,
   };
 }
 
@@ -141,6 +143,22 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
         : undefined;
     const onboardingData =
       cleaned.onboardingData !== undefined ? cleaned.onboardingData : undefined;
+    const consultationRateCents =
+      cleaned.consultation_rate_cents !== undefined
+        ? cleaned.consultation_rate_cents === null
+          ? null
+          : Math.max(0, Math.round(Number(cleaned.consultation_rate_cents)))
+        : cleaned.consultationRateCents !== undefined
+          ? cleaned.consultationRateCents === null
+            ? null
+            : Math.max(0, Math.round(Number(cleaned.consultationRateCents)))
+          : undefined;
+    const schedulingUrl =
+      cleaned.scheduling_url !== undefined
+        ? (cleaned.scheduling_url as string | null)
+        : cleaned.schedulingUrl !== undefined
+          ? (cleaned.schedulingUrl as string | null)
+          : undefined;
 
     const profile = await upsertProfile(uid, {
       email,
@@ -149,6 +167,8 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       currentCompany,
       isFirstTimeOnboarding,
       onboardingData,
+      consultationRateCents,
+      schedulingUrl,
     });
     const unlocked = await listEntitlementBlueprintIds(uid);
     res.json(profileToClient(profile!, unlocked));

@@ -162,6 +162,7 @@ export async function matchCandidateToBlueprints(opts: {
   }
   const signals = seekerSignals(seeker);
   const unlocked = new Set(await listEntitlementBlueprintIds(opts.candidateId));
+  const seekerIsPlus = seeker.subscriptionStatus === "plus_subscriber";
 
   let blueprints: (typeof intakeBlueprints.$inferSelect)[] = [];
   if (opts.blueprintId) {
@@ -187,7 +188,14 @@ export async function matchCandidateToBlueprints(opts: {
   }
 
   const scored = blueprints
-    .map((bp) => scoreBlueprint(signals, bp, earnerMap.get(bp.earnerId) || null))
+    .map((bp) => {
+      const result = scoreBlueprint(signals, bp, earnerMap.get(bp.earnerId) || null);
+      if (seekerIsPlus) {
+        result.match_score = Math.min(99.5, Math.round((result.match_score + 5) * 10) / 10);
+        result.reasons.unshift("Pathway subscriber priority boost");
+      }
+      return result;
+    })
     .sort((a, b) => b.match_score - a.match_score);
 
   const limit = Math.min(Math.max(opts.limit || 5, 1), 20);

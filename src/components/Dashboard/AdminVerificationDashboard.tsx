@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { navigate } from "../../App";
 import { getApiUrl } from "../../lib/api-config";
 import { requireBearerHeaders } from "../../lib/auth-token";
-import { useAuth } from "../../hooks/useAuth";
-import { HidiLogo } from "../ui/HidiLogo";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
 
 type Submission = {
@@ -16,32 +13,38 @@ type Submission = {
   calendly_url?: string | null;
   bio?: string | null;
   status: string;
+  rejection_reason?: string | null;
   created_at?: string;
 };
 
-export function AdminVerificationDashboard() {
-  const { signOut } = useAuth();
+export function AdminVerificationDashboard({ embedded = false }: { embedded?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Submission[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"pending" | "all">("pending");
+  const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(getApiUrl("/api/verification/admin/pending"), {
+      const path =
+        statusFilter === "pending"
+          ? "/api/verification/admin/pending"
+          : "/api/verification/admin/all";
+      const res = await fetch(getApiUrl(path), {
         headers: await requireBearerHeaders(false),
       });
-      if (!res.ok) throw new Error("Failed to load pending verifications");
+      if (!res.ok) throw new Error("Failed to load verifications");
       const data = await res.json();
       setRows(data.submissions || []);
-    } catch (e: any) {
-      setError(e?.message || "Load failed");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Load failed");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [statusFilter]);
 
   useEffect(() => {
     load();
@@ -53,70 +56,56 @@ export function AdminVerificationDashboard() {
       const res = await fetch(getApiUrl(`/api/verification/admin/${id}`), {
         method: "PATCH",
         headers: await requireBearerHeaders(),
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status,
+          rejection_reason: status === "rejected" ? rejectReason[id] || "Does not meet verification criteria" : undefined,
+        }),
       });
       if (!res.ok) throw new Error("Review failed");
       await load();
-    } catch (e: any) {
-      setError(e?.message || "Review failed");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Review failed");
     } finally {
       setBusyId(null);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[var(--hidi-surface)] text-[var(--hidi-slate)]">
-      <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <HidiLogo size="md" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
-            Admin · Verification
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => navigate("/admin/waitlist")}
-            className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
+  const body = (
+    <>
+      <PageHeader
+        title="Earner verification queue"
+        description="Approve badge requests after reviewing LinkedIn / CV evidence."
+        actions={
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "pending" | "all")}
+            className="text-xs font-semibold border border-[var(--hidi-border)] rounded-lg px-3 py-2 bg-white cursor-pointer"
           >
-            Waitlist
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/admin/payouts")}
-            className="text-xs font-semibold text-gray-500 cursor-pointer"
-          >
-            Payouts
-          </button>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="text-xs font-semibold text-gray-500 cursor-pointer"
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-      <main className="max-w-4xl mx-auto px-4 py-8">
-        <PageHeader
-          title="Earner verification queue"
-          description="Approve badge requests after reviewing LinkedIn / CV evidence."
-        />
-        <DataState loading={loading} error={error} onRetry={load}>
-          {rows.length === 0 ? (
-            <EmptyState title="No pending submissions" description="Earners will appear here after they request verification." />
-          ) : (
-            <ul className="space-y-4">
-              {rows.map((r) => (
-                <li
-                  key={r.id}
-                  className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 space-y-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold">{r.full_name || "Earner"}</p>
-                      <p className="text-xs text-gray-500">{r.email}</p>
-                    </div>
+            <option value="pending">Pending only</option>
+            <option value="all">All submissions</option>
+          </select>
+        }
+      />
+      <DataState loading={loading} error={error} onRetry={load}>
+        {rows.length === 0 ? (
+          <EmptyState
+            title="No submissions"
+            description="Earners will appear here after they request verification."
+          />
+        ) : (
+          <ul className="space-y-4">
+            {rows.map((r) => (
+              <li
+                key={r.id}
+                className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold">{r.full_name || "Earner"}</p>
+                    <p className="text-xs text-gray-500">{r.email}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-1">{r.status}</p>
+                  </div>
+                  {r.status === "pending" ? (
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -135,31 +124,60 @@ export function AdminVerificationDashboard() {
                         Reject
                       </button>
                     </div>
-                  </div>
-                  {r.bio ? <p className="text-sm text-gray-600 leading-relaxed">{r.bio}</p> : null}
-                  <div className="flex flex-wrap gap-3 text-xs">
-                    {r.linkedin_url ? (
-                      <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="text-[var(--hidi-teal)] font-semibold">
-                        LinkedIn
-                      </a>
-                    ) : null}
-                    {r.cv_document_url ? (
-                      <a href={r.cv_document_url} target="_blank" rel="noreferrer" className="text-[var(--hidi-teal)] font-semibold">
-                        CV / Doc
-                      </a>
-                    ) : null}
-                    {r.calendly_url ? (
-                      <a href={r.calendly_url} target="_blank" rel="noreferrer" className="text-[var(--hidi-teal)] font-semibold">
-                        Calendly
-                      </a>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DataState>
-      </main>
-    </div>
+                  ) : null}
+                </div>
+                {r.status === "pending" ? (
+                  <input
+                    type="text"
+                    placeholder="Rejection reason (optional)"
+                    value={rejectReason[r.id] || ""}
+                    onChange={(e) => setRejectReason((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                    className="w-full text-xs border border-[var(--hidi-border)] rounded-lg px-3 py-2"
+                  />
+                ) : r.rejection_reason ? (
+                  <p className="text-xs text-red-600">Rejected: {r.rejection_reason}</p>
+                ) : null}
+                {r.bio ? <p className="text-sm text-gray-600 leading-relaxed">{r.bio}</p> : null}
+                <div className="flex flex-wrap gap-3 text-xs">
+                  {r.linkedin_url ? (
+                    <a
+                      href={r.linkedin_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[var(--hidi-teal)] font-semibold"
+                    >
+                      LinkedIn
+                    </a>
+                  ) : null}
+                  {r.cv_document_url ? (
+                    <a
+                      href={r.cv_document_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[var(--hidi-teal)] font-semibold"
+                    >
+                      CV / Doc
+                    </a>
+                  ) : null}
+                  {r.calendly_url ? (
+                    <a
+                      href={r.calendly_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[var(--hidi-teal)] font-semibold"
+                    >
+                      Calendly
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataState>
+    </>
   );
+
+  if (embedded) return body;
+  return <div className="max-w-4xl mx-auto px-4 py-8">{body}</div>;
 }

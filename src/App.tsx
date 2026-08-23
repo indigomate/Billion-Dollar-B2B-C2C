@@ -25,9 +25,7 @@ import { Onboarding } from "./components/Onboarding/Onboarding";
 import { Waitlist } from "./components/Waitlist/Waitlist";
 import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
-import { AdminWaitlistDashboard } from "./components/Dashboard/AdminWaitlistDashboard";
-import { AdminPayoutsDashboard } from "./components/Dashboard/AdminPayoutsDashboard";
-import { AdminVerificationDashboard } from "./components/Dashboard/AdminVerificationDashboard";
+import { AdminRoutes } from "./components/Dashboard/admin/AdminRoutes";
 import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
 import { AuthModal } from "./components/Auth/AuthModal";
@@ -359,34 +357,10 @@ export default function App() {
 
         {/* Admin Dashboard */}
         <Route
-          path="/admin"
+          path="/admin/*"
           element={
             <ProtectedAdminGuard>
-              <AdminWaitlistDashboard />
-            </ProtectedAdminGuard>
-          }
-        />
-        <Route
-          path="/admin/waitlist"
-          element={
-            <ProtectedAdminGuard>
-              <AdminWaitlistDashboard />
-            </ProtectedAdminGuard>
-          }
-        />
-        <Route
-          path="/admin/payouts"
-          element={
-            <ProtectedAdminGuard>
-              <AdminPayoutsDashboard />
-            </ProtectedAdminGuard>
-          }
-        />
-        <Route
-          path="/admin/verification"
-          element={
-            <ProtectedAdminGuard>
-              <AdminVerificationDashboard />
+              <AdminRoutes />
             </ProtectedAdminGuard>
           }
         />

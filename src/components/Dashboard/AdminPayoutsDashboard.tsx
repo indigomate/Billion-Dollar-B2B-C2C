@@ -1,37 +1,41 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { adminUpdatePayout, fetchAdminPendingPayouts } from "../../lib/db-service";
-import { navigate } from "../../App";
-import { useAuth } from "../../hooks/useAuth";
+import {
+  adminUpdatePayout,
+  fetchAdminPendingPayouts,
+  fetchAdminPayoutHistory,
+} from "../../lib/db-service";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
-import { HidiLogo } from "../ui/HidiLogo";
 
-export function AdminPayoutsDashboard() {
-  const { signOut } = useAuth();
+type PayoutRow = {
+  id: string;
+  earner_id: string;
+  earner_name?: string | null;
+  earner_email?: string | null;
+  amount: number;
+  status: string;
+  created_at?: string;
+  stripe_connect_account_id?: string | null;
+};
+
+export function AdminPayoutsDashboard({ embedded = false }: { embedded?: boolean }) {
+  const [tab, setTab] = useState<"pending" | "history">("pending");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [payouts, setPayouts] = useState<
-    {
-      id: string;
-      earner_id: string;
-      earner_name?: string | null;
-      earner_email?: string | null;
-      amount: number;
-      status: string;
-      created_at?: string;
-    }[]
-  >([]);
+  const [payouts, setPayouts] = useState<PayoutRow[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setPayouts(await fetchAdminPendingPayouts());
-    } catch (e: any) {
-      setError(e?.message || "Failed to load payouts");
+      const rows =
+        tab === "pending" ? await fetchAdminPendingPayouts() : await fetchAdminPayoutHistory();
+      setPayouts(rows);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load payouts");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tab]);
 
   useEffect(() => {
     load();
@@ -41,76 +45,69 @@ export function AdminPayoutsDashboard() {
     try {
       await adminUpdatePayout(id, status, { force_transfer });
       await load();
-    } catch (e: any) {
-      setError(e?.message || "Update failed");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Update failed");
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[var(--hidi-surface)] text-[var(--hidi-slate)]">
-      <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <HidiLogo size="md" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
-            Admin · Payouts
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => navigate("/admin/verification")}
-            className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
-          >
-            Verification
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/admin/waitlist")}
-            className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer"
-          >
-            Waitlist
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/dashboard")}
-            className="text-xs font-semibold text-gray-500 cursor-pointer"
-          >
-            Dashboard
-          </button>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="text-xs font-semibold text-gray-500 cursor-pointer"
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-      <main className="max-w-4xl mx-auto px-4 py-8">
-        <PageHeader
-          title="Pending payouts"
-          description="Mark paid, reject, or force a Stripe Connect transfer."
-        />
-        <DataState
-          loading={loading}
-          error={error}
-          onRetry={load}
-          isEmpty={payouts.length === 0}
-          empty={<EmptyState title="No pending payouts" />}
-        >
-          <ul className="space-y-3">
-            {payouts.map((p) => (
-              <li
-                key={p.id}
-                className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold">${p.amount.toFixed(2)}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {p.earner_name || p.earner_email || "Earner"} · {p.status} ·{" "}
-                    {p.created_at ? new Date(p.created_at).toLocaleString() : ""}
-                  </p>
-                </div>
+  const body = (
+    <>
+      <PageHeader
+        title="Payouts"
+        description="Mark paid, reject, or force a Stripe Connect transfer."
+        actions={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("pending")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                tab === "pending"
+                  ? "bg-[var(--hidi-slate)] text-white"
+                  : "border border-[var(--hidi-border)]"
+              }`}
+            >
+              Pending
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("history")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                tab === "history"
+                  ? "bg-[var(--hidi-slate)] text-white"
+                  : "border border-[var(--hidi-border)]"
+              }`}
+            >
+              History
+            </button>
+          </div>
+        }
+      />
+      <DataState
+        loading={loading}
+        error={error}
+        onRetry={load}
+        isEmpty={payouts.length === 0}
+        empty={<EmptyState title={tab === "pending" ? "No pending payouts" : "No payout history"} />}
+      >
+        <ul className="space-y-3">
+          {payouts.map((p) => (
+            <li
+              key={p.id}
+              className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div>
+                <p className="text-sm font-semibold">${p.amount.toFixed(2)}</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {p.earner_name || p.earner_email || "Earner"} · {p.status} ·{" "}
+                  {p.created_at ? new Date(p.created_at).toLocaleString() : ""}
+                </p>
+                {p.stripe_connect_account_id ? (
+                  <p className="text-[10px] text-gray-400 mt-1">Connect: {p.stripe_connect_account_id}</p>
+                ) : (
+                  <p className="text-[10px] text-amber-600 mt-1">No Stripe Connect account</p>
+                )}
+              </div>
+              {tab === "pending" ? (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -134,11 +131,14 @@ export function AdminPayoutsDashboard() {
                     Reject
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
-        </DataState>
-      </main>
-    </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </DataState>
+    </>
   );
+
+  if (embedded) return body;
+  return <div className="max-w-4xl mx-auto px-4 py-8">{body}</div>;
 }

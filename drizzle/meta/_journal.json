@@ -29,6 +29,20 @@
       "when": 1754260000000,
       "tag": "0003_chat_connect",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1754270000000,
+      "tag": "0004_gap_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1754280000000,
+      "tag": "0005_workspace_upgrade",
+      "breakpoints": true
     }
   ]
 }

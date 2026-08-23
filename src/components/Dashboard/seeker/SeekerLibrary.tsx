@@ -1,17 +1,20 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Bookmark, FolderOpen, Sparkles } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   IntakeBlueprint,
+  Engagement,
   fetchAllActiveBlueprints,
+  fetchEngagementsByRole,
   fetchEntitlements,
   fetchSavedBlueprints,
   fetchWorkspaceSummaries,
   WorkspaceSummary,
 } from "../../../lib/db-service";
-import { APPLICATION_STATUS_LABELS } from "../../../lib/blueprint-workspace-utils";
+import { APPLICATION_STATUS_LABELS, PIPELINE_STAGE_LABELS } from "../../../lib/blueprint-workspace-utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
+import { PathwayUpgradeBanner } from "./PathwayUpgradeBanner";
 
 export function SeekerLibrary() {
   const { profile } = useAuth();
@@ -21,17 +24,20 @@ export function SeekerLibrary() {
   const [archivedUnlocked, setArchivedUnlocked] = useState<string[]>([]);
   const [saved, setSaved] = useState<IntakeBlueprint[]>([]);
   const [summaries, setSummaries] = useState<Map<string, WorkspaceSummary>>(new Map());
+  const [engagements, setEngagements] = useState<Engagement[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [all, ents, savedRows, wsSummaries] = await Promise.all([
+      const [all, ents, savedRows, wsSummaries, engs] = await Promise.all([
         fetchAllActiveBlueprints(),
         fetchEntitlements(),
         fetchSavedBlueprints(),
         fetchWorkspaceSummaries(),
+        profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
       ]);
+      setEngagements(engs);
       setSummaries(new Map(wsSummaries.map((s) => [s.blueprint_id, s])));
       const byId = new Map(all.map((b) => [b.blueprint_id, b]));
       const unlockedIds = Array.from(
@@ -56,17 +62,43 @@ export function SeekerLibrary() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.unlocked_blueprints]);
+  }, [profile?.unlocked_blueprints, profile?.uid]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  const engagementByBlueprint = useMemo(() => {
+    const map = new Map<string, Engagement>();
+    for (const e of engagements) {
+      if (e.blueprint_id) map.set(e.blueprint_id, e);
+    }
+    return map;
+  }, [engagements]);
+
+  const sortedUnlocked = useMemo(() => {
+    return [...unlocked].sort((a, b) => {
+      const sa = summaries.get(a.blueprint_id);
+      const sb = summaries.get(b.blueprint_id);
+      const da = sa?.next_deadline?.due_date || "";
+      const db = sb?.next_deadline?.due_date || "";
+      if (da && db) return da.localeCompare(db);
+      if (da) return -1;
+      if (db) return 1;
+      return (sb?.progress_percent || 0) - (sa?.progress_percent || 0);
+    });
+  }, [unlocked, summaries]);
+
   return (
     <div>
       <PageHeader
         title="Library"
-        description="Your unlocked blueprints open into a premium workspace with AI tools, notes, and direct earner access."
+        description="Your unlocked blueprints open into a premium workspace with AI tools, legal checklists, notes, and direct earner access."
+      />
+
+      <PathwayUpgradeBanner
+        isSubscriber={profile?.subscription_status === "plus_subscriber"}
+        onUpgraded={load}
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
@@ -87,8 +119,9 @@ export function SeekerLibrary() {
             />
           ) : (
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {unlocked.map((b) => {
+              {sortedUnlocked.map((b) => {
                 const summary = summaries.get(b.blueprint_id);
+                const engagement = engagementByBlueprint.get(b.blueprint_id);
                 return (
                 <li
                   key={b.blueprint_id}
@@ -115,6 +148,16 @@ export function SeekerLibrary() {
                       <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800">
                         {APPLICATION_STATUS_LABELS[summary.application_status]}
                       </span>
+                      {engagement?.pipeline_stage ? (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          {PIPELINE_STAGE_LABELS[engagement.pipeline_stage] || engagement.pipeline_stage}
+                        </span>
+                      ) : null}
+                      {(summary.unread_guidance_count ?? 0) > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800">
+                          {summary.unread_guidance_count} from earner
+                        </span>
+                      ) : null}
                       {summary.next_deadline ? (
                         <span className="text-gray-500">
                           Due {summary.next_deadline.due_date}: {summary.next_deadline.title}
@@ -127,10 +170,10 @@ export function SeekerLibrary() {
                     </p>
                   )}
                   <Link
-                    to={`/dashboard/library/${b.blueprint_id}`}
+                    to={`/dashboard/library/${b.blueprint_id}/${summary?.last_active_tab || 'overview'}`}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[var(--hidi-slate)] px-4 py-2.5 rounded-xl hover:opacity-90 w-fit"
                   >
-                    Open workspace
+                    {summary?.last_active_tab ? 'Continue workspace' : 'Open workspace'}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </li>

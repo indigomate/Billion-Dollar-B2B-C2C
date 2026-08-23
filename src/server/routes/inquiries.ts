@@ -6,6 +6,7 @@ import {
   getLatestVerification,
   getProfileById,
   listInquiriesForUser,
+  listLegalPartners,
   listPendingVerifications,
   reviewVerification,
   submitVerification,
@@ -13,6 +14,17 @@ import {
 } from "../lib/data-plane";
 
 const router = Router();
+
+router.get("/lawyers", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const corridor = typeof req.query.corridor === "string" ? req.query.corridor : undefined;
+    const lawyers = await listLegalPartners(corridor);
+    res.json({ lawyers });
+  } catch (err: unknown) {
+    console.error("[INQUIRIES] list lawyers failed:", err);
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to list lawyers" });
+  }
+});
 
 router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -59,7 +71,7 @@ router.post("/", authenticateToken, async (req: AuthenticatedRequest, res: Respo
       // allow seekers primarily; legal partners can also log notes as seeker proxy not needed
     }
 
-    const { message, corridor, subject, lawyer_id, seeker_id } = req.body || {};
+    const { message, corridor, subject, lawyer_id, seeker_id, blueprint_id } = req.body || {};
     if (!message || typeof message !== "string") {
       return res.status(400).json({ error: "message is required" });
     }
@@ -73,6 +85,7 @@ router.post("/", authenticateToken, async (req: AuthenticatedRequest, res: Respo
       corridor,
       subject,
       message: message.trim(),
+      blueprintId: blueprint_id,
     });
 
     res.status(201).json({
@@ -202,6 +215,35 @@ verificationRouter.post(
     } catch (err: any) {
       console.error("[VERIFICATION] submit failed:", err);
       res.status(500).json({ error: err?.message || "Failed to submit verification" });
+    }
+  }
+);
+
+verificationRouter.get(
+  "/admin/all",
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { listAllVerifications } = await import("../lib/data-plane");
+      const limit = parseInt(String(req.query.limit || "100"), 10) || 100;
+      const rows = await listAllVerifications(limit);
+      res.json({
+        submissions: rows.map((r) => ({
+          id: r.id,
+          earner_id: r.earnerId,
+          full_name: r.fullName,
+          email: r.email,
+          linkedin_url: r.linkedinUrl,
+          cv_document_url: r.cvDocumentUrl,
+          calendly_url: r.calendlyUrl,
+          bio: r.bio,
+          status: r.status,
+          rejection_reason: r.reviewerNotes,
+          created_at: r.createdAt,
+        })),
+      });
+    } catch (err: unknown) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to list verifications" });
     }
   }
 );

@@ -70,6 +70,7 @@ export function SeekerMarketplace() {
   });
 
   const unlocked = new Set(profile?.unlocked_blueprints || []);
+  const isPlus = profile?.subscription_status === "plus_subscriber";
 
   const toggleSave = async (id: string) => {
     try {
@@ -134,7 +135,7 @@ export function SeekerMarketplace() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((b) => {
-            const owned = unlocked.has(b.blueprint_id);
+            const owned = unlocked.has(b.blueprint_id) || isPlus;
             const price = Number(b.token_price || 0);
             return (
               <article
@@ -171,11 +172,11 @@ export function SeekerMarketplace() {
                 ) : null}
                 <div className="mt-auto pt-5 flex items-center justify-between gap-3">
                   <span className="text-sm font-semibold tabular-nums">
-                    {price > 0 ? `$${price.toFixed(2)}` : "Included"}
+                    {owned ? (isPlus && !unlocked.has(b.blueprint_id) ? "Included in plan" : "Unlocked") : price > 0 ? `$${price.toFixed(2)}` : "Included"}
                   </span>
                   {owned ? (
                     <Link
-                      to={`/dashboard/library/${b.blueprint_id}`}
+                      to={`/dashboard/library/${b.blueprint_id}/overview`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--hidi-teal)] text-white text-xs font-semibold hover:opacity-90"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
@@ -215,7 +216,7 @@ export function SeekerMarketplace() {
         onPaymentSuccess={async (id) => {
           setCheckoutBp(null);
           await refreshProfile();
-          navigate(`/dashboard/library/${id}`);
+          navigate(`/dashboard/library/${id}/playbook`);
         }}
       />
     </div>

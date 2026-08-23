@@ -18,6 +18,8 @@ export async function ensureSchemaPatches(): Promise<void> {
     `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invited_at timestamptz`,
     `CREATE UNIQUE INDEX IF NOT EXISTS waitlist_invite_code_uidx ON waitlist (invite_code) WHERE invite_code IS NOT NULL`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_connect_account_id text`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS consultation_rate_cents integer`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS scheduling_url text`,
     `CREATE TABLE IF NOT EXISTS email_logs (
       id text PRIMARY KEY,
       email text NOT NULL,
@@ -45,6 +47,39 @@ export async function ensureSchemaPatches(): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS blueprint_workspaces_seeker_blueprint_uidx ON blueprint_workspaces (seeker_id, blueprint_id)`,
     `CREATE INDEX IF NOT EXISTS blueprint_workspaces_seeker_id_idx ON blueprint_workspaces (seeker_id)`,
     `ALTER TABLE blueprint_workspaces ADD COLUMN IF NOT EXISTS extras jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS playbook_sections jsonb DEFAULT '[]'::jsonb`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS document_text text`,
+    `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS blueprint_id uuid REFERENCES intake_blueprints(id)`,
+    `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS context_label text`,
+    `CREATE INDEX IF NOT EXISTS conversations_blueprint_id_idx ON conversations (blueprint_id)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_customer_id text`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_subscription_id text`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS subscription_period_end timestamptz`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS consultation_rate_cents integer`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS scheduling_url text`,
+    `ALTER TABLE engagements ADD COLUMN IF NOT EXISTS sale_id uuid REFERENCES sales(id)`,
+    `ALTER TABLE engagements ADD COLUMN IF NOT EXISTS action_plan text`,
+    `CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      actor_email text NOT NULL,
+      action text NOT NULL,
+      target_type text,
+      target_id text,
+      metadata jsonb DEFAULT '{}'::jsonb,
+      created_at timestamptz DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS admin_audit_log_created_at_idx ON admin_audit_log (created_at)`,
+    `CREATE TABLE IF NOT EXISTS notifications (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id text NOT NULL REFERENCES profiles(id),
+      type text NOT NULL,
+      title text NOT NULL,
+      body text,
+      read boolean DEFAULT false,
+      metadata jsonb DEFAULT '{}'::jsonb,
+      created_at timestamptz DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS notifications_user_id_idx ON notifications (user_id)`,
   ];
 
   for (const sql of statements) {

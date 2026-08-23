@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
+import { seekerHasBlueprintEntitlement } from "../lib/data-plane";
 import crypto from "crypto";
 
 const router = Router();
@@ -8,6 +9,7 @@ async function uploadToCloudinary(opts: {
   dataBase64: string;
   filename: string;
   contentType?: string;
+  blueprintId?: string;
 }): Promise<{ url: string; publicId: string } | null> {
   const cloud = process.env.CLOUDINARY_CLOUD_NAME;
   const key = process.env.CLOUDINARY_API_KEY;
@@ -15,7 +17,9 @@ async function uploadToCloudinary(opts: {
   if (!cloud || !key || !secret) return null;
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const folder = "hidi/blueprints";
+  const folder = opts.blueprintId
+    ? `hidi/seekers/${opts.blueprintId}`
+    : "hidi/blueprints";
   const toSign = `folder=${folder}&timestamp=${timestamp}${secret}`;
   const signature = crypto.createHash("sha1").update(toSign).digest("hex");
 
@@ -47,9 +51,16 @@ async function uploadToCloudinary(opts: {
 
 router.post("/", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { filename, contentType, dataBase64 } = req.body || {};
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    const { filename, contentType, dataBase64, blueprint_id, purpose } = req.body || {};
     if (!filename || !dataBase64) {
       return res.status(400).json({ error: "filename and dataBase64 are required" });
+    }
+    if (blueprint_id && uid) {
+      const owned = await seekerHasBlueprintEntitlement(uid, String(blueprint_id));
+      if (!owned) {
+        return res.status(403).json({ error: "Unlock this blueprint to upload documents" });
+      }
     }
     const sizeEstimate = Math.ceil(String(dataBase64).length * 0.75);
     if (sizeEstimate > 8 * 1024 * 1024) {
@@ -60,10 +71,16 @@ router.post("/", authenticateToken, async (req: AuthenticatedRequest, res: Respo
       dataBase64: String(dataBase64),
       filename: String(filename),
       contentType: contentType ? String(contentType) : undefined,
+      blueprintId: blueprint_id ? String(blueprint_id) : undefined,
     });
 
     if (cloud) {
-      return res.status(201).json({ url: cloud.url, provider: "cloudinary", publicId: cloud.publicId });
+      return res.status(201).json({
+        url: cloud.url,
+        provider: "cloudinary",
+        publicId: cloud.publicId,
+        purpose: purpose || null,
+      });
     }
 
     // Dev / unconfigured fallback: data URL (small files only)

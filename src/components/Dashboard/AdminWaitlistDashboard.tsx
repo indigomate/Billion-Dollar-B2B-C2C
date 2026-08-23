@@ -12,8 +12,8 @@ import { isAdminEmail } from "../../lib/admin";
 import { requireBearerHeaders } from "../../lib/auth-token";
 import { HidiLogo } from "../ui/HidiLogo";
 
-export function AdminWaitlistDashboard() {
-  const { user, profile, isReady, signOut } = useAuth();
+export function AdminWaitlistDashboard({ embedded = false }: { embedded?: boolean }) {
+  const { user, profile, isReady } = useAuth();
   const [entries, setEntries] = useState<WaitlistEntry[]>([]);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,15 +25,12 @@ export function AdminWaitlistDashboard() {
   const [diagnostics, setDiagnostics] = useState<DbConnectionDiagnostics | null>(null);
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
 
-  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || "judymissi@gmail.com,tjsgamerspro1@gmail.com")
-    .split(",")
-    .map((e: string) => e.trim().toLowerCase());
-
   useEffect(() => {
+    if (embedded) return;
     if (isReady && (!user || !profile?.email || !isAdminEmail(profile.email))) {
       navigate("/");
     }
-  }, [user, profile, isReady]);
+  }, [user, profile, isReady, embedded]);
 
   const fetchEmailLogs = async () => {
     try {
@@ -164,7 +161,7 @@ export function AdminWaitlistDashboard() {
     navigate("/");
   };
 
-  if (!isReady) {
+  if (!embedded && !isReady) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans">
         <RefreshCw className="w-8 h-8 text-gray-500 animate-spin mb-2" />
@@ -173,7 +170,7 @@ export function AdminWaitlistDashboard() {
     );
   }
 
-  if (!user || !profile?.email || !adminEmails.includes(profile.email.toLowerCase())) {
+  if (!embedded && (!user || !profile?.email || !isAdminEmail(profile.email))) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans text-center">
         <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-4">
@@ -191,52 +188,8 @@ export function AdminWaitlistDashboard() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[var(--hidi-surface)] flex flex-col font-sans text-[var(--hidi-slate)]">
-      {/* Mini Nav / Header banner */}
-      <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between sticky top-0 z-50">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={navigateToHome} className="cursor-pointer">
-            <HidiLogo size="md" />
-          </button>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
-            Admin · Waitlist
-          </span>
-          <span className="text-xs bg-gray-100 text-gray-600 font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
-            ADMIN PANEL
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate("/admin/verification")}
-            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] transition-colors"
-          >
-            Verification
-          </button>
-          <button
-            onClick={() => navigate("/admin/payouts")}
-            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] transition-colors"
-          >
-            Payouts
-          </button>
-          <button
-            onClick={() => navigate("/dashboard")}
-            className="text-xs font-semibold text-gray-500 hover:text-[var(--hidi-teal)] flex items-center gap-1 transition-colors"
-          >
-            Back to Dashboard <ExternalLink className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="text-xs font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer"
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 space-y-6">
+  const content = (
+      <div className={`space-y-6 ${embedded ? '' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8'}`}>
         
         {inviteNotice ? (
           <div className="flex items-start justify-between gap-3 p-4 rounded-2xl border border-emerald-100 bg-emerald-50 text-emerald-900 text-sm font-medium">
@@ -689,7 +642,24 @@ export function AdminWaitlistDashboard() {
             </div>
           )}
         </div>
-      </main>
+      </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="min-h-screen bg-[var(--hidi-surface)] flex flex-col font-sans text-[var(--hidi-slate)]">
+      <header className="bg-white border-b border-[var(--hidi-border)] px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={navigateToHome} className="cursor-pointer">
+            <HidiLogo size="md" />
+          </button>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+            Admin · Waitlist
+          </span>
+        </div>
+      </header>
+      <main className="flex-1">{content}</main>
     </div>
   );
 }

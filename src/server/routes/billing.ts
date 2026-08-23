@@ -11,7 +11,12 @@ import {
   grantBlueprintEntitlement,
   setSubscriptionStatus,
 } from "../../lib/firebaseAdmin";
-import { addWalletLedgerEntry, claimWebhookEvent } from "../lib/data-plane";
+import {
+  addWalletLedgerEntry,
+  claimWebhookEvent,
+  createEngagement,
+  createConsultationEngagementWithEscrow,
+} from "../lib/data-plane";
 
 const router = Router();
 
@@ -79,8 +84,43 @@ async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
     return;
   }
 
-  if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
-    await setSubscriptionStatus(seekerId, "plus_subscriber");
+  if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
+    await setSubscriptionStatus(seekerId, "plus_subscriber", {
+      stripeCustomerId: typeof session.customer === "string" ? session.customer : undefined,
+      stripeSubscriptionId:
+        typeof session.subscription === "string" ? session.subscription : undefined,
+    });
+    return;
+  }
+
+  if (meta.blueprintId === "insider_session" || meta.productType === "insider_session") {
+    const sale = await grantBlueprintEntitlement({
+      seekerId,
+      earnerId: meta.earnerId || "marketplace",
+      blueprintId: "insider_session",
+      blueprintTitle: "Insider Session",
+      amount: Number(session.amount_total || 0) / 100 || 119,
+      provider: "stripe",
+      providerTransactionId: session.id,
+    });
+    if (meta.engagementId) {
+      const { activateInsiderEngagement } = await import("../lib/data-plane");
+      await activateInsiderEngagement({
+        engagementId: meta.engagementId,
+        saleId: sale.saleId,
+        seekerId,
+      });
+    } else {
+      await createEngagement({
+        seekerId,
+        earnerId: meta.earnerId || "marketplace",
+        blueprintId: meta.contextBlueprintId || undefined,
+        bookingType: "Insider Session",
+        milestoneStatus: "application_submitted",
+        pipelineStage: "one_on_one_call",
+        schedulingUrl: meta.schedulingUrl || "",
+      });
+    }
     return;
   }
 
@@ -154,6 +194,32 @@ async function handleStripeWebhook(req: Request, res: Response) {
     if (event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
       await applyStripeCheckoutCompleted(session);
+    } else if (
+      event.type === "customer.subscription.updated" ||
+      event.type === "customer.subscription.created"
+    ) {
+      const sub = event.data.object as Stripe.Subscription;
+      const seekerId = sub.metadata?.seekerId || "";
+      if (seekerId) {
+        const periodEnd = sub.current_period_end
+          ? new Date(sub.current_period_end * 1000)
+          : null;
+        const active = sub.status === "active" || sub.status === "trialing";
+        await setSubscriptionStatus(seekerId, active ? "plus_subscriber" : "free", {
+          stripeCustomerId: typeof sub.customer === "string" ? sub.customer : undefined,
+          stripeSubscriptionId: sub.id,
+          subscriptionPeriodEnd: periodEnd,
+        });
+      }
+    } else if (event.type === "customer.subscription.deleted") {
+      const sub = event.data.object as Stripe.Subscription;
+      const seekerId = sub.metadata?.seekerId || "";
+      if (seekerId) {
+        await setSubscriptionStatus(seekerId, "free", {
+          stripeSubscriptionId: null,
+          subscriptionPeriodEnd: null,
+        });
+      }
     }
   } catch (grantErr) {
     console.error("[BILLING] Stripe entitlement grant failed:", grantErr);
@@ -278,11 +344,21 @@ router.post("/checkout", async (req: Request, res: Response) => {
       : blueprintTitle || item_type || "HIDI Blueprint";
 
     const appUrl = appBaseUrl();
+    const isSubscriptionProduct =
+      productType === "subscription" ||
+      resolvedBlueprintId === "pathway_subscription" ||
+      resolvedBlueprintId === "hidi_plus";
+    const isInsiderProduct =
+      resolvedBlueprintId === "insider_session" || productType === "insider_session";
     const defaultSuccess = isWalletTopup
       ? `${appUrl}/dashboard/wallet?purchase=success`
-      : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
-          String(resolvedBlueprintId || "")
-        )}`;
+      : isSubscriptionProduct
+        ? `${appUrl}/dashboard/settings?purchase=success&plan=pathway_subscription`
+        : isInsiderProduct
+          ? `${appUrl}/dashboard/consultations?purchase=success`
+          : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
+              String(resolvedBlueprintId || "")
+            )}`;
     const successBase = successUrl || defaultSuccess;
     const success = withSessionId(successBase);
     const cancel =
@@ -295,7 +371,9 @@ router.post("/checkout", async (req: Request, res: Response) => {
       ? parseFloat(String(resolvedAmount))
       : resolvedBlueprintId === "insider_session"
         ? 119
-        : 49;
+        : resolvedBlueprintId === "hidi_plus" || resolvedBlueprintId === "pathway_subscription"
+          ? 79
+          : 49;
     const earnerShare = Math.round(basePrice * 0.7 * 100) / 100;
     const platformShare = Math.round(basePrice * 0.3 * 100) / 100;
 
@@ -332,9 +410,15 @@ router.post("/checkout", async (req: Request, res: Response) => {
         });
       }
 
-      const isPlus = resolvedBlueprintId === "hidi_plus" || productType === "plus";
-      const session = await stripe.checkout.sessions.create({
-        mode: "payment",
+      const isPlus =
+        resolvedBlueprintId === "hidi_plus" ||
+        resolvedBlueprintId === "pathway_subscription" ||
+        productType === "plus" ||
+        productType === "subscription";
+      const isInsider = resolvedBlueprintId === "insider_session" || productType === "insider_session";
+      const checkoutMode = isPlus ? "subscription" : "payment";
+      const sessionParams: Stripe.Checkout.SessionCreateParams = {
+        mode: checkoutMode,
         success_url: success,
         cancel_url: cancel,
         customer_email: decoded.email || undefined,
@@ -344,18 +428,41 @@ router.post("/checkout", async (req: Request, res: Response) => {
           : [
               {
                 quantity: 1,
-                price_data: {
-                  currency: String(currency).toLowerCase(),
-                  unit_amount: unitAmount,
-                  product_data: {
-                    name: resolvedTitle,
-                    metadata: {
-                      blueprintId: isWalletTopup ? "" : resolvedBlueprintId || "",
-                      earnerId: earnerId || "",
-                      productType: isWalletTopup ? "wallet_topup" : isPlus ? "plus" : "blueprint",
-                    },
-                  },
-                },
+                ...(checkoutMode === "subscription"
+                  ? {
+                      price_data: {
+                        currency: String(currency).toLowerCase(),
+                        unit_amount: unitAmount,
+                        recurring: { interval: "month" },
+                        product_data: {
+                          name: resolvedTitle,
+                          metadata: {
+                            blueprintId: resolvedBlueprintId || "",
+                            productType: "subscription",
+                          },
+                        },
+                      },
+                    }
+                  : {
+                      price_data: {
+                        currency: String(currency).toLowerCase(),
+                        unit_amount: unitAmount,
+                        product_data: {
+                          name: resolvedTitle,
+                          metadata: {
+                            blueprintId: isWalletTopup ? "" : resolvedBlueprintId || "",
+                            earnerId: earnerId || "",
+                            productType: isWalletTopup
+                              ? "wallet_topup"
+                              : isPlus
+                                ? "plus"
+                                : isInsider
+                                  ? "insider_session"
+                                  : "blueprint",
+                          },
+                        },
+                      },
+                    }),
               },
             ],
         metadata: isWalletTopup
@@ -374,9 +481,16 @@ router.post("/checkout", async (req: Request, res: Response) => {
               blueprintId: resolvedBlueprintId || "",
               earnerId: earnerId || "",
               blueprintTitle: resolvedTitle || "",
-              productType: isPlus ? "plus" : "blueprint",
+              productType: isPlus ? "subscription" : isInsider ? "insider_session" : "blueprint",
+              contextBlueprintId: req.body?.contextBlueprintId || "",
+              schedulingUrl: req.body?.schedulingUrl || "",
+              engagementId: req.body?.engagementId || "",
             },
-      });
+      };
+      if (checkoutMode === "subscription") {
+        sessionParams.subscription_data = { metadata: { seekerId } };
+      }
+      const session = await stripe.checkout.sessions.create(sessionParams);
 
       return res.json({
         mode: "live",
@@ -534,9 +648,43 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       });
     }
 
-    if (meta.blueprintId === "hidi_plus" || meta.productType === "plus") {
+    if (meta.productType === "consultation_booking") {
+      const earnerId = meta.earnerId || "";
+      if (!earnerId) {
+        return res.status(400).json({ error: "Session missing earner metadata" });
+      }
+      const amountCents =
+        Number(meta.amountCents || 0) || Number(session.amount_total || 0) || 0;
+      const { row } = await createConsultationEngagementWithEscrow({
+        seekerId: uid,
+        earnerId,
+        blueprintId: meta.blueprintId || undefined,
+        bookingType: meta.bookingType || "1-on-1 consultation",
+        amountCents,
+      });
+      return res.json({
+        ok: true,
+        productType: "consultation_booking",
+        engagement_id: row.id,
+      });
+    }
+
+    if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
       await setSubscriptionStatus(uid, "plus_subscriber");
-      return res.json({ ok: true, productType: "plus", blueprintId: "hidi_plus" });
+      return res.json({ ok: true, productType: "subscription", blueprintId: "pathway_subscription" });
+    }
+
+    if (meta.blueprintId === "insider_session" || meta.productType === "insider_session") {
+      const row = await createEngagement({
+        seekerId: uid,
+        earnerId: meta.earnerId || "marketplace",
+        blueprintId: meta.contextBlueprintId || undefined,
+        bookingType: "Insider Session",
+        milestoneStatus: "application_submitted",
+        pipelineStage: "one_on_one_call",
+        schedulingUrl: meta.schedulingUrl || "",
+      });
+      return res.json({ ok: true, productType: "insider_session", engagement_id: row.id });
     }
 
     if (!meta.blueprintId) {
@@ -586,9 +734,27 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
       return res.status(401).json({ error: "Missing user id on token" });
     }
 
-    if (productType === "plus" || blueprintId === "hidi_plus") {
+    if (
+      productType === "plus" ||
+      productType === "subscription" ||
+      blueprintId === "hidi_plus" ||
+      blueprintId === "pathway_subscription"
+    ) {
       await setSubscriptionStatus(seekerId, "plus_subscriber");
       return res.json({ success: true, type: "plus", ok: true });
+    }
+
+    if (productType === "insider_session" || blueprintId === "insider_session") {
+      await createEngagement({
+        seekerId,
+        earnerId: earnerId || "marketplace",
+        blueprintId: req.body?.contextBlueprintId || undefined,
+        bookingType: "Insider Session",
+        milestoneStatus: "application_submitted",
+        pipelineStage: "one_on_one_call",
+        schedulingUrl: req.body?.schedulingUrl || "",
+      });
+      return res.json({ success: true, type: "insider_session", ok: true });
     }
 
     if (blueprintId) {
@@ -613,6 +779,99 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
   } catch (error: any) {
     console.error("[BILLING] confirm-sandbox failed:", error);
     res.status(500).json({ error: error?.message || "Sandbox confirmation failed" });
+  }
+});
+
+router.post("/cancel-subscription", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const stripe = await getStripe();
+    const { getProfileById } = await import("../lib/data-plane");
+    const profile = await getProfileById(uid);
+    const subId = profile?.stripeSubscriptionId;
+
+    if (stripe && subId) {
+      await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
+      return res.json({ ok: true, mode: "stripe", cancel_at_period_end: true });
+    }
+
+    await setSubscriptionStatus(uid, "free", {
+      stripeSubscriptionId: null,
+      subscriptionPeriodEnd: null,
+    });
+    return res.json({ ok: true, mode: "immediate" });
+  } catch (error: any) {
+    console.error("[BILLING] cancel-subscription failed:", error);
+    res.status(500).json({ error: error?.message || "Failed to cancel subscription" });
+  }
+});
+
+router.post("/insider-session", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const { earnerId, schedulingUrl } = req.body || {};
+    if (!earnerId) return res.status(400).json({ error: "earnerId required" });
+
+    const { createPendingInsiderEngagement } = await import("../lib/data-plane");
+    const engagement = await createPendingInsiderEngagement({
+      seekerId: uid,
+      earnerId: String(earnerId),
+      schedulingUrl: schedulingUrl ? String(schedulingUrl) : "",
+    });
+
+    const stripe = await getStripe();
+    if (!stripe) {
+      if (process.env.NODE_ENV === "production" && process.env.ALLOW_SANDBOX_CHECKOUT !== "true") {
+        return res.status(503).json({ error: "Stripe not configured", engagementId: engagement.id });
+      }
+      return res.json({
+        mode: "sandbox",
+        checkoutUrl: null,
+        engagementId: engagement.id,
+        message: "Call /api/billing/confirm-sandbox with productType insider_session",
+      });
+    }
+
+    const appUrl = appBaseUrl();
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      success_url: withSessionId(`${appUrl}/dashboard/consultations?purchase=success`),
+      cancel_url: `${appUrl}/dashboard/consultations?purchase=cancelled`,
+      customer_email: req.user?.email || undefined,
+      client_reference_id: uid,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: 11900,
+            product_data: { name: "Insider Session (45 min)" },
+          },
+        },
+      ],
+      metadata: {
+        seekerId: uid,
+        blueprintId: "insider_session",
+        productType: "insider_session",
+        earnerId: String(earnerId),
+        schedulingUrl: schedulingUrl ? String(schedulingUrl) : "",
+        engagementId: engagement.id,
+      },
+    });
+
+    return res.json({
+      mode: "live",
+      provider: "stripe",
+      checkoutUrl: session.url,
+      engagementId: engagement.id,
+    });
+  } catch (error: any) {
+    console.error("[BILLING] insider-session failed:", error);
+    res.status(500).json({ error: error?.message || "Failed to create insider session checkout" });
   }
 });
 

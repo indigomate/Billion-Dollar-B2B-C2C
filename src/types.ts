@@ -1,12 +1,12 @@
 
 export type UserRole = 'seeker' | 'earner' | 'legal_partner';
 
-export type PipelineStageType = 
-  | 'matched'
-  | 'first_call_scheduled'
-  | 'blueprint_delivered'
+export type PipelineStageType =
+  | 'corridor_match'
+  | 'one_on_one_call'
+  | 'blueprint_ready'
   | 'application_submitted'
-  | 'interview'
+  | 'interviewing'
   | 'offer'
   | 'visa_filed'
   | 'visa_approved';
