@@ -53,13 +53,38 @@ const allowedOrigins = [
   "http://127.0.0.1:3000",
 ].filter(Boolean) as string[];
 
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/$/, "");
+}
+
+const allowedOriginSet = new Set(allowedOrigins.map(normalizeOrigin));
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  if (process.env.NODE_ENV !== "production") return true;
+  return allowedOriginSet.has(normalizeOrigin(origin));
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== "production") {
+      if (isAllowedOrigin(origin)) {
         return callback(null, true);
       }
-      return callback(null, allowedOrigins.includes(origin));
+      console.warn("[CORS] Blocked origin:", origin);
+      return callback(null, false);
+    },
+    credentials: true,
+  })
+);
+
+// Ensure preflight succeeds even when downstream handlers fail early.
+app.options(
+  "*",
+  cors({
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin)) return callback(null, true);
+      return callback(null, false);
     },
     credentials: true,
   })
@@ -164,6 +189,13 @@ app.use("/api/uploads", uploadsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/email", authRouter);
 app.use("/api/webhooks", billingRouter);
+
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("[API] Unhandled error:", err);
+  if (!res.headersSent) {
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 app.get("/sitemap.xml", (req, res) => {
   const host = req.headers.host || "hidijobs.com";
