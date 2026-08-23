@@ -7,6 +7,7 @@ import {
   fetchEntitlements,
   fetchSavedBlueprints,
 } from "../../../lib/db-service";
+import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function SeekerLibrary() {
@@ -90,14 +91,13 @@ export function SeekerLibrary() {
                     {b.guide_name || b.company_name} · {b.destination_country}
                   </p>
                   {b.blueprint_document_url ? (
-                    <a
-                      href={b.blueprint_document_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-semibold text-[var(--hidi-teal)] mt-2 inline-block"
+                    <button
+                      type="button"
+                      onClick={() => openDocumentUrl(b.blueprint_document_url!)}
+                      className="text-xs font-semibold text-[var(--hidi-teal)] mt-2 inline-block cursor-pointer hover:underline"
                     >
                       Open document
-                    </a>
+                    </button>
                   ) : null}
                 </li>
               ))}

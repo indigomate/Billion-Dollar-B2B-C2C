@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { UploadCloud } from "lucide-react";
 import {
   IntakeBlueprint,
   archiveMyBlueprint,
@@ -7,6 +8,7 @@ import {
 } from "../../../lib/db-service";
 import { getApiUrl } from "../../../lib/api-config";
 import { requireBearerHeaders } from "../../../lib/auth-token";
+import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 export function EarnerBlueprints() {
@@ -16,6 +18,8 @@ export function EarnerBlueprints() {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [attachedFileName, setAttachedFileName] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     role_title: "",
     company_name: "",
@@ -41,8 +45,15 @@ export function EarnerBlueprints() {
     load();
   }, [load]);
 
+  const clearAttachment = () => {
+    setAttachedFileName("");
+    setForm((f) => ({ ...f, blueprint_document_url: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const onFile = async (file: File | null) => {
     if (!file) return;
+    setAttachedFileName(file.name);
     setUploading(true);
     setError(null);
     try {
@@ -65,6 +76,8 @@ export function EarnerBlueprints() {
       setForm((f) => ({ ...f, blueprint_document_url: data.url }));
     } catch (e: any) {
       setError(e?.message || "Upload failed");
+      setAttachedFileName("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } finally {
       setUploading(false);
     }
@@ -95,6 +108,8 @@ export function EarnerBlueprints() {
         token_price: "49",
         blueprint_document_url: "",
       });
+      setAttachedFileName("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
       await load();
     } catch (err: any) {
       setError(err?.message || "Failed to create blueprint");
@@ -158,25 +173,57 @@ export function EarnerBlueprints() {
             onChange={(e) => setForm({ ...form, token_price: e.target.value })}
             className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
           />
-          <input
-            placeholder="Document URL (or upload below)"
-            value={form.blueprint_document_url}
-            onChange={(e) => setForm({ ...form, blueprint_document_url: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm sm:col-span-2"
-          />
-          <label className="sm:col-span-2 text-xs font-medium text-gray-600 flex flex-col gap-1.5">
-            Upload blueprint file (PDF / DOC / image, max 8MB)
+          {!attachedFileName ? (
             <input
+              placeholder="Document URL (or upload below)"
+              value={form.blueprint_document_url}
+              onChange={(e) => setForm({ ...form, blueprint_document_url: e.target.value })}
+              className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm sm:col-span-2"
+            />
+          ) : null}
+          <div className="sm:col-span-2 space-y-2">
+            <p className="text-xs font-medium text-gray-600">
+              Upload blueprint file (PDF / DOC / image, max 8MB)
+            </p>
+            <input
+              ref={fileInputRef}
               type="file"
               accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
               onChange={(e) => onFile(e.target.files?.[0] || null)}
-              className="text-sm"
+              className="hidden"
             />
-            {uploading ? <span className="text-[var(--hidi-teal)]">Uploading…</span> : null}
-            {form.blueprint_document_url && !uploading ? (
-              <span className="text-[10px] text-gray-400 truncate">Attached: {form.blueprint_document_url.slice(0, 80)}…</span>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-[var(--hidi-teal)] bg-teal-50 text-[var(--hidi-teal)] text-sm font-semibold hover:bg-teal-100 disabled:opacity-50 cursor-pointer"
+            >
+              <UploadCloud className="w-4 h-4" />
+              {attachedFileName ? "Change file" : "Choose file"}
+            </button>
+            {uploading ? <p className="text-xs text-[var(--hidi-teal)]">Uploading…</p> : null}
+            {attachedFileName && form.blueprint_document_url && !uploading ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--hidi-border)] bg-gray-50 px-3 py-2">
+                <span className="text-xs font-medium text-gray-700 truncate max-w-[200px] sm:max-w-xs">
+                  {attachedFileName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openDocumentUrl(form.blueprint_document_url)}
+                  className="text-xs font-semibold text-[var(--hidi-teal)] hover:underline cursor-pointer"
+                >
+                  Open document
+                </button>
+                <button
+                  type="button"
+                  onClick={clearAttachment}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-700 cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
             ) : null}
-          </label>
+          </div>
           <textarea
             placeholder="Description"
             value={form.description_text}
