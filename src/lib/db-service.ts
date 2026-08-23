@@ -52,6 +52,7 @@ export interface ChecklistItem {
   id: string;
   text: string;
   done: boolean;
+  due_date?: string | null;
 }
 
 export interface AiChatMessage {
@@ -66,7 +67,77 @@ export interface BlueprintWorkspaceData {
   ai_summary: string | null;
   ai_chat: AiChatMessage[];
   folder_label: string | null;
+  extras: WorkspaceExtras;
   progress_percent: number;
+  updated_at?: string;
+}
+
+export type ApplicationStatus =
+  | 'not_started'
+  | 'preparing'
+  | 'applied'
+  | 'interviewing'
+  | 'offer'
+  | 'closed';
+
+export interface WorkspaceDeadline {
+  id: string;
+  title: string;
+  due_date: string;
+  done: boolean;
+}
+
+export interface WorkspaceContact {
+  id: string;
+  name: string;
+  role: string;
+  email: string;
+  notes: string;
+}
+
+export interface WorkspaceDocLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface WorkspaceActivity {
+  at: string;
+  type: string;
+  message: string;
+}
+
+export interface WorkspaceExtras {
+  application_status: ApplicationStatus;
+  deadlines: WorkspaceDeadline[];
+  contacts: WorkspaceContact[];
+  document_links: WorkspaceDocLink[];
+  activity: WorkspaceActivity[];
+  engagement_id: string | null;
+  cv_draft: string;
+  match_score: number | null;
+  match_reasons: string[];
+}
+
+export interface BlueprintContext {
+  blueprint: BlueprintDetail & { document_url?: string };
+  workspace: BlueprintWorkspaceData;
+  engagement: {
+    engagement_id: string;
+    pipeline_stage: string;
+    milestone_status?: string | null;
+    status?: string | null;
+    created_at?: string;
+  } | null;
+  match: { score: number | null; reasons: string[] };
+}
+
+export interface WorkspaceSummary {
+  blueprint_id: string;
+  progress_percent: number;
+  application_status: ApplicationStatus;
+  folder_label: string | null;
+  next_deadline: WorkspaceDeadline | null;
   updated_at?: string;
 }
 
@@ -228,9 +299,33 @@ export async function fetchBlueprintWorkspace(blueprintId: string): Promise<Blue
   return data.workspace ?? null;
 }
 
+export async function fetchBlueprintContext(blueprintId: string): Promise<BlueprintContext | null> {
+  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/context`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to load blueprint workspace');
+  }
+  return res.json();
+}
+
+export async function fetchWorkspaceSummaries(): Promise<WorkspaceSummary[]> {
+  const res = await fetch(getApiUrl('/api/marketplace/workspaces/summary'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data.summaries) ? data.summaries : [];
+}
+
 export async function updateBlueprintWorkspace(
   blueprintId: string,
-  patch: Partial<Pick<BlueprintWorkspaceData, 'notes' | 'checklist' | 'folder_label'>>
+  patch: Partial<
+    Pick<BlueprintWorkspaceData, 'notes' | 'checklist' | 'folder_label'> & {
+      extras: Partial<WorkspaceExtras>;
+    }
+  >
 ): Promise<BlueprintWorkspaceData> {
   const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
     method: 'PATCH',
@@ -247,13 +342,14 @@ export async function updateBlueprintWorkspace(
 
 export async function askBlueprintAi(
   blueprintId: string,
-  action: 'summary' | 'chat',
-  message?: string
+  action: 'summary' | 'chat' | 'cv_review' | 'interview_prep',
+  message?: string,
+  cvDraft?: string
 ): Promise<{ text: string; workspace: BlueprintWorkspaceData }> {
   const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/ai`), {
     method: 'POST',
     headers: await requireAuthHeaders(),
-    body: JSON.stringify({ action, message }),
+    body: JSON.stringify({ action, message, cv_draft: cvDraft }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

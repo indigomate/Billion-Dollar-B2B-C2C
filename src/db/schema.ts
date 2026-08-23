@@ -302,6 +302,7 @@ export const blueprintWorkspaces = pgTable(
     aiSummary: text('ai_summary'),
     aiChat: jsonb('ai_chat').default([]),
     folderLabel: text('folder_label'),
+    extras: jsonb('extras').default({}),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },

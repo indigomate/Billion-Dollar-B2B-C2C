@@ -284,8 +284,44 @@ export async function getBlueprintById(blueprintId: string) {
   };
 }
 
-export type ChecklistItem = { id: string; text: string; done: boolean };
+export type ChecklistItem = { id: string; text: string; done: boolean; due_date?: string | null };
 export type AiChatMessage = { role: "user" | "assistant"; content: string; at: string };
+export type WorkspaceDeadline = { id: string; title: string; due_date: string; done: boolean };
+export type WorkspaceContact = { id: string; name: string; role: string; email: string; notes: string };
+export type WorkspaceDocLink = { id: string; label: string; url: string };
+export type WorkspaceActivity = { at: string; type: string; message: string };
+
+export type ApplicationStatus =
+  | "not_started"
+  | "preparing"
+  | "applied"
+  | "interviewing"
+  | "offer"
+  | "closed";
+
+export type WorkspaceExtras = {
+  application_status: ApplicationStatus;
+  deadlines: WorkspaceDeadline[];
+  contacts: WorkspaceContact[];
+  document_links: WorkspaceDocLink[];
+  activity: WorkspaceActivity[];
+  engagement_id: string | null;
+  cv_draft: string;
+  match_score: number | null;
+  match_reasons: string[];
+};
+
+const DEFAULT_EXTRAS: WorkspaceExtras = {
+  application_status: "not_started",
+  deadlines: [],
+  contacts: [],
+  document_links: [],
+  activity: [],
+  engagement_id: null,
+  cv_draft: "",
+  match_score: null,
+  match_reasons: [],
+};
 
 const DEFAULT_CHECKLIST: ChecklistItem[] = [
   { id: "review", text: "Review the full blueprint document", done: false },
@@ -296,21 +332,52 @@ const DEFAULT_CHECKLIST: ChecklistItem[] = [
   { id: "interview", text: "Complete interview prep checklist", done: false },
 ];
 
+function normalizeExtras(raw: unknown): WorkspaceExtras {
+  const o = raw && typeof raw === "object" ? (raw as Partial<WorkspaceExtras>) : {};
+  return {
+    application_status: o.application_status || DEFAULT_EXTRAS.application_status,
+    deadlines: Array.isArray(o.deadlines) ? o.deadlines : [],
+    contacts: Array.isArray(o.contacts) ? o.contacts : [],
+    document_links: Array.isArray(o.document_links) ? o.document_links : [],
+    activity: Array.isArray(o.activity) ? o.activity.slice(-50) : [],
+    engagement_id: o.engagement_id ?? null,
+    cv_draft: o.cv_draft || "",
+    match_score: o.match_score ?? null,
+    match_reasons: Array.isArray(o.match_reasons) ? o.match_reasons : [],
+  };
+}
+
 function calcProgress(checklist: ChecklistItem[]): number {
   if (!checklist.length) return 0;
   const done = checklist.filter((c) => c.done).length;
   return Math.round((done / checklist.length) * 100);
 }
 
+export function appendWorkspaceActivity(
+  extras: WorkspaceExtras,
+  type: string,
+  message: string
+): WorkspaceExtras {
+  return {
+    ...extras,
+    activity: [
+      ...extras.activity,
+      { at: new Date().toISOString(), type, message },
+    ].slice(-50),
+  };
+}
+
 export function mapWorkspaceRow(row: typeof blueprintWorkspaces.$inferSelect) {
   const checklist = (Array.isArray(row.checklist) ? row.checklist : []) as ChecklistItem[];
   const aiChat = (Array.isArray(row.aiChat) ? row.aiChat : []) as AiChatMessage[];
+  const extras = normalizeExtras(row.extras);
   return {
     notes: row.notes || "",
     checklist,
     ai_summary: row.aiSummary || null,
     ai_chat: aiChat,
     folder_label: row.folderLabel || null,
+    extras,
     progress_percent: calcProgress(checklist),
     updated_at: row.updatedAt,
   };
@@ -333,9 +400,77 @@ export async function getOrCreateBlueprintWorkspace(seekerId: string, blueprintI
       blueprintId,
       checklist: DEFAULT_CHECKLIST,
       aiChat: [],
+      extras: DEFAULT_EXTRAS,
     })
     .returning();
   return mapWorkspaceRow(created!);
+}
+
+export async function getEngagementForBlueprint(seekerId: string, blueprintId: string) {
+  const rows = await db
+    .select()
+    .from(engagements)
+    .where(and(eq(engagements.seekerId, seekerId), eq(engagements.blueprintId, blueprintId)))
+    .orderBy(desc(engagements.createdAt))
+    .limit(1);
+  return rows[0] || null;
+}
+
+export async function ensureEngagementForBlueprint(opts: {
+  seekerId: string;
+  earnerId: string;
+  blueprintId: string;
+  bookingType?: string;
+}) {
+  const existing = await getEngagementForBlueprint(opts.seekerId, opts.blueprintId);
+  if (existing) return existing;
+
+  await ensureProfileStub({
+    id: opts.seekerId,
+    email: `${opts.seekerId}@hidijobs.local`,
+    fullName: "HIDI Seeker",
+  });
+  await ensureProfileStub({
+    id: opts.earnerId,
+    email: `${opts.earnerId}@hidijobs.local`,
+    accountType: "earner",
+  });
+
+  return createEngagement({
+    seekerId: opts.seekerId,
+    earnerId: opts.earnerId,
+    blueprintId: opts.blueprintId,
+    bookingType: opts.bookingType || "blueprint_workspace",
+    pipelineStage: "blueprint_ready",
+  });
+}
+
+export async function listWorkspaceSummaries(seekerId: string) {
+  const rows = await db
+    .select({
+      blueprintId: blueprintWorkspaces.blueprintId,
+      checklist: blueprintWorkspaces.checklist,
+      extras: blueprintWorkspaces.extras,
+      folderLabel: blueprintWorkspaces.folderLabel,
+      updatedAt: blueprintWorkspaces.updatedAt,
+    })
+    .from(blueprintWorkspaces)
+    .where(eq(blueprintWorkspaces.seekerId, seekerId));
+  return rows.map((r) => {
+    const checklist = (Array.isArray(r.checklist) ? r.checklist : []) as ChecklistItem[];
+    const extras = normalizeExtras(r.extras);
+    const nextDeadline = extras.deadlines
+      .filter((d) => !d.done && d.due_date)
+      .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+    return {
+      blueprint_id: r.blueprintId,
+      progress_percent: calcProgress(checklist),
+      application_status: extras.application_status,
+      folder_label: r.folderLabel,
+      next_deadline: nextDeadline || null,
+      updated_at: r.updatedAt,
+    };
+  });
 }
 
 export async function updateBlueprintWorkspace(
@@ -347,6 +482,7 @@ export async function updateBlueprintWorkspace(
     ai_summary?: string | null;
     ai_chat?: AiChatMessage[];
     folder_label?: string | null;
+    extras?: WorkspaceExtras;
   }
 ) {
   await getOrCreateBlueprintWorkspace(seekerId, blueprintId);
@@ -357,6 +493,7 @@ export async function updateBlueprintWorkspace(
   if (patch.ai_summary !== undefined) set.aiSummary = patch.ai_summary;
   if (patch.ai_chat !== undefined) set.aiChat = patch.ai_chat;
   if (patch.folder_label !== undefined) set.folderLabel = patch.folder_label;
+  if (patch.extras !== undefined) set.extras = patch.extras;
 
   const [updated] = await db
     .update(blueprintWorkspaces)

@@ -38,11 +38,13 @@ export async function ensureSchemaPatches(): Promise<void> {
       ai_summary text,
       ai_chat jsonb DEFAULT '[]'::jsonb,
       folder_label text,
+      extras jsonb DEFAULT '{}'::jsonb,
       updated_at timestamptz DEFAULT now(),
       created_at timestamptz DEFAULT now()
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS blueprint_workspaces_seeker_blueprint_uidx ON blueprint_workspaces (seeker_id, blueprint_id)`,
     `CREATE INDEX IF NOT EXISTS blueprint_workspaces_seeker_id_idx ON blueprint_workspaces (seeker_id)`,
+    `ALTER TABLE blueprint_workspaces ADD COLUMN IF NOT EXISTS extras jsonb DEFAULT '{}'::jsonb`,
   ];
 
   for (const sql of statements) {
