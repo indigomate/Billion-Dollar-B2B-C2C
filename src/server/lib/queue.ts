@@ -1,10 +1,12 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { GoogleGenAI } from "@google/genai";
-import { getRedis } from "./redis";
+import { getRedis, redisGetJson, redisSetJson } from "./redis";
 import { dispatchTransactionalEmail } from "./email";
 import { insertWaitlistEntry } from "./data-plane";
 
 const QUEUE_NAME = "hidi-jobs";
+const GEMINI_RESULT_TTL_SEC = 3600;
+const geminiResultKey = (jobId: string) => `gemini:job:${jobId}`;
 
 export type WelcomeJobPayload = {
   type: "waitlist_welcome";
@@ -33,6 +35,39 @@ type JobPayload = WelcomeJobPayload | GeminiJobPayload;
 let queue: Queue<JobPayload> | null = null;
 let worker: Worker<JobPayload> | null = null;
 const geminiResults = new Map<string, { status: string; text?: string; error?: string }>();
+
+async function persistGeminiResult(
+  jobId: string,
+  result: { status: string; text?: string; error?: string }
+): Promise<void> {
+  geminiResults.set(jobId, result);
+  await redisSetJson(geminiResultKey(jobId), result, GEMINI_RESULT_TTL_SEC);
+}
+
+async function callGemini(prompt: string): Promise<string> {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("Gemini API key not configured");
+  }
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+  });
+  const cleanPrompt = prompt.slice(0, 12000);
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `You are an executive job placement advisor for HIDI Marketplace. Analyze the following candidate query strictly adhering to high-value career standards and zero-leak confidentiality:\n\n[USER INPUT]\n${cleanPrompt}`,
+          },
+        ],
+      },
+    ],
+  });
+  return response.text || "No response generated.";
+}
 
 function connectionOpts() {
   const url = process.env.REDIS_URL;
@@ -117,32 +152,27 @@ The HIDI Executive Team`;
 }
 
 async function processGemini(jobId: string, data: GeminiJobPayload) {
-  geminiResults.set(jobId, { status: "processing" });
+  await persistGeminiResult(jobId, { status: "processing" });
   try {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error("Gemini API key not configured");
-    }
-    const ai = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-    });
-    const cleanPrompt = data.prompt.slice(0, 4000);
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: `You are an executive job placement advisor for HIDI Marketplace. Analyze the following candidate query strictly adhering to high-value career standards and zero-leak confidentiality:\n\n[USER INPUT]\n${cleanPrompt}`,
-            },
-          ],
-        },
-      ],
-    });
-    geminiResults.set(jobId, { status: "done", text: response.text || "No response generated." });
+    const text = await callGemini(data.prompt);
+    await persistGeminiResult(jobId, { status: "done", text });
   } catch (err: any) {
-    geminiResults.set(jobId, { status: "failed", error: err?.message || "Gemini failed" });
+    await persistGeminiResult(jobId, {
+      status: "failed",
+      error: err?.message || "Gemini failed",
+    });
+  }
+}
+
+/** Run Gemini synchronously — used by blueprint AI routes that must return in-request. */
+export async function runGeminiSync(
+  payload: GeminiJobPayload
+): Promise<{ text?: string; error?: string }> {
+  try {
+    const text = await callGemini(payload.prompt);
+    return { text };
+  } catch (err: any) {
+    return { error: err?.message || "Gemini failed" };
   }
 }
 
@@ -195,7 +225,7 @@ export async function enqueueOrRunGemini(
       removeOnComplete: 500,
       removeOnFail: 1000,
     });
-    geminiResults.set(job.id!, { status: "queued" });
+    await persistGeminiResult(job.id!, { status: "queued" });
     return { mode: "queued", jobId: job.id };
   }
   const inlineId = `inline_${Date.now()}`;
@@ -204,18 +234,20 @@ export async function enqueueOrRunGemini(
   return { mode: "inline", jobId: inlineId, text: result?.text };
 }
 
-export function getGeminiJobResult(jobId: string) {
-  return geminiResults.get(jobId) || null;
+export async function getGeminiJobResult(jobId: string) {
+  const mem = geminiResults.get(jobId);
+  if (mem) return mem;
+  return redisGetJson<{ status: string; text?: string; error?: string }>(geminiResultKey(jobId));
 }
 
-/** Poll until a queued Gemini job finishes (used by sync blueprint AI routes). */
+/** Poll until a queued Gemini job finishes (used by async gemini routes). */
 export async function waitForGeminiResult(
   jobId: string,
   maxWaitMs = 45000
 ): Promise<{ status: string; text?: string; error?: string } | null> {
   const start = Date.now();
   while (Date.now() - start < maxWaitMs) {
-    const result = getGeminiJobResult(jobId);
+    const result = await getGeminiJobResult(jobId);
     if (result?.status === "done" || result?.status === "failed") {
       return result;
     }
