@@ -45,6 +45,7 @@ describe('calcWeightedProgress', () => {
     };
     const b = calcWeightedProgress(ws);
     assert.ok(b.total > 0 && b.total <= 100);
-    assert.equal(b.checklist, 20);
+    assert.equal(b.checklist, 18);
+    assert.equal(b.legal, 3);
   });
 });

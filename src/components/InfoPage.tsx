@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { Helmet } from "./Helmet";
@@ -31,9 +32,11 @@ export interface InfoSection {
 
 export function InfoPage() {
   const [currentId, setCurrentId] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
 
   // Determine current active page category based on path
-  const pathname = window.location.pathname;
+  const pathname = location.pathname;
   let activeCategory: "privacy" | "terms" | "support" | "security" = "privacy";
   if (pathname.includes("/terms")) {
     activeCategory = "terms";
@@ -56,7 +59,7 @@ export function InfoPage() {
 
   // Parse path to set initial selected ID
   useEffect(() => {
-    const parts = window.location.pathname.split('/');
+    const parts = location.pathname.split('/');
     const lastPart = parts[parts.length - 1];
     
     // Check if lastPart is actually one of the sub-ids, otherwise set default for the page
@@ -75,11 +78,11 @@ export function InfoPage() {
     
     // Smooth scroll to top when changing info pages
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [window.location.pathname, activeCategory]);
+  }, [location.pathname, activeCategory]);
 
   const handleSelectSection = (id: string) => {
-    window.history.pushState({}, '', `/${activeCategory}/${id}`);
-    window.dispatchEvent(new Event('pushstate'));
+    setCurrentId(id);
+    navigate(`/${activeCategory}/${id}`);
   };
 
   const menuSections = [
@@ -704,10 +707,7 @@ export function InfoPage() {
             </p>
           </div>
           <button
-            onClick={() => {
-              window.history.pushState({}, '', '/');
-              window.dispatchEvent(new Event('pushstate'));
-            }}
+            onClick={() => navigate("/")}
             className="self-start sm:self-auto flex items-center gap-2 bg-white/5 border border-white/10 hover:bg-white/15 px-4 py-2.5 rounded-xl text-xs font-medium  text-white transition-all active:scale-95 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 text-gray-600" />
