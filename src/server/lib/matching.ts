@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/index";
 import { getProfileById, listEntitlementBlueprintIds } from "./data-plane";
 import { intakeBlueprints, profiles } from "../../db/schema";
@@ -169,7 +169,12 @@ export async function matchCandidateToBlueprints(opts: {
     blueprints = await db
       .select()
       .from(intakeBlueprints)
-      .where(and(eq(intakeBlueprints.id, opts.blueprintId), eq(intakeBlueprints.status, "active")))
+      .where(
+        and(
+          sql`${intakeBlueprints.id} = ${opts.blueprintId}::uuid`,
+          eq(intakeBlueprints.status, "active")
+        )
+      )
       .limit(1);
   } else {
     blueprints = await db

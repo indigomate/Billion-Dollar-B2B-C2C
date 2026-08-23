@@ -39,6 +39,26 @@ export const PIPELINE_STAGES = [
 
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
 
+/** sales/entitlements/workspaces store blueprint_id as text; intake/engagements use uuid */
+function eqBlueprintTextToUuid(
+  textCol: typeof sales.blueprintId,
+  uuidCol: typeof intakeBlueprints.id
+) {
+  return sql`${textCol}::uuid = ${uuidCol}`;
+}
+
+function eqEngagementBlueprintToSales() {
+  return sql`${engagements.blueprintId} = ${sales.blueprintId}::uuid`;
+}
+
+function eqEngagementBlueprintId(blueprintId: string) {
+  return sql`${engagements.blueprintId} = ${blueprintId}::uuid`;
+}
+
+function eqIntakeBlueprintId(blueprintId: string) {
+  return sql`${intakeBlueprints.id} = ${blueprintId}::uuid`;
+}
+
 const SERVER_PROTECTED_PROFILE_KEYS = new Set([
   "unlocked_blueprints",
   "subscription_status",
@@ -356,7 +376,7 @@ export async function getBlueprintById(blueprintId: string) {
     })
     .from(intakeBlueprints)
     .leftJoin(profiles, eq(intakeBlueprints.earnerId, profiles.id))
-    .where(eq(intakeBlueprints.id, blueprintId))
+    .where(eqIntakeBlueprintId(blueprintId))
     .limit(1);
   if (!row) return null;
   return {
@@ -607,7 +627,7 @@ export async function getEngagementForBlueprint(seekerId: string, blueprintId: s
   const rows = await db
     .select()
     .from(engagements)
-    .where(and(eq(engagements.seekerId, seekerId), eq(engagements.blueprintId, blueprintId)))
+    .where(and(eq(engagements.seekerId, seekerId), eqEngagementBlueprintId(blueprintId)))
     .orderBy(desc(engagements.createdAt))
     .limit(1);
   return rows[0] || null;
@@ -697,7 +717,7 @@ export async function listEarnerBuyers(earnerId: string) {
       engagement: engagements,
     })
     .from(sales)
-    .innerJoin(intakeBlueprints, eq(sales.blueprintId, intakeBlueprints.id))
+    .innerJoin(intakeBlueprints, eqBlueprintTextToUuid(sales.blueprintId, intakeBlueprints.id))
     .innerJoin(seekerProfile, eq(sales.seekerId, seekerProfile.id))
     .leftJoin(
       blueprintWorkspaces,
@@ -708,10 +728,7 @@ export async function listEarnerBuyers(earnerId: string) {
     )
     .leftJoin(
       engagements,
-      and(
-        eq(engagements.seekerId, sales.seekerId),
-        eq(engagements.blueprintId, sales.blueprintId)
-      )
+      and(eq(engagements.seekerId, sales.seekerId), eqEngagementBlueprintToSales())
     )
     .where(eq(intakeBlueprints.earnerId, earnerId))
     .orderBy(desc(sales.createdAt))
@@ -1075,7 +1092,7 @@ export async function archiveBlueprint(blueprintId: string, earnerId: string) {
   const [row] = await db
     .update(intakeBlueprints)
     .set({ status: "archived" })
-    .where(and(eq(intakeBlueprints.id, blueprintId), eq(intakeBlueprints.earnerId, earnerId)))
+    .where(and(eqIntakeBlueprintId(blueprintId), eq(intakeBlueprints.earnerId, earnerId)))
     .returning();
   return row || null;
 }
@@ -1087,7 +1104,7 @@ export async function updateBlueprintPlaybookSections(
   await db
     .update(intakeBlueprints)
     .set({ playbookSections: sections })
-    .where(eq(intakeBlueprints.id, blueprintId));
+    .where(eqIntakeBlueprintId(blueprintId));
 }
 
 export async function createBlueprint(opts: {
@@ -2190,25 +2207,30 @@ export async function listAdminSales(opts: { limit?: number; offset?: number; pr
 
 export async function listAdminSubscriptions() {
   const rows = await db
-    .select({
-      profile: profiles,
-      entitlementCount: sql<number>`(
-        select count(*)::int from entitlements e where e.seeker_id = ${profiles.id}
-      )`,
-    })
+    .select()
     .from(profiles)
     .where(eq(profiles.subscriptionStatus, "plus_subscriber"))
     .orderBy(desc(profiles.updatedAt));
-  return rows.map((r) => ({
-    user_id: r.profile.id,
-    email: r.profile.email,
-    full_name: r.profile.fullName,
-    stripe_customer_id: r.profile.stripeCustomerId,
-    stripe_subscription_id: r.profile.stripeSubscriptionId,
-    subscription_period_end: r.profile.subscriptionPeriodEnd,
-    entitlements_count: r.entitlementCount,
-    updated_at: r.profile.updatedAt,
-  }));
+
+  const results = await Promise.all(
+    rows.map(async (profile) => {
+      const [countRow] = await db
+        .select({ count: count() })
+        .from(entitlements)
+        .where(eq(entitlements.seekerId, profile.id));
+      return {
+        user_id: profile.id,
+        email: profile.email,
+        full_name: profile.fullName,
+        stripe_customer_id: profile.stripeCustomerId,
+        stripe_subscription_id: profile.stripeSubscriptionId,
+        subscription_period_end: profile.subscriptionPeriodEnd,
+        entitlements_count: Number(countRow?.count ?? 0),
+        updated_at: profile.updatedAt,
+      };
+    })
+  );
+  return results;
 }
 
 export async function searchAdminUsers(q: string, limit = 50) {
