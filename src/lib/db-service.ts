@@ -354,7 +354,7 @@ export async function askBlueprintAi(
   action: 'summary' | 'chat' | 'cv_review' | 'interview_prep',
   message?: string,
   cvDraft?: string
-): Promise<{ text: string; workspace: BlueprintWorkspaceData }> {
+): Promise<{ text: string; workspace: BlueprintWorkspaceData; provider?: string }> {
   const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/ai`), {
     method: 'POST',
     headers: await requireAuthHeaders(),

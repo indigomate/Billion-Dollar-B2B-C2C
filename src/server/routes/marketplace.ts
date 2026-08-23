@@ -36,7 +36,7 @@ import {
   type ChecklistItem,
   type WorkspaceExtras,
 } from "../lib/data-plane";
-import { enqueueOrRunGemini, waitForGeminiResult } from "../lib/queue";
+import { runGeminiSync } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
 
 const router = Router();
@@ -441,8 +441,25 @@ ${cvDraft ? `\n**Draft excerpt reviewed:** ${cvDraft.slice(0, 400)}…` : "Paste
 3. What do you know about hiring norms in ${corridor}?
 
 **Your move:** Book a mock screen with your earner via Message earner.`;
-    default:
-      return `For **${title}** (${corridor}): ${message || "Focus on tailoring your application to corridor norms, highlighting transferable impact, and preparing for employer-specific interview loops. Message your earner for role-specific nuance."}`;
+    default: {
+      if (message?.trim()) {
+        return `**${title} (${corridor})**
+
+I'm temporarily running in offline mode, so I can't give a full AI answer right now. Here's how to keep moving:
+
+1. **Read the blueprint document** for employer-specific steps
+2. **Check Guidance from your earner** on the Overview tab
+3. **Message your earner** with your question — they know this corridor best
+
+**Your question:** "${message.slice(0, 300)}"
+
+**Quick pointers for ${company} in ${corridor}:**
+- Lead your CV with role-aligned impact metrics
+- Confirm work-authorization timeline early in outreach
+- Use the workspace checklist to track each application step`;
+      }
+      return `For **${title}** (${corridor}): Focus on tailoring your application to corridor norms, highlighting transferable impact, and preparing for employer-specific interview loops. Message your earner for role-specific nuance.`;
+    }
   }
 }
 
@@ -508,28 +525,19 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
 
     if (process.env.GEMINI_API_KEY) {
       const prompt = buildAiPrompt(act, blueprint, workspace, userMessage, cvDraft);
-      const result = await enqueueOrRunGemini({
+      const result = await runGeminiSync({
         type: "gemini_analyze",
         prompt,
         userId: uid,
       });
 
-      if (result.mode === "queued" && result.jobId) {
-        const waited = await waitForGeminiResult(result.jobId);
-        if (waited?.status === "done" && waited.text) {
-          replyText = waited.text;
-          provider = "gemini";
-        } else if (waited?.status === "failed") {
-          console.warn("[MARKET] Gemini job failed:", waited.error);
-          replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
-          provider = "fallback";
-        } else {
-          replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
-          provider = "fallback";
-        }
+      if (result.text) {
+        replyText = result.text;
+        provider = "gemini";
       } else {
-        replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
-        provider = result.text ? "gemini" : "fallback";
+        console.warn("[MARKET] Gemini sync failed:", result.error);
+        replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+        provider = "fallback";
       }
     } else {
       replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);

@@ -120,8 +120,8 @@ async function handleGeminiAnalyze(req: AuthenticatedRequest, res: Response) {
 router.post("/gemini/analyze", authenticateToken, handleGeminiAnalyze);
 router.post("/analyze", authenticateToken, handleGeminiAnalyze);
 
-router.get("/gemini/jobs/:jobId", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
-  const result = getGeminiJobResult(req.params.jobId);
+router.get("/gemini/jobs/:jobId", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  const result = await getGeminiJobResult(req.params.jobId);
   if (!result) return res.status(404).json({ error: "Job not found" });
   res.json(result);
 });

@@ -167,6 +167,7 @@ export function BlueprintWorkspace() {
   const [tab, setTab] = useState<TabId>("overview");
   const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiOffline, setAiOffline] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [messaging, setMessaging] = useState(false);
   const notesTimer = useRef<number | null>(null);
@@ -326,6 +327,7 @@ export function BlueprintWorkspace() {
         message,
         workspace?.extras.cv_draft
       );
+      setAiOffline(result.provider === "fallback");
       setWorkspace(result.workspace);
       if (action === "summary") setTab("playbook");
       if (action === "cv_review" || action === "interview_prep") setTab("ai");
@@ -916,6 +918,11 @@ export function BlueprintWorkspace() {
                     <Sparkles className="w-4 h-4 text-violet-600" />
                     Ask your AI guide
                   </h3>
+                  {aiOffline ? (
+                    <p className="text-[10px] text-amber-700 mt-1">
+                      AI is in offline mode — check earner guidance or message your earner for live help.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[280px]">
                   {workspace.ai_chat.map((msg, i) => (
