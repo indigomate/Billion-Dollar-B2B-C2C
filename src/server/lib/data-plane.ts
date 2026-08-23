@@ -1,5 +1,6 @@
 import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import crypto from "crypto";
 import { db } from "../../db/index";
 import {
   entitlements,
@@ -199,6 +200,18 @@ export async function grantBlueprintEntitlementPg(opts: {
         });
       }
     }
+    if (opts.earnerId && opts.earnerId !== "marketplace") {
+      try {
+        await ensureEngagementForBlueprint({
+          seekerId: opts.seekerId,
+          earnerId: opts.earnerId,
+          blueprintId: opts.blueprintId,
+          bookingType: "blueprint_purchase",
+        });
+      } catch (err) {
+        console.warn("[ENTITLEMENT] idempotent engagement skipped:", err);
+      }
+    }
     return { saleId: existingSale[0].id };
   }
 
@@ -236,6 +249,38 @@ export async function grantBlueprintEntitlementPg(opts: {
       referenceType: "sale",
       referenceId: sale.id,
     });
+  }
+
+  if (opts.earnerId && opts.earnerId !== "marketplace") {
+    try {
+      const engagement = await ensureEngagementForBlueprint({
+        seekerId: opts.seekerId,
+        earnerId: opts.earnerId,
+        blueprintId: opts.blueprintId,
+        bookingType: "blueprint_purchase",
+      });
+      const workspace = await getOrCreateBlueprintWorkspace(opts.seekerId, opts.blueprintId);
+      const welcome: EarnerGuidanceItem = {
+        id: crypto.randomUUID(),
+        message:
+          "Welcome! Start with Step 1: read the blueprint document, then message me with your top 3 questions about this corridor.",
+        pipeline_stage: "blueprint_ready",
+        at: new Date().toISOString(),
+        from_earner_id: opts.earnerId,
+      };
+      const extras = appendWorkspaceActivity(
+        {
+          ...workspace.extras,
+          engagement_id: engagement.id,
+          earner_guidance: [...workspace.extras.earner_guidance, welcome],
+        },
+        "purchase",
+        "Blueprint unlocked — earner guidance started"
+      );
+      await updateBlueprintWorkspace(opts.seekerId, opts.blueprintId, { extras });
+    } catch (err) {
+      console.warn("[ENTITLEMENT] auto-engagement skipped:", err);
+    }
   }
 
   return { saleId: sale.id };
@@ -290,6 +335,13 @@ export type WorkspaceDeadline = { id: string; title: string; due_date: string; d
 export type WorkspaceContact = { id: string; name: string; role: string; email: string; notes: string };
 export type WorkspaceDocLink = { id: string; label: string; url: string };
 export type WorkspaceActivity = { at: string; type: string; message: string };
+export type EarnerGuidanceItem = {
+  id: string;
+  message: string;
+  pipeline_stage?: string | null;
+  at: string;
+  from_earner_id: string;
+};
 
 export type ApplicationStatus =
   | "not_started"
@@ -309,6 +361,7 @@ export type WorkspaceExtras = {
   cv_draft: string;
   match_score: number | null;
   match_reasons: string[];
+  earner_guidance: EarnerGuidanceItem[];
 };
 
 const DEFAULT_EXTRAS: WorkspaceExtras = {
@@ -321,6 +374,7 @@ const DEFAULT_EXTRAS: WorkspaceExtras = {
   cv_draft: "",
   match_score: null,
   match_reasons: [],
+  earner_guidance: [],
 };
 
 const DEFAULT_CHECKLIST: ChecklistItem[] = [
@@ -344,6 +398,7 @@ function normalizeExtras(raw: unknown): WorkspaceExtras {
     cv_draft: o.cv_draft || "",
     match_score: o.match_score ?? null,
     match_reasons: Array.isArray(o.match_reasons) ? o.match_reasons : [],
+    earner_guidance: Array.isArray(o.earner_guidance) ? o.earner_guidance : [],
   };
 }
 
@@ -471,6 +526,170 @@ export async function listWorkspaceSummaries(seekerId: string) {
       updated_at: r.updatedAt,
     };
   });
+}
+
+const seekerProfile = alias(profiles, "seeker_profile");
+
+export async function listEarnerBuyers(earnerId: string) {
+  const rows = await db
+    .select({
+      sale: sales,
+      seekerName: seekerProfile.fullName,
+      seekerEmail: seekerProfile.email,
+      blueprint: intakeBlueprints,
+      workspace: blueprintWorkspaces,
+      engagement: engagements,
+    })
+    .from(sales)
+    .innerJoin(intakeBlueprints, eq(sales.blueprintId, intakeBlueprints.id))
+    .innerJoin(seekerProfile, eq(sales.seekerId, seekerProfile.id))
+    .leftJoin(
+      blueprintWorkspaces,
+      and(
+        eq(blueprintWorkspaces.seekerId, sales.seekerId),
+        eq(blueprintWorkspaces.blueprintId, sales.blueprintId)
+      )
+    )
+    .leftJoin(
+      engagements,
+      and(
+        eq(engagements.seekerId, sales.seekerId),
+        eq(engagements.blueprintId, sales.blueprintId)
+      )
+    )
+    .where(eq(intakeBlueprints.earnerId, earnerId))
+    .orderBy(desc(sales.createdAt))
+    .limit(200);
+
+  return rows.map((r) => {
+    const checklist = (Array.isArray(r.workspace?.checklist) ? r.workspace!.checklist : []) as ChecklistItem[];
+    const extras = normalizeExtras(r.workspace?.extras);
+    return {
+      sale_id: r.sale.id,
+      seeker_id: r.sale.seekerId,
+      seeker_name: r.seekerName || "Seeker",
+      seeker_email: r.seekerEmail,
+      blueprint_id: r.sale.blueprintId,
+      blueprint_title: r.blueprint.title || r.blueprint.roleTitle,
+      destination_country: r.blueprint.targetCountry,
+      amount: r.sale.amount,
+      purchased_at: r.sale.createdAt,
+      progress_percent: calcProgress(checklist),
+      application_status: extras.application_status,
+      workspace_opened: Boolean(r.workspace?.id),
+      pipeline_stage: r.engagement?.pipelineStage || "blueprint_ready",
+      engagement_id: r.engagement?.id || extras.engagement_id,
+      cv_draft_length: extras.cv_draft?.length || 0,
+      guidance_count: extras.earner_guidance.length,
+      last_activity: extras.activity[extras.activity.length - 1]?.at || null,
+    };
+  });
+}
+
+export async function getEarnerBuyerDetail(
+  earnerId: string,
+  seekerId: string,
+  blueprintId: string
+) {
+  const blueprint = await getBlueprintById(blueprintId);
+  if (!blueprint || blueprint.earnerId !== earnerId) return null;
+
+  const owned = await seekerHasBlueprintEntitlement(seekerId, blueprintId);
+  if (!owned) return null;
+
+  const [seeker] = await db.select().from(profiles).where(eq(profiles.id, seekerId)).limit(1);
+  const workspace = await getOrCreateBlueprintWorkspace(seekerId, blueprintId);
+  const engagement = await getEngagementForBlueprint(seekerId, blueprintId);
+
+  return {
+    seeker: seeker
+      ? { id: seeker.id, full_name: seeker.fullName, email: seeker.email }
+      : { id: seekerId, full_name: "Seeker", email: null },
+    blueprint: {
+      id: blueprint.id,
+      title: blueprint.title,
+      role_title: blueprint.roleTitle,
+      target_country: blueprint.targetCountry,
+      company_name: blueprint.companyName,
+    },
+    workspace,
+    engagement: engagement
+      ? {
+          id: engagement.id,
+          pipeline_stage: engagement.pipelineStage,
+          status: engagement.status,
+          created_at: engagement.createdAt,
+        }
+      : null,
+  };
+}
+
+export async function pushEarnerGuidance(opts: {
+  earnerId: string;
+  seekerId: string;
+  blueprintId: string;
+  message: string;
+  pipelineStage?: string;
+  checklistItem?: string;
+}) {
+  const blueprint = await getBlueprintById(opts.blueprintId);
+  if (!blueprint || blueprint.earnerId !== opts.earnerId) {
+    throw new Error("Blueprint not found or not owned by earner");
+  }
+  const owned = await seekerHasBlueprintEntitlement(opts.seekerId, opts.blueprintId);
+  if (!owned) throw new Error("Seeker has not unlocked this blueprint");
+
+  let workspace = await getOrCreateBlueprintWorkspace(opts.seekerId, opts.blueprintId);
+  const item: EarnerGuidanceItem = {
+    id: crypto.randomUUID(),
+    message: opts.message.slice(0, 2000),
+    pipeline_stage: opts.pipelineStage || null,
+    at: new Date().toISOString(),
+    from_earner_id: opts.earnerId,
+  };
+
+  let checklist = workspace.checklist;
+  if (opts.checklistItem) {
+    checklist = [
+      ...checklist,
+      {
+        id: crypto.randomUUID(),
+        text: opts.checklistItem.slice(0, 500),
+        done: false,
+      },
+    ];
+  }
+
+  let extras = appendWorkspaceActivity(
+    {
+      ...workspace.extras,
+      earner_guidance: [...workspace.extras.earner_guidance, item],
+    },
+    "earner_guidance",
+    "New guidance from your earner"
+  );
+
+  if (opts.pipelineStage && workspace.extras.engagement_id) {
+    await updateEngagementMilestone(workspace.extras.engagement_id, {
+      pipelineStage: opts.pipelineStage,
+    });
+  } else if (opts.pipelineStage) {
+    const eng = await ensureEngagementForBlueprint({
+      seekerId: opts.seekerId,
+      earnerId: opts.earnerId,
+      blueprintId: opts.blueprintId,
+    });
+    await updateEngagementMilestone(eng.id, { pipelineStage: opts.pipelineStage });
+    extras = { ...extras, engagement_id: eng.id };
+  }
+
+  workspace =
+    (await updateBlueprintWorkspace(opts.seekerId, opts.blueprintId, {
+      extras,
+      checklist,
+    })) || workspace;
+
+  return { guidance: item, workspace };
 }
 
 export async function updateBlueprintWorkspace(

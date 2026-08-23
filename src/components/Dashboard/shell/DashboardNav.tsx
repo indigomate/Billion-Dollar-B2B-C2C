@@ -42,6 +42,7 @@ function navForRole(role: DashboardRole, isAdmin: boolean): NavItem[] {
     return [
       { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
       { to: "/dashboard/blueprints", label: "My Blueprints", icon: Compass },
+      { to: "/dashboard/seekers", label: "Guide Seekers", icon: Users },
       { to: "/dashboard/queue", label: "Consultations", icon: Calendar },
       messages,
       { to: "/dashboard/payouts", label: "Payouts", icon: DollarSign },

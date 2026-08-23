@@ -10,17 +10,20 @@ import {
   ensureEngagementForBlueprint,
   ensureProfileStub,
   getBlueprintById,
+  getEarnerBuyerDetail,
   getEarnerEarningsSummary,
   getEngagementById,
   getEngagementForBlueprint,
   getOrCreateBlueprintWorkspace,
   getProfileById,
   listActiveBlueprints,
+  listEarnerBuyers,
   listEngagementsForUser,
   listEntitlementsDetailed,
   listPublicEarners,
   listSavedBlueprints,
   listWorkspaceSummaries,
+  pushEarnerGuidance,
   releaseEscrowForEngagement,
   saveBlueprint,
   seekerHasBlueprintEntitlement,
@@ -33,7 +36,7 @@ import {
   type ChecklistItem,
   type WorkspaceExtras,
 } from "../lib/data-plane";
-import { enqueueOrRunGemini } from "../lib/queue";
+import { enqueueOrRunGemini, waitForGeminiResult } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
 
 const router = Router();
@@ -368,6 +371,7 @@ router.patch(
           cv_draft: extras.cv_draft !== undefined ? String(extras.cv_draft).slice(0, 12000) : current.cv_draft,
           match_score: current.match_score,
           match_reasons: current.match_reasons,
+          earner_guidance: current.earner_guidance,
         };
         patch.extras = merged;
       }
@@ -509,8 +513,24 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
         prompt,
         userId: uid,
       });
-      replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
-      provider = result.mode === "queued" ? "gemini_queued" : "gemini";
+
+      if (result.mode === "queued" && result.jobId) {
+        const waited = await waitForGeminiResult(result.jobId);
+        if (waited?.status === "done" && waited.text) {
+          replyText = waited.text;
+          provider = "gemini";
+        } else if (waited?.status === "failed") {
+          console.warn("[MARKET] Gemini job failed:", waited.error);
+          replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+          provider = "fallback";
+        } else {
+          replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+          provider = "fallback";
+        }
+      } else {
+        replyText = result.text || buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+        provider = result.text ? "gemini" : "fallback";
+      }
     } else {
       replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
     }
@@ -923,6 +943,73 @@ router.get("/earners", authenticateToken, async (req: AuthenticatedRequest, res:
   } catch (err: any) {
     console.error("[MARKET] list earners failed:", err);
     res.status(500).json({ error: err?.message || "Failed to list earners" });
+  }
+});
+
+router.get("/earner/buyers", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const profile = await getProfileById(uid);
+    if (!profile || profile.accountType !== "earner") {
+      return res.status(403).json({ error: "Buyers list is for earners only" });
+    }
+    const buyers = await listEarnerBuyers(uid);
+    res.json({ buyers, pipeline_stages: PIPELINE_STAGES });
+  } catch (err: any) {
+    console.error("[MARKET] earner buyers failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to list buyers" });
+  }
+});
+
+router.get(
+  "/earner/buyers/:seekerId/:blueprintId",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+      const profile = await getProfileById(uid);
+      if (!profile || profile.accountType !== "earner") {
+        return res.status(403).json({ error: "Buyer detail is for earners only" });
+      }
+      const detail = await getEarnerBuyerDetail(uid, req.params.seekerId, req.params.blueprintId);
+      if (!detail) return res.status(404).json({ error: "Buyer or blueprint not found" });
+      res.json({ ...detail, pipeline_stages: PIPELINE_STAGES });
+    } catch (err: any) {
+      console.error("[MARKET] earner buyer detail failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to load buyer" });
+    }
+  }
+);
+
+router.post("/earner/guidance", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const profile = await getProfileById(uid);
+    if (!profile || profile.accountType !== "earner") {
+      return res.status(403).json({ error: "Guidance is for earners only" });
+    }
+    const { seeker_id, blueprint_id, message, pipeline_stage, checklist_item } = req.body || {};
+    if (!seeker_id || !blueprint_id || !message) {
+      return res.status(400).json({ error: "seeker_id, blueprint_id, and message are required" });
+    }
+    if (pipeline_stage && !PIPELINE_STAGES.includes(pipeline_stage)) {
+      return res.status(400).json({ error: `Invalid pipeline_stage` });
+    }
+    const result = await pushEarnerGuidance({
+      earnerId: uid,
+      seekerId: String(seeker_id),
+      blueprintId: String(blueprint_id),
+      message: String(message),
+      pipelineStage: pipeline_stage ? String(pipeline_stage) : undefined,
+      checklistItem: checklist_item ? String(checklist_item) : undefined,
+    });
+    res.status(201).json(result);
+  } catch (err: any) {
+    console.error("[MARKET] push guidance failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to send guidance" });
   }
 });
 

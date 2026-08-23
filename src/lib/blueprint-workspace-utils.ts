@@ -24,6 +24,80 @@ export const PIPELINE_STAGE_LABELS: Record<string, string> = {
   visa_approved: "Visa approved",
 };
 
+/** Suggested earner actions per pipeline stage — drives the seeker guidance UI. */
+export const EARNER_STAGE_PLAYBOOK: Record<
+  string,
+  { title: string; actions: string[]; templates: string[] }
+> = {
+  corridor_match: {
+    title: "Corridor match",
+    actions: [
+      "Confirm seeker's target role and corridor fit",
+      "Share 2–3 employer-specific tips from your experience",
+    ],
+    templates: [
+      "Great match for this corridor. Let's start by reviewing the blueprint doc together — message me your background.",
+      "Before we proceed, confirm your work authorization timeline for this destination.",
+    ],
+  },
+  one_on_one_call: {
+    title: "1-on-1 call",
+    actions: ["Schedule intro call", "Clarify seeker's gaps vs. role requirements"],
+    templates: [
+      "Let's book a 30-min intro call. Share your availability and top 3 questions.",
+      "I've reviewed your profile — let's discuss which parts of the blueprint to prioritize first.",
+    ],
+  },
+  blueprint_ready: {
+    title: "Blueprint ready",
+    actions: [
+      "Ensure seeker read the full document",
+      "Assign CV tailoring task",
+    ],
+    templates: [
+      "Step 1: Read the blueprint end-to-end. Step 2: Paste your CV draft in the workspace for feedback.",
+      "Focus on tailoring your headline to match the role title in this blueprint.",
+    ],
+  },
+  application_submitted: {
+    title: "Application submitted",
+    actions: ["Review submitted materials", "Prepare for recruiter follow-up"],
+    templates: [
+      "Share your application confirmation and recruiter contact — I'll advise on follow-up timing.",
+      "While waiting, complete the interview prep pack in your AI tools tab.",
+    ],
+  },
+  interviewing: {
+    title: "Interviewing",
+    actions: ["Run mock interview", "Debrief after each round"],
+    templates: [
+      "Book a mock screen with me before your first interview loop.",
+      "Send me the interview format (technical/HR) and I'll share employer-specific questions.",
+    ],
+  },
+  offer: {
+    title: "Offer",
+    actions: ["Review offer terms", "Discuss negotiation and start date"],
+    templates: [
+      "Congratulations! Share the offer letter (redacted) and we'll review compensation vs. corridor norms.",
+    ],
+  },
+  visa_filed: {
+    title: "Visa filed",
+    actions: ["Confirm document checklist", "Timeline expectations"],
+    templates: [
+      "Visa stage: ensure you have certified copies of degree and employment letters ready.",
+    ],
+  },
+  visa_approved: {
+    title: "Visa approved",
+    actions: ["Celebrate milestone", "Share relocation checklist"],
+    templates: [
+      "Visa approved — amazing work! Let's finalize relocation logistics and first-week onboarding tips.",
+    ],
+  },
+};
+
 export function exportWorkspaceMarkdown(
   title: string,
   workspace: BlueprintWorkspaceData,

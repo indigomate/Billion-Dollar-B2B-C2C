@@ -208,5 +208,21 @@ export function getGeminiJobResult(jobId: string) {
   return geminiResults.get(jobId) || null;
 }
 
+/** Poll until a queued Gemini job finishes (used by sync blueprint AI routes). */
+export async function waitForGeminiResult(
+  jobId: string,
+  maxWaitMs = 45000
+): Promise<{ status: string; text?: string; error?: string } | null> {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    const result = getGeminiJobResult(jobId);
+    if (result?.status === "done" || result?.status === "failed") {
+      return result;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return getGeminiJobResult(jobId);
+}
+
 // Touch Redis so tree-shaking keeps the module side effects clear
 void getRedis;
