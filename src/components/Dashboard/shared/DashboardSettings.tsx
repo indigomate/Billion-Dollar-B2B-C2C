@@ -3,6 +3,10 @@ import { useAuth } from "../../../hooks/useAuth";
 import { AccountSettings } from "../AccountSettings";
 import { PageHeader } from "../shell/ui";
 import { ORIGIN_COUNTRIES, DESTINATION_COUNTRIES } from "../../../data/countries";
+import {
+  cancelPathwaySubscription,
+  startPathwaySubscriptionCheckout,
+} from "../../../lib/db-service";
 
 const PREFS_KEY = "hidi_dashboard_prefs";
 
@@ -39,13 +43,30 @@ export function DashboardSettings() {
   const [destination, setDestination] = useState(String(od.destination_country || ""));
   const [targetRole, setTargetRole] = useState(String(od.target_role || ""));
   const [bio, setBio] = useState(String(od.bio || ""));
+  const [consultationRate, setConsultationRate] = useState(
+    profile?.consultation_rate_cents != null
+      ? String((profile.consultation_rate_cents as number) / 100)
+      : ""
+  );
+  const [schedulingUrl, setSchedulingUrl] = useState(String(profile?.scheduling_url || ""));
   const [prefs, setPrefs] = useState<DashboardPrefs>(DEFAULT_PREFS);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [subBusy, setSubBusy] = useState(false);
+  const isPlus = profile?.subscription_status === "plus_subscriber";
 
   useEffect(() => {
     setPrefs(loadPrefs());
   }, []);
+
+  useEffect(() => {
+    setConsultationRate(
+      profile?.consultation_rate_cents != null
+        ? String((profile.consultation_rate_cents as number) / 100)
+        : ""
+    );
+    setSchedulingUrl(String(profile?.scheduling_url || ""));
+  }, [profile?.consultation_rate_cents, profile?.scheduling_url]);
 
   const savePrefs = (next: DashboardPrefs) => {
     setPrefs(next);
@@ -59,6 +80,11 @@ export function DashboardSettings() {
     setSaving(true);
     setMessage(null);
     try {
+      const rateDollars = consultationRate.trim() ? Number(consultationRate) : null;
+      const rateCents =
+        rateDollars != null && !Number.isNaN(rateDollars) && rateDollars > 0
+          ? Math.round(rateDollars * 100)
+          : null;
       await updateProfile({
         fullName: fullName.trim() || profile?.fullName,
         current_company: company.trim() || undefined,
@@ -69,6 +95,12 @@ export function DashboardSettings() {
           target_role: targetRole.trim() || od.target_role,
           bio: bio.trim() || od.bio,
         },
+        ...(profile?.role === "earner"
+          ? {
+              consultation_rate_cents: rateCents,
+              scheduling_url: schedulingUrl.trim() || null,
+            }
+          : {}),
       });
       await refreshProfile();
       setMessage("Profile updated.");
@@ -142,6 +174,29 @@ export function DashboardSettings() {
             ))}
           </select>
         </div>
+        {profile?.role === "earner" ? (
+          <div className="pt-3 border-t border-gray-100 space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">Consultation settings</h3>
+            <p className="text-xs text-gray-500">
+              Set an optional session rate (leave blank for free bookings) and your scheduling link.
+            </p>
+            <input
+              value={consultationRate}
+              onChange={(e) => setConsultationRate(e.target.value)}
+              placeholder="Session rate USD (optional, e.g. 49)"
+              type="number"
+              min={0}
+              step={1}
+              className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            />
+            <input
+              value={schedulingUrl}
+              onChange={(e) => setSchedulingUrl(e.target.value)}
+              placeholder="Scheduling URL (Calendly, Google Meet, etc.)"
+              className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            />
+          </div>
+        ) : null}
         {message ? <p className="text-sm text-[var(--hidi-teal)] font-medium">{message}</p> : null}
         <button
           type="submit"
@@ -151,6 +206,61 @@ export function DashboardSettings() {
           {saving ? "Saving…" : "Save profile"}
         </button>
       </form>
+
+      {profile?.role === "seeker" ? (
+        <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-6 max-w-xl space-y-3">
+          <h2 className="text-lg font-display">Pathway Subscription</h2>
+          <p className="text-xs text-gray-500">
+            Unlimited blueprints, priority matching, legal directory, and pipeline milestone alerts ($79/mo).
+          </p>
+          {isPlus ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+                Active subscriber
+              </span>
+              <button
+                type="button"
+                disabled={subBusy}
+                onClick={async () => {
+                  setSubBusy(true);
+                  setMessage(null);
+                  try {
+                    await cancelPathwaySubscription();
+                    setMessage("Subscription will cancel at period end (or immediately if no Stripe sub on file).");
+                  } catch {
+                    setMessage("Could not cancel subscription.");
+                  } finally {
+                    setSubBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl border border-red-200 text-red-700 text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {subBusy ? "Cancelling…" : "Cancel subscription"}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={subBusy}
+              onClick={async () => {
+                setSubBusy(true);
+                try {
+                  const result = await startPathwaySubscriptionCheckout();
+                  if (result.checkoutUrl) window.location.href = result.checkoutUrl;
+                  else setMessage("Sandbox subscription activated.");
+                } catch {
+                  setMessage("Checkout could not start.");
+                } finally {
+                  setSubBusy(false);
+                }
+              }}
+              className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {subBusy ? "Starting checkout…" : "Subscribe — $79/mo"}
+            </button>
+          )}
+        </section>
+      ) : null}
 
       <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-6 max-w-xl space-y-4">
         <h2 className="text-lg font-display">Dashboard preferences</h2>

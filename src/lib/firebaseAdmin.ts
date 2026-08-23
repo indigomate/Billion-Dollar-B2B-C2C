@@ -68,9 +68,14 @@ export async function grantBlueprintEntitlement(opts: {
 
 export async function setSubscriptionStatus(
   uid: string,
-  status: "free" | "plus_subscriber"
+  status: "free" | "plus_subscriber",
+  opts?: {
+    stripeCustomerId?: string;
+    stripeSubscriptionId?: string;
+    subscriptionPeriodEnd?: Date | null;
+  }
 ): Promise<void> {
-  await setSubscriptionStatusPg(uid, status);
+  await setSubscriptionStatusPg(uid, status, opts);
 }
 
 export async function verifyIdTokenAdmin(token: string): Promise<DecodedIdToken | null> {

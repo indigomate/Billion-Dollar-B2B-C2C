@@ -47,7 +47,7 @@ router.post("/conversations", authenticateToken, async (req: AuthenticatedReques
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
-    const { other_user_id, subject } = req.body || {};
+    const { other_user_id, subject, blueprint_id, context_label } = req.body || {};
     if (!other_user_id || other_user_id === uid) {
       return res.status(400).json({ error: "other_user_id is required" });
     }
@@ -66,10 +66,14 @@ router.post("/conversations", authenticateToken, async (req: AuthenticatedReques
       userId: uid,
       otherUserId: String(other_user_id),
       subject,
+      blueprintId: blueprint_id ? String(blueprint_id) : undefined,
+      contextLabel: context_label ? String(context_label) : undefined,
     });
     res.status(201).json({
       id: row.id,
       subject: row.subject,
+      blueprint_id: row.blueprintId,
+      context_label: row.contextLabel,
       other_user: { id: other.id, full_name: other.fullName, role: other.accountType },
     });
   } catch (err: any) {

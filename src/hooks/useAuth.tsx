@@ -62,6 +62,8 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
     current_company: data.current_company,
     profile_verified: data.profile_verified,
     success_score: data.success_score,
+    consultation_rate_cents: data.consultation_rate_cents ?? null,
+    scheduling_url: data.scheduling_url ?? null,
   };
 }
 
@@ -88,6 +90,8 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
     unlocked_blueprints: data.unlocked_blueprints || [],
     subscription_status: data.subscription_status || "free",
     current_company: data.current_company,
+    consultation_rate_cents: data.consultation_rate_cents ?? null,
+    scheduling_url: data.scheduling_url ?? null,
   };
 }
 

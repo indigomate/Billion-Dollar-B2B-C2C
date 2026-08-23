@@ -1,5 +1,5 @@
 import React from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { DashboardShell } from "./shell/DashboardShell";
@@ -54,6 +54,11 @@ function RoleGuard({
   return <>{children}</>;
 }
 
+function LibraryWorkspaceRedirect() {
+  const { blueprintId } = useParams<{ blueprintId: string }>();
+  return <Navigate to={`/dashboard/library/${blueprintId}/overview`} replace />;
+}
+
 /** Nested dashboard routes — mounted at /dashboard/* */
 export function DashboardRoutes() {
   return (
@@ -96,6 +101,14 @@ export function DashboardRoutes() {
         />
         <Route
           path="library/:blueprintId"
+          element={
+            <RoleGuard allow={["seeker"]}>
+              <LibraryWorkspaceRedirect />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="library/:blueprintId/:tab"
           element={
             <RoleGuard allow={["seeker"]}>
               <BlueprintWorkspace />

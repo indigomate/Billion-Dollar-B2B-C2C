@@ -6,6 +6,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { DashboardNav, DashboardRole } from "./DashboardNav";
 import { getApiUrl } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
+import { startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
 
 export function DashboardShell() {
   const { profile, isReady, refreshProfile } = useAuth();
@@ -42,6 +43,10 @@ export function DashboardShell() {
             setPurchaseNote(
               `Top-up confirmed — $${(Number(data.credited_cents || 0) / 100).toFixed(2)} added to your wallet.`
             );
+          } else if (res.ok && data?.productType === "subscription") {
+            setPurchaseNote("Pathway Subscription active — unlimited blueprints unlocked.");
+          } else if (res.ok && data?.productType === "insider_session") {
+            setPurchaseNote("Insider Session booked — check Consultations for your pipeline.");
           } else {
             setPurchaseNote(
               res.ok
@@ -64,6 +69,40 @@ export function DashboardShell() {
       cancelled = true;
     };
   }, [searchParams, setSearchParams, refreshProfile]);
+
+  useEffect(() => {
+    const plan = searchParams.get("plan");
+    if (!plan || !isReady || !profile || profile.role !== "seeker") return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        if (plan === "pathway_subscription") {
+          const result = await startPathwaySubscriptionCheckout();
+          if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
+        } else if (plan === "insider_session") {
+          const result = await startProductCheckout({
+            blueprintId: "insider_session",
+            blueprintTitle: "Insider Session",
+            amount: 119,
+            productType: "insider_session",
+          });
+          if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
+        } else if (plan === "blueprint_unlock") {
+          if (!cancelled) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("plan");
+            setSearchParams(next, { replace: true });
+          }
+        }
+      } catch {
+        /* user can retry from marketplace */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, isReady, profile]);
 
   return (
     <div className="min-h-[100dvh] flex bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
@@ -89,10 +128,10 @@ export function DashboardShell() {
             {!isReady
               ? "Loading…"
               : role === "earner"
-                ? "Earner workspace"
+                ? "EARNER WORKSPACE"
                 : role === "legal_partner"
-                  ? "Partner workspace"
-                  : "Seeker workspace"}
+                  ? "PARTNER WORKSPACE"
+                  : "SEEKER WORKSPACE"}
           </span>
         </header>
 

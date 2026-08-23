@@ -34,6 +34,13 @@ export const profiles = pgTable(
     onboardingData: jsonb('onboarding_data'),
     /** Stripe Connect Express account id for earner payouts */
     stripeConnectAccountId: text('stripe_connect_account_id'),
+    /** Optional consultation fee in cents (null = free booking) */
+    consultationRateCents: integer('consultation_rate_cents'),
+    /** Earner scheduling link (Calendly, Google Meet, etc.) */
+    schedulingUrl: text('scheduling_url'),
+    stripeCustomerId: text('stripe_customer_id'),
+    stripeSubscriptionId: text('stripe_subscription_id'),
+    subscriptionPeriodEnd: timestamp('subscription_period_end', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [index('profiles_account_type_idx').on(t.accountType)]
@@ -54,6 +61,10 @@ export const intakeBlueprints = pgTable(
     roleTitle: text('role_title'),
     sponsorshipRequired: boolean('sponsorship_required').default(false),
     documentUrl: text('document_url'),
+    /** Cached parsed playbook sections from blueprint document */
+    playbookSections: jsonb('playbook_sections').default([]),
+    /** Cached document text for AI (truncated) */
+    documentText: text('document_text'),
     isAnonymized: boolean('is_anonymized').default(true),
     tokenPrice: numeric('token_price', { precision: 10, scale: 2 }).default('0.00'),
     status: text('status').notNull().default('active'), // active | archived | pending
@@ -88,6 +99,8 @@ export const engagements = pgTable(
     grossBooking: numeric('gross_booking', { precision: 10, scale: 2 }).default('0.00'),
     transactionFee: numeric('transaction_fee', { precision: 10, scale: 2 }).default('0.00'),
     platformTakeRate: numeric('platform_take_rate', { precision: 10, scale: 2 }).default('0.00'),
+    saleId: uuid('sale_id').references(() => sales.id),
+    actionPlan: text('action_plan'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [
@@ -200,12 +213,15 @@ export const conversations = pgTable(
       .references(() => profiles.id)
       .notNull(),
     subject: text('subject'),
+    blueprintId: uuid('blueprint_id').references(() => intakeBlueprints.id),
+    contextLabel: text('context_label'),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }).defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [
     index('conversations_participant_a_idx').on(t.participantA),
     index('conversations_participant_b_idx').on(t.participantB),
+    index('conversations_blueprint_id_idx').on(t.blueprintId),
     uniqueIndex('conversations_pair_uidx').on(t.participantA, t.participantB),
   ]
 );
@@ -338,3 +354,34 @@ export const processedWebhookEvents = pgTable('processed_webhook_events', {
   eventType: text('event_type'),
   processedAt: timestamp('processed_at', { withTimezone: true }).defaultNow(),
 });
+
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actorEmail: text('actor_email').notNull(),
+    action: text('action').notNull(),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    metadata: jsonb('metadata').default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('admin_audit_log_created_at_idx').on(t.createdAt)]
+);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id')
+      .references(() => profiles.id)
+      .notNull(),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    body: text('body'),
+    read: boolean('read').default(false),
+    metadata: jsonb('metadata').default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index('notifications_user_id_idx').on(t.userId)]
+);

@@ -10,6 +10,7 @@ import {
   listPayoutRequests,
   setStripeConnectAccountId,
   updatePayoutRequestStatus,
+  logAdminAction,
 } from "../lib/data-plane";
 
 const router = Router();
@@ -279,6 +280,13 @@ router.patch("/admin/:id", requireAdmin, async (req: AuthenticatedRequest, res: 
     }
 
     const row = await updatePayoutRequestStatus(existing.id, { status, notes });
+    await logAdminAction({
+      actorEmail: String(req.user?.email || "admin@hidijobs.com"),
+      action: `payout_${status}`,
+      targetType: "payout",
+      targetId: existing.id,
+      metadata: { notes, force_transfer: Boolean(force_transfer) },
+    });
     res.json({
       id: row!.id,
       status: row!.status,

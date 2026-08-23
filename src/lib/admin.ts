@@ -1,21 +1,21 @@
 /**
  * Shared admin email allowlist helpers.
  * Server: ADMIN_EMAILS / VITE_ADMIN_EMAILS from process.env
- * Client: pass VITE_ADMIN_EMAILS at build time via define, or fallback list
+ * Client: VITE_ADMIN_EMAILS injected at build time via Vite define
  */
 const FALLBACK_ADMINS = "judymissi@gmail.com,tjsgamerspro1@gmail.com";
 
+function isProductionBuild(): boolean {
+  return typeof process !== "undefined" && process.env?.NODE_ENV === "production";
+}
+
 export function getAdminEmails(): string[] {
-  const fromProcess =
+  const raw =
     (typeof process !== "undefined" &&
       (process.env?.ADMIN_EMAILS || process.env?.VITE_ADMIN_EMAILS)) ||
-    "";
+    (isProductionBuild() ? "" : FALLBACK_ADMINS);
 
-  // Browser builds: Vite replaces this string literal when present in source of client modules.
-  // Keep a soft fallback so local/dev still works without env.
-  const raw = String(fromProcess || FALLBACK_ADMINS);
-
-  return raw
+  return String(raw)
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);

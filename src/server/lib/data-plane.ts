@@ -1,6 +1,9 @@
 import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import crypto from "crypto";
+import { calcWeightedProgress } from "../../lib/workspace-progress";
+import type { ProgressBreakdown } from "../../lib/workspace-types";
+import { resolveLegalChecklist } from "../../lib/legal-pathways";
 import { db } from "../../db/index";
 import {
   entitlements,
@@ -19,6 +22,8 @@ import {
   walletLedger,
   conversations,
   chatMessages,
+  adminAuditLog,
+  notifications,
 } from "../../db/schema";
 
 export const PIPELINE_STAGES = [
@@ -90,6 +95,8 @@ export async function upsertProfile(
     currentCompany?: string | null;
     isFirstTimeOnboarding?: boolean;
     onboardingData?: unknown;
+    consultationRateCents?: number | null;
+    schedulingUrl?: string | null;
   }
 ) {
   const existing = await getProfileById(id);
@@ -104,6 +111,8 @@ export async function upsertProfile(
         currentCompany: data.currentCompany ?? null,
         isFirstTimeOnboarding: data.isFirstTimeOnboarding ?? true,
         onboardingData: data.onboardingData ?? null,
+        consultationRateCents: data.consultationRateCents ?? null,
+        schedulingUrl: data.schedulingUrl ?? null,
       })
       .returning();
     return created;
@@ -121,6 +130,12 @@ export async function upsertProfile(
           ? data.isFirstTimeOnboarding
           : existing.isFirstTimeOnboarding,
       onboardingData: data.onboardingData !== undefined ? data.onboardingData : existing.onboardingData,
+      consultationRateCents:
+        data.consultationRateCents !== undefined
+          ? data.consultationRateCents
+          : existing.consultationRateCents,
+      schedulingUrl:
+        data.schedulingUrl !== undefined ? data.schedulingUrl : existing.schedulingUrl,
       updatedAt: new Date(),
     })
     .where(eq(profiles.id, id))
@@ -130,12 +145,27 @@ export async function upsertProfile(
 
 export async function setSubscriptionStatusPg(
   uid: string,
-  status: "free" | "plus_subscriber"
+  status: "free" | "plus_subscriber",
+  opts?: {
+    stripeCustomerId?: string;
+    stripeSubscriptionId?: string;
+    subscriptionPeriodEnd?: Date | null;
+  }
 ): Promise<void> {
   await ensureProfileStub({ id: uid, email: `${uid}@hidijobs.local`, fullName: "HIDI User" });
   await db
     .update(profiles)
-    .set({ subscriptionStatus: status, updatedAt: new Date() })
+    .set({
+      subscriptionStatus: status,
+      ...(opts?.stripeCustomerId !== undefined ? { stripeCustomerId: opts.stripeCustomerId } : {}),
+      ...(opts?.stripeSubscriptionId !== undefined
+        ? { stripeSubscriptionId: opts.stripeSubscriptionId }
+        : {}),
+      ...(opts?.subscriptionPeriodEnd !== undefined
+        ? { subscriptionPeriodEnd: opts.subscriptionPeriodEnd }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(profiles.id, uid));
 }
 
@@ -298,12 +328,21 @@ export async function seekerHasBlueprintEntitlement(
   seekerId: string,
   blueprintId: string
 ): Promise<boolean> {
+  if (await seekerHasPlusSubscription(seekerId)) return true;
+
   const [row] = await db
     .select({ id: entitlements.id })
     .from(entitlements)
     .where(and(eq(entitlements.seekerId, seekerId), eq(entitlements.blueprintId, blueprintId)))
     .limit(1);
   return Boolean(row);
+}
+
+export async function seekerHasPlusSubscription(seekerId: string): Promise<boolean> {
+  const profile = await getProfileById(seekerId);
+  if (!profile || profile.subscriptionStatus !== "plus_subscriber") return false;
+  if (profile.subscriptionPeriodEnd && profile.subscriptionPeriodEnd < new Date()) return false;
+  return true;
 }
 
 export async function getBlueprintById(blueprintId: string) {
@@ -331,9 +370,20 @@ export async function getBlueprintById(blueprintId: string) {
 
 export type ChecklistItem = { id: string; text: string; done: boolean; due_date?: string | null };
 export type AiChatMessage = { role: "user" | "assistant"; content: string; at: string };
-export type WorkspaceDeadline = { id: string; title: string; due_date: string; done: boolean };
+export type WorkspaceDeadline = {
+  id: string;
+  title: string;
+  due_date: string;
+  done: boolean;
+  track?: "application" | "legal" | "interview";
+};
 export type WorkspaceContact = { id: string; name: string; role: string; email: string; notes: string };
-export type WorkspaceDocLink = { id: string; label: string; url: string };
+export type WorkspaceDocLink = {
+  id: string;
+  label: string;
+  url: string;
+  category?: "cv" | "cover_letter" | "legal" | "offer" | "other";
+};
 export type WorkspaceActivity = { at: string; type: string; message: string };
 export type EarnerGuidanceItem = {
   id: string;
@@ -362,6 +412,18 @@ export type WorkspaceExtras = {
   match_score: number | null;
   match_reasons: string[];
   earner_guidance: EarnerGuidanceItem[];
+  guidance_read_ids: string[];
+  last_active_tab: string | null;
+  coach_marks_dismissed: boolean;
+  match_computed_at: string | null;
+  onboarding_hash: string | null;
+  work_auth_status?: "unknown" | "eu_citizen" | "authorized" | "needs_permit";
+  legal_checklist?: { id: string; label: string; done: boolean; doc_type?: string }[];
+  legal_milestone?: "not_started" | "assessing" | "docs_gathered" | "filed" | "approved";
+  counsel_inquiry_id?: string | null;
+  legal_disclaimer_ack_at?: string | null;
+  playbook_sections_done?: string[];
+  pinned_notes?: string[];
 };
 
 const DEFAULT_EXTRAS: WorkspaceExtras = {
@@ -375,6 +437,18 @@ const DEFAULT_EXTRAS: WorkspaceExtras = {
   match_score: null,
   match_reasons: [],
   earner_guidance: [],
+  guidance_read_ids: [],
+  last_active_tab: null,
+  coach_marks_dismissed: false,
+  match_computed_at: null,
+  onboarding_hash: null,
+  work_auth_status: "unknown",
+  legal_checklist: [],
+  legal_milestone: "not_started",
+  counsel_inquiry_id: null,
+  legal_disclaimer_ack_at: null,
+  playbook_sections_done: [],
+  pinned_notes: [],
 };
 
 const DEFAULT_CHECKLIST: ChecklistItem[] = [
@@ -399,6 +473,18 @@ function normalizeExtras(raw: unknown): WorkspaceExtras {
     match_score: o.match_score ?? null,
     match_reasons: Array.isArray(o.match_reasons) ? o.match_reasons : [],
     earner_guidance: Array.isArray(o.earner_guidance) ? o.earner_guidance : [],
+    guidance_read_ids: Array.isArray(o.guidance_read_ids) ? o.guidance_read_ids : [],
+    last_active_tab: o.last_active_tab ?? null,
+    coach_marks_dismissed: Boolean(o.coach_marks_dismissed),
+    match_computed_at: o.match_computed_at ?? null,
+    onboarding_hash: o.onboarding_hash ?? null,
+    work_auth_status: o.work_auth_status || "unknown",
+    legal_checklist: Array.isArray(o.legal_checklist) ? o.legal_checklist : [],
+    legal_milestone: o.legal_milestone || "not_started",
+    counsel_inquiry_id: o.counsel_inquiry_id ?? null,
+    legal_disclaimer_ack_at: o.legal_disclaimer_ack_at ?? null,
+    playbook_sections_done: Array.isArray(o.playbook_sections_done) ? o.playbook_sections_done : [],
+    pinned_notes: Array.isArray(o.pinned_notes) ? o.pinned_notes : [],
   };
 }
 
@@ -426,15 +512,22 @@ export function mapWorkspaceRow(row: typeof blueprintWorkspaces.$inferSelect) {
   const checklist = (Array.isArray(row.checklist) ? row.checklist : []) as ChecklistItem[];
   const aiChat = (Array.isArray(row.aiChat) ? row.aiChat : []) as AiChatMessage[];
   const extras = normalizeExtras(row.extras);
-  return {
+  const base = {
     notes: row.notes || "",
     checklist,
     ai_summary: row.aiSummary || null,
     ai_chat: aiChat,
     folder_label: row.folderLabel || null,
     extras,
-    progress_percent: calcProgress(checklist),
-    updated_at: row.updatedAt,
+    progress_percent: 0,
+    updated_at: row.updatedAt?.toISOString(),
+  };
+  const breakdown = calcWeightedProgress(base);
+  return {
+    ...base,
+    progress_percent: breakdown.total,
+    progress_breakdown: breakdown,
+    updated_at: row.updatedAt?.toISOString(),
   };
 }
 
@@ -446,7 +539,25 @@ export async function getOrCreateBlueprintWorkspace(seekerId: string, blueprintI
       and(eq(blueprintWorkspaces.seekerId, seekerId), eq(blueprintWorkspaces.blueprintId, blueprintId))
     )
     .limit(1);
-  if (existing) return mapWorkspaceRow(existing);
+  if (existing) {
+    const mapped = mapWorkspaceRow(existing);
+    if (!mapped.extras.legal_checklist?.length) {
+      const blueprint = await getBlueprintById(blueprintId);
+      const legal_checklist = resolveLegalChecklist(blueprint?.targetCountry || "global");
+      const updated = await updateBlueprintWorkspace(seekerId, blueprintId, {
+        extras: { ...mapped.extras, legal_checklist },
+      });
+      return updated || mapped;
+    }
+    return mapped;
+  }
+
+  const blueprint = await getBlueprintById(blueprintId);
+  const corridor = blueprint?.targetCountry || "global";
+  const legalExtras: WorkspaceExtras = {
+    ...DEFAULT_EXTRAS,
+    legal_checklist: resolveLegalChecklist(corridor),
+  };
 
   const [created] = await db
     .insert(blueprintWorkspaces)
@@ -455,10 +566,41 @@ export async function getOrCreateBlueprintWorkspace(seekerId: string, blueprintI
       blueprintId,
       checklist: DEFAULT_CHECKLIST,
       aiChat: [],
-      extras: DEFAULT_EXTRAS,
+      extras: legalExtras,
     })
     .returning();
   return mapWorkspaceRow(created!);
+}
+
+export async function backfillWelcomeGuidance(opts: {
+  seekerId: string;
+  blueprintId: string;
+  earnerId: string;
+}) {
+  const workspace = await getOrCreateBlueprintWorkspace(opts.seekerId, opts.blueprintId);
+  if (workspace.extras.earner_guidance.length > 0) return workspace;
+
+  const welcome: EarnerGuidanceItem = {
+    id: crypto.randomUUID(),
+    message:
+      "Welcome! Start with Step 1: read the blueprint document, then message me with your top 3 questions about this corridor.",
+    pipeline_stage: "blueprint_ready",
+    at: new Date().toISOString(),
+    from_earner_id: opts.earnerId,
+  };
+  const extras = appendWorkspaceActivity(
+    { ...workspace.extras, earner_guidance: [welcome] },
+    "guidance",
+    "Welcome guidance from your earner"
+  );
+  return (
+    (await updateBlueprintWorkspace(opts.seekerId, opts.blueprintId, { extras })) || workspace
+  );
+}
+
+export async function hashOnboardingData(data: unknown): Promise<string> {
+  const raw = JSON.stringify(data ?? {});
+  return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
 export async function getEngagementForBlueprint(seekerId: string, blueprintId: string) {
@@ -519,11 +661,25 @@ export async function listWorkspaceSummaries(seekerId: string) {
       .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
     return {
       blueprint_id: r.blueprintId,
-      progress_percent: calcProgress(checklist),
+      progress_percent: calcWeightedProgress({
+        notes: "",
+        checklist,
+        ai_summary: null,
+        ai_chat: [],
+        folder_label: r.folderLabel,
+        extras,
+        progress_percent: 0,
+      }).total,
       application_status: extras.application_status,
       folder_label: r.folderLabel,
       next_deadline: nextDeadline || null,
       updated_at: r.updatedAt,
+      last_active_tab: extras.last_active_tab,
+      unread_guidance_count: Math.max(
+        0,
+        extras.earner_guidance.length - extras.guidance_read_ids.length
+      ),
+      pipeline_stage: null as string | null,
     };
   });
 }
@@ -924,6 +1080,16 @@ export async function archiveBlueprint(blueprintId: string, earnerId: string) {
   return row || null;
 }
 
+export async function updateBlueprintPlaybookSections(
+  blueprintId: string,
+  sections: Array<{ id: string; title: string; items: string[]; anchor?: string; body_md?: string }>
+) {
+  await db
+    .update(intakeBlueprints)
+    .set({ playbookSections: sections })
+    .where(eq(intakeBlueprints.id, blueprintId));
+}
+
 export async function createBlueprint(opts: {
   earnerId: string;
   title: string;
@@ -950,6 +1116,13 @@ export async function createBlueprint(opts: {
       status: "active",
     })
     .returning();
+  if (row && opts.documentUrl) {
+    const { ingestBlueprintDocument } = await import("./blueprint-document");
+    await ingestBlueprintDocument({
+      blueprintId: row.id,
+      documentUrl: opts.documentUrl,
+    }).catch((err) => console.warn("[BLUEPRINT] document ingest skipped:", err));
+  }
   return row;
 }
 
@@ -1026,6 +1199,46 @@ export async function createEngagement(opts: {
   return row;
 }
 
+export async function createConsultationEngagementWithEscrow(opts: {
+  seekerId: string;
+  earnerId: string;
+  blueprintId?: string;
+  schedulingUrl?: string;
+  bookingType?: string;
+  amountCents: number;
+}) {
+  const earnerProfile = await getProfileById(opts.earnerId);
+  const schedulingUrl =
+    opts.schedulingUrl?.trim() ||
+    earnerProfile?.schedulingUrl?.trim() ||
+    "";
+
+  const row = await createEngagement({
+    seekerId: opts.seekerId,
+    earnerId: opts.earnerId,
+    blueprintId: opts.blueprintId,
+    schedulingUrl,
+    bookingType: opts.bookingType || "1-on-1 consultation",
+    milestoneStatus: "application_submitted",
+    pipelineStage: "corridor_match",
+  });
+
+  if (opts.amountCents > 0) {
+    const earnerPayout = Math.round(opts.amountCents * 0.7);
+    const platformFee = opts.amountCents - earnerPayout;
+    await createEscrowRecord({
+      publicId: `eng_${row.id}`,
+      guideId: opts.earnerId,
+      seekerId: opts.seekerId,
+      amountCents: opts.amountCents,
+      earnerPayoutCents: earnerPayout,
+      platformFeeCents: platformFee,
+    });
+  }
+
+  return { row, schedulingUrl };
+}
+
 export async function updateEngagementMilestone(
   engagementId: string,
   opts: {
@@ -1049,6 +1262,15 @@ export async function updateEngagementMilestone(
     })
     .where(eq(engagements.id, engagementId))
     .returning();
+  if (row && opts.pipelineStage) {
+    await createNotification({
+      userId: row.seekerId,
+      type: "pipeline_milestone",
+      title: "Pipeline milestone updated",
+      body: `Your placement moved to: ${opts.pipelineStage.replace(/_/g, " ")}`,
+      metadata: { engagement_id: engagementId, pipeline_stage: opts.pipelineStage },
+    });
+  }
   return row || null;
 }
 
@@ -1102,6 +1324,7 @@ export async function exportAccountFromPg(uid: string) {
     payouts,
     inquiries,
     verifications,
+    workspaces,
   ] = await Promise.all([
     getProfileById(uid),
     db.select().from(sales).where(eq(sales.seekerId, uid)),
@@ -1116,6 +1339,7 @@ export async function exportAccountFromPg(uid: string) {
       .from(lawyerInquiries)
       .where(or(eq(lawyerInquiries.seekerId, uid), eq(lawyerInquiries.lawyerId, uid))),
     db.select().from(verificationSubmissions).where(eq(verificationSubmissions.earnerId, uid)),
+    db.select().from(blueprintWorkspaces).where(eq(blueprintWorkspaces.seekerId, uid)),
   ]);
   return {
     exported_at: new Date().toISOString(),
@@ -1128,6 +1352,7 @@ export async function exportAccountFromPg(uid: string) {
     payout_requests: payouts,
     lawyer_inquiries: inquiries,
     verification_submissions: verifications,
+    blueprint_workspaces: workspaces,
   };
 }
 
@@ -1152,6 +1377,7 @@ export async function deleteAccountFromPg(uid: string) {
     .delete(lawyerInquiries)
     .where(or(eq(lawyerInquiries.seekerId, uid), eq(lawyerInquiries.lawyerId, uid)));
   await db.delete(entitlements).where(eq(entitlements.seekerId, uid));
+  await db.delete(blueprintWorkspaces).where(eq(blueprintWorkspaces.seekerId, uid));
   await db.delete(sales).where(eq(sales.seekerId, uid));
   await db.delete(engagements).where(or(eq(engagements.seekerId, uid), eq(engagements.earnerId, uid)));
   await db.delete(intakeBlueprints).where(eq(intakeBlueprints.earnerId, uid));
@@ -1303,6 +1529,77 @@ export async function getEarnerEarningsSummary(earnerId: string) {
   };
 }
 
+export async function getSeekerSpendingSummary(seekerId: string) {
+  const salesRows = await db.select().from(sales).where(eq(sales.seekerId, seekerId));
+  let totalSpentCents = 0;
+  for (const s of salesRows) {
+    totalSpentCents += Math.round(Number(s.amount) * 100);
+  }
+
+  const escrowRows = await db.select().from(escrow).where(eq(escrow.seekerId, seekerId));
+  let inEscrowCents = 0;
+  for (const e of escrowRows) {
+    if (e.status === "held_in_escrow") inEscrowCents += e.amountCents;
+  }
+
+  const walletBalanceCents = await getWalletBalanceCents(seekerId);
+
+  const [entCount] = await db
+    .select({ count: count() })
+    .from(entitlements)
+    .where(eq(entitlements.seekerId, seekerId));
+  const unlockedCount = Number(entCount?.count ?? 0);
+
+  const engRows = await db.select().from(engagements).where(eq(engagements.seekerId, seekerId));
+  const consultationCount = engRows.length;
+  const activePipelineCount = engRows.filter(
+    (e) => e.pipelineStage !== "visa_approved" && e.status !== "completed"
+  ).length;
+
+  const [savedCountRow] = await db
+    .select({ count: count() })
+    .from(savedBlueprints)
+    .where(eq(savedBlueprints.seekerId, seekerId));
+  const savedCount = Number(savedCountRow?.count ?? 0);
+
+  return {
+    totalSpentCents,
+    walletBalanceCents,
+    inEscrowCents,
+    unlockedCount,
+    consultationCount,
+    activePipelineCount,
+    savedCount,
+  };
+}
+
+export async function getEscrowByPublicId(publicId: string) {
+  const rows = await db.select().from(escrow).where(eq(escrow.publicId, publicId)).limit(1);
+  return rows[0] || null;
+}
+
+export async function debitWalletForConsultation(opts: {
+  seekerId: string;
+  amountCents: number;
+  earnerId: string;
+  referenceId: string;
+  description?: string;
+}) {
+  if (opts.amountCents <= 0) throw new Error("Amount must be positive");
+  const balance = await getWalletBalanceCents(opts.seekerId);
+  if (balance < opts.amountCents) {
+    throw new Error("Insufficient wallet balance. Top up first.");
+  }
+  return addWalletLedgerEntry({
+    seekerId: opts.seekerId,
+    entryType: "debit",
+    amountCents: opts.amountCents,
+    description: opts.description || "Consultation booking hold",
+    referenceType: "consultation_hold",
+    referenceId: opts.referenceId,
+  });
+}
+
 export async function listPayoutRequests(earnerId: string) {
   return db
     .select()
@@ -1373,7 +1670,11 @@ export async function createInquiry(opts: {
   corridor?: string;
   subject?: string;
   message: string;
+  blueprintId?: string;
 }) {
+  const fullMessage = opts.blueprintId
+    ? `[Blueprint: ${opts.blueprintId}]\n${opts.message}`
+    : opts.message;
   const [row] = await db
     .insert(lawyerInquiries)
     .values({
@@ -1381,11 +1682,60 @@ export async function createInquiry(opts: {
       lawyerId: opts.lawyerId || null,
       corridor: opts.corridor || null,
       subject: opts.subject || null,
-      message: opts.message,
+      message: fullMessage,
       status: "open",
     })
     .returning();
   return row;
+}
+
+export async function listLegalPartners(corridor?: string) {
+  const rows = await db
+    .select({
+      id: profiles.id,
+      fullName: profiles.fullName,
+      currentCompany: profiles.currentCompany,
+      profileVerified: profiles.profileVerified,
+      onboardingData: profiles.onboardingData,
+    })
+    .from(profiles)
+    .where(eq(profiles.accountType, "legal_partner"))
+    .orderBy(desc(profiles.profileVerified))
+    .limit(100);
+
+  const corridorLower = corridor?.toLowerCase() || "";
+
+  return rows
+    .map((r) => {
+      const od = (r.onboardingData || {}) as Record<string, unknown>;
+      const corridors = Array.isArray(od.corridors)
+        ? (od.corridors as string[])
+        : od.jurisdiction
+          ? [String(od.jurisdiction)]
+          : [];
+      return {
+        id: r.id,
+        full_name: r.fullName,
+        firm_name: (od.firm_name as string) || r.currentCompany || null,
+        jurisdiction: (od.jurisdiction as string) || null,
+        corridors,
+        profile_verified: r.profileVerified || false,
+        bio: (od.bio as string) || null,
+      };
+    })
+    .filter((l) => {
+      if (!corridorLower) return true;
+      const hay = [
+        l.jurisdiction,
+        l.firm_name,
+        ...l.corridors,
+        l.full_name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(corridorLower) || corridorLower.split(/\s+/).some((w) => hay.includes(w));
+    });
 }
 
 export async function updateInquiryStatus(
@@ -1531,6 +1881,8 @@ export async function listPublicEarners(limit = 50) {
       badgeVisible: profiles.badgeVisible,
       successScore: profiles.successScore,
       onboardingData: profiles.onboardingData,
+      consultationRateCents: profiles.consultationRateCents,
+      schedulingUrl: profiles.schedulingUrl,
     })
     .from(profiles)
     .where(eq(profiles.accountType, "earner"))
@@ -1566,6 +1918,7 @@ export async function listAllPendingPayouts() {
       payout: payoutRequests,
       earnerName: profiles.fullName,
       earnerEmail: profiles.email,
+      stripeConnectAccountId: profiles.stripeConnectAccountId,
     })
     .from(payoutRequests)
     .leftJoin(profiles, eq(payoutRequests.earnerId, profiles.id))
@@ -1575,6 +1928,7 @@ export async function listAllPendingPayouts() {
     ...r.payout,
     earnerName: r.earnerName,
     earnerEmail: r.earnerEmail,
+    stripeConnectAccountId: r.stripeConnectAccountId,
   }));
 }
 
@@ -1595,6 +1949,8 @@ export async function getOrCreateConversation(opts: {
   userId: string;
   otherUserId: string;
   subject?: string;
+  blueprintId?: string;
+  contextLabel?: string;
 }) {
   const [a, b] = conversationPair(opts.userId, opts.otherUserId);
   const existing = await db
@@ -1602,7 +1958,25 @@ export async function getOrCreateConversation(opts: {
     .from(conversations)
     .where(and(eq(conversations.participantA, a), eq(conversations.participantB, b)))
     .limit(1);
-  if (existing[0]) return existing[0];
+  if (existing[0]) {
+    if (opts.blueprintId || opts.contextLabel || opts.subject) {
+      await db
+        .update(conversations)
+        .set({
+          blueprintId: opts.blueprintId ?? existing[0].blueprintId,
+          contextLabel: opts.contextLabel ?? existing[0].contextLabel,
+          subject: opts.subject ?? existing[0].subject,
+        })
+        .where(eq(conversations.id, existing[0].id));
+      const [updated] = await db
+        .select()
+        .from(conversations)
+        .where(eq(conversations.id, existing[0].id))
+        .limit(1);
+      if (updated) return updated;
+    }
+    return existing[0];
+  }
 
   const [row] = await db
     .insert(conversations)
@@ -1610,6 +1984,8 @@ export async function getOrCreateConversation(opts: {
       participantA: a,
       participantB: b,
       subject: opts.subject || null,
+      blueprintId: opts.blueprintId || null,
+      contextLabel: opts.contextLabel || null,
     })
     .onConflictDoNothing()
     .returning();
@@ -1662,4 +2038,307 @@ export async function sendChatMessage(opts: {
 export async function getConversationById(id: string) {
   const rows = await db.select().from(conversations).where(eq(conversations.id, id)).limit(1);
   return rows[0] || null;
+}
+
+export async function logAdminAction(opts: {
+  actorEmail: string;
+  action: string;
+  targetType?: string;
+  targetId?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  await db.insert(adminAuditLog).values({
+    actorEmail: opts.actorEmail,
+    action: opts.action,
+    targetType: opts.targetType || null,
+    targetId: opts.targetId || null,
+    metadata: opts.metadata || {},
+  });
+}
+
+export async function createNotification(opts: {
+  userId: string;
+  type: string;
+  title: string;
+  body?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  const [row] = await db
+    .insert(notifications)
+    .values({
+      userId: opts.userId,
+      type: opts.type,
+      title: opts.title,
+      body: opts.body || null,
+      metadata: opts.metadata || {},
+    })
+    .returning();
+  return row;
+}
+
+export async function getAdminOverviewStats() {
+  const now = new Date();
+  const d7 = new Date(now.getTime() - 7 * 86400000);
+  const d30 = new Date(now.getTime() - 30 * 86400000);
+
+  const [waitlistRows] = await db.select({ c: count() }).from(waitlist);
+  const [seekerWaitlist] = await db
+    .select({ c: count() })
+    .from(waitlist)
+    .where(eq(waitlist.role, "seeker"));
+  const [earnerWaitlist] = await db
+    .select({ c: count() })
+    .from(waitlist)
+    .where(eq(waitlist.role, "earner"));
+  const [pendingVerifications] = await db
+    .select({ c: count() })
+    .from(verificationSubmissions)
+    .where(eq(verificationSubmissions.status, "pending"));
+  const [pendingPayouts] = await db
+    .select({ c: count() })
+    .from(payoutRequests)
+    .where(inArray(payoutRequests.status, ["pending", "approved"]));
+  const [activeSubscribers] = await db
+    .select({ c: count() })
+    .from(profiles)
+    .where(eq(profiles.subscriptionStatus, "plus_subscriber"));
+  const [openEngagements] = await db
+    .select({ c: count() })
+    .from(engagements)
+    .where(inArray(engagements.status, ["pending", "active", "pending_payment"]));
+
+  const sales7 = await db
+    .select({ total: sql<string>`coalesce(sum(${sales.amount}), 0)` })
+    .from(sales)
+    .where(sql`${sales.createdAt} >= ${d7}`);
+  const sales30 = await db
+    .select({ total: sql<string>`coalesce(sum(${sales.amount}), 0)` })
+    .from(sales)
+    .where(sql`${sales.createdAt} >= ${d30}`);
+
+  const recentSales = await db
+    .select({
+      id: sales.id,
+      amount: sales.amount,
+      blueprintId: sales.blueprintId,
+      blueprintTitle: sales.blueprintTitle,
+      provider: sales.provider,
+      seekerId: sales.seekerId,
+      createdAt: sales.createdAt,
+      seekerEmail: profiles.email,
+    })
+    .from(sales)
+    .leftJoin(profiles, eq(sales.seekerId, profiles.id))
+    .orderBy(desc(sales.createdAt))
+    .limit(10);
+
+  return {
+    waitlist_total: Number(waitlistRows?.c || 0),
+    waitlist_seekers: Number(seekerWaitlist?.c || 0),
+    waitlist_earners: Number(earnerWaitlist?.c || 0),
+    pending_verifications: Number(pendingVerifications?.c || 0),
+    pending_payouts: Number(pendingPayouts?.c || 0),
+    active_subscribers: Number(activeSubscribers?.c || 0),
+    open_engagements: Number(openEngagements?.c || 0),
+    revenue_7d: Number(sales7[0]?.total || 0),
+    revenue_30d: Number(sales30[0]?.total || 0),
+    recent_sales: recentSales.map((s) => ({
+      id: s.id,
+      amount: Number(s.amount),
+      blueprint_id: s.blueprintId,
+      blueprint_title: s.blueprintTitle,
+      provider: s.provider,
+      seeker_id: s.seekerId,
+      seeker_email: s.seekerEmail,
+      created_at: s.createdAt,
+    })),
+  };
+}
+
+export async function listAdminSales(opts: { limit?: number; offset?: number; productFilter?: string }) {
+  const limit = Math.min(opts.limit || 50, 200);
+  const offset = opts.offset || 0;
+  let query = db
+    .select({
+      sale: sales,
+      seekerEmail: profiles.email,
+      seekerName: profiles.fullName,
+    })
+    .from(sales)
+    .leftJoin(profiles, eq(sales.seekerId, profiles.id))
+    .orderBy(desc(sales.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const rows = await query;
+  let filtered = rows;
+  if (opts.productFilter) {
+    filtered = rows.filter((r) => r.sale.blueprintId.includes(opts.productFilter!));
+  }
+  return filtered.map((r) => ({
+    id: r.sale.id,
+    amount: Number(r.sale.amount),
+    blueprint_id: r.sale.blueprintId,
+    blueprint_title: r.sale.blueprintTitle,
+    provider: r.sale.provider,
+    seeker_id: r.sale.seekerId,
+    seeker_email: r.seekerEmail,
+    seeker_name: r.seekerName,
+    created_at: r.sale.createdAt,
+  }));
+}
+
+export async function listAdminSubscriptions() {
+  const rows = await db
+    .select({
+      profile: profiles,
+      entitlementCount: sql<number>`(
+        select count(*)::int from entitlements e where e.seeker_id = ${profiles.id}
+      )`,
+    })
+    .from(profiles)
+    .where(eq(profiles.subscriptionStatus, "plus_subscriber"))
+    .orderBy(desc(profiles.updatedAt));
+  return rows.map((r) => ({
+    user_id: r.profile.id,
+    email: r.profile.email,
+    full_name: r.profile.fullName,
+    stripe_customer_id: r.profile.stripeCustomerId,
+    stripe_subscription_id: r.profile.stripeSubscriptionId,
+    subscription_period_end: r.profile.subscriptionPeriodEnd,
+    entitlements_count: r.entitlementCount,
+    updated_at: r.profile.updatedAt,
+  }));
+}
+
+export async function searchAdminUsers(q: string, limit = 50) {
+  const term = `%${q.trim().toLowerCase()}%`;
+  if (!q.trim()) {
+    const rows = await db.select().from(profiles).orderBy(desc(profiles.createdAt)).limit(limit);
+    return rows;
+  }
+  return db
+    .select()
+    .from(profiles)
+    .where(
+      or(
+        sql`lower(${profiles.email}) like ${term}`,
+        sql`lower(${profiles.fullName}) like ${term}`
+      )
+    )
+    .limit(limit);
+}
+
+export async function listAdminEngagements(limit = 100) {
+  const seeker = alias(profiles, "seeker_profile");
+  const earner = alias(profiles, "earner_profile");
+  const rows = await db
+    .select({
+      engagement: engagements,
+      seekerName: seeker.fullName,
+      seekerEmail: seeker.email,
+      earnerName: earner.fullName,
+      earnerEmail: earner.email,
+    })
+    .from(engagements)
+    .leftJoin(seeker, eq(engagements.seekerId, seeker.id))
+    .leftJoin(earner, eq(engagements.earnerId, earner.id))
+    .orderBy(desc(engagements.createdAt))
+    .limit(Math.min(limit, 200));
+  return rows.map((r) => ({
+    id: r.engagement.id,
+    seeker_id: r.engagement.seekerId,
+    seeker_name: r.seekerName,
+    seeker_email: r.seekerEmail,
+    earner_id: r.engagement.earnerId,
+    earner_name: r.earnerName,
+    earner_email: r.earnerEmail,
+    booking_type: r.engagement.bookingType,
+    pipeline_stage: r.engagement.pipelineStage,
+    status: r.engagement.status,
+    scheduling_url: r.engagement.schedulingUrl,
+    sale_id: r.engagement.saleId,
+    gross_booking: Number(r.engagement.grossBooking || 0),
+    created_at: r.engagement.createdAt,
+    paid: Boolean(r.engagement.saleId) || r.engagement.bookingType === "insider_session",
+  }));
+}
+
+export async function listAllPayoutsHistory(limit = 100) {
+  const rows = await db
+    .select({
+      payout: payoutRequests,
+      earnerName: profiles.fullName,
+      earnerEmail: profiles.email,
+      stripeConnectAccountId: profiles.stripeConnectAccountId,
+    })
+    .from(payoutRequests)
+    .leftJoin(profiles, eq(payoutRequests.earnerId, profiles.id))
+    .orderBy(desc(payoutRequests.createdAt))
+    .limit(Math.min(limit, 200));
+  return rows.map((r) => ({
+    ...r.payout,
+    earnerName: r.earnerName,
+    earnerEmail: r.earnerEmail,
+    stripeConnectAccountId: r.stripeConnectAccountId,
+  }));
+}
+
+export async function listAllVerifications(limit = 100) {
+  return db
+    .select({
+      id: verificationSubmissions.id,
+      earnerId: verificationSubmissions.earnerId,
+      status: verificationSubmissions.status,
+      reviewerNotes: verificationSubmissions.reviewerNotes,
+      createdAt: verificationSubmissions.createdAt,
+      fullName: profiles.fullName,
+      email: profiles.email,
+      linkedinUrl: verificationSubmissions.linkedinUrl,
+      cvDocumentUrl: verificationSubmissions.cvDocumentUrl,
+      calendlyUrl: verificationSubmissions.calendlyUrl,
+      bio: verificationSubmissions.bio,
+    })
+    .from(verificationSubmissions)
+    .leftJoin(profiles, eq(verificationSubmissions.earnerId, profiles.id))
+    .orderBy(desc(verificationSubmissions.createdAt))
+    .limit(Math.min(limit, 200));
+}
+
+export async function createPendingInsiderEngagement(opts: {
+  seekerId: string;
+  earnerId: string;
+  schedulingUrl?: string;
+}) {
+  const [row] = await db
+    .insert(engagements)
+    .values({
+      seekerId: opts.seekerId,
+      earnerId: opts.earnerId,
+      status: "pending_payment",
+      bookingType: "insider_session",
+      pipelineStage: "corridor_match",
+      schedulingUrl: opts.schedulingUrl || "",
+      grossBooking: "119.00",
+    })
+    .returning();
+  return row;
+}
+
+export async function activateInsiderEngagement(opts: {
+  engagementId: string;
+  saleId: string;
+  seekerId: string;
+}) {
+  const [row] = await db
+    .update(engagements)
+    .set({
+      status: "active",
+      saleId: opts.saleId,
+      pipelineStage: "one_on_one_call",
+      grossBooking: "119.00",
+    })
+    .where(and(eq(engagements.id, opts.engagementId), eq(engagements.seekerId, opts.seekerId)))
+    .returning();
+  return row || null;
 }

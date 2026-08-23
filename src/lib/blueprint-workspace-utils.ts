@@ -24,6 +24,54 @@ export const PIPELINE_STAGE_LABELS: Record<string, string> = {
   visa_approved: "Visa approved",
 };
 
+export const SEEKER_ADVANCEABLE_STAGES = [
+  "application_submitted",
+  "interviewing",
+] as const;
+
+export const EARNER_ONLY_STAGES = [
+  "corridor_match",
+  "one_on_one_call",
+  "blueprint_ready",
+  "offer",
+  "visa_filed",
+  "visa_approved",
+] as const;
+
+export type SeekerAdvanceableStage = (typeof SEEKER_ADVANCEABLE_STAGES)[number];
+
+export function pipelineStageIndex(stage: string): number {
+  const stages = [
+    "corridor_match",
+    "one_on_one_call",
+    "blueprint_ready",
+    "application_submitted",
+    "interviewing",
+    "offer",
+    "visa_filed",
+    "visa_approved",
+  ];
+  return stages.indexOf(stage);
+}
+
+export function isSeekerAdvanceableStage(stage: string): stage is SeekerAdvanceableStage {
+  return (SEEKER_ADVANCEABLE_STAGES as readonly string[]).includes(stage);
+}
+
+export function canSeekerAdvancePipeline(currentStage: string, nextStage: string): boolean {
+  if (!isSeekerAdvanceableStage(nextStage)) return false;
+  const currentIdx = pipelineStageIndex(currentStage);
+  const nextIdx = pipelineStageIndex(nextStage);
+  return nextIdx === currentIdx + 1;
+}
+
+/** Maps workspace application status to a seeker-advanceable pipeline stage. */
+export function applicationStatusToPipelineStage(status: ApplicationStatus): SeekerAdvanceableStage | null {
+  if (status === "applied") return "application_submitted";
+  if (status === "interviewing") return "interviewing";
+  return null;
+}
+
 /** Suggested earner actions per pipeline stage — drives the seeker guidance UI. */
 export const EARNER_STAGE_PLAYBOOK: Record<
   string,
@@ -144,6 +192,18 @@ export function exportWorkspaceMarkdown(
       lines.push(`- **${c.name}** (${c.role})${c.email ? ` — ${c.email}` : ""}`);
       if (c.notes) lines.push(`  ${c.notes}`);
     });
+    lines.push("");
+  }
+
+  const legal = workspace.extras.legal_checklist || [];
+  if (legal.length) {
+    lines.push(`## Legal checklist`);
+    legal.forEach((c) => {
+      lines.push(`- [${c.done ? "x" : " "}] ${c.label}`);
+    });
+    if (workspace.extras.legal_milestone) {
+      lines.push(`\nLegal milestone: ${workspace.extras.legal_milestone}`);
+    }
     lines.push("");
   }
 

@@ -1,12 +1,21 @@
 import { Router, Response } from "express";
 import crypto from "crypto";
+import Stripe from "stripe";
 import { authenticateToken, authenticateBearer, AuthenticatedRequest } from "../middleware/auth";
+import {
+  canSeekerAdvancePipeline,
+  pipelineStageIndex,
+} from "../../lib/blueprint-workspace-utils";
 import {
   archiveBlueprint,
   appendWorkspaceActivity,
+  backfillWelcomeGuidance,
+  hashOnboardingData,
   createBlueprint,
+  createConsultationEngagementWithEscrow,
   createEngagement,
   createEscrowRecord,
+  debitWalletForConsultation,
   ensureEngagementForBlueprint,
   ensureProfileStub,
   getBlueprintById,
@@ -14,8 +23,10 @@ import {
   getEarnerEarningsSummary,
   getEngagementById,
   getEngagementForBlueprint,
+  getEscrowByPublicId,
   getOrCreateBlueprintWorkspace,
   getProfileById,
+  getSeekerSpendingSummary,
   listActiveBlueprints,
   listEarnerBuyers,
   listEngagementsForUser,
@@ -29,6 +40,7 @@ import {
   seekerHasBlueprintEntitlement,
   unsaveBlueprint,
   updateBlueprintWorkspace,
+  updateBlueprintPlaybookSections,
   updateEngagementMilestone,
   PIPELINE_STAGES,
   type AiChatMessage,
@@ -37,9 +49,81 @@ import {
   type WorkspaceExtras,
 } from "../lib/data-plane";
 import { runGeminiSync } from "../lib/queue";
+import { getBlueprintDocumentText, findRelevantExcerpts, ingestBlueprintDocument } from "../lib/blueprint-document";
+import { parseBlueprintMarkdown } from "../lib/blueprint-content-parser";
+import { exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
 import { matchCandidateToBlueprints } from "../lib/matching";
 
 const router = Router();
+
+let stripeClient: Stripe | null = null;
+function getStripe(): Stripe | null {
+  if (stripeClient) return stripeClient;
+  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
+  if (!key || key === "dummy_key") return null;
+  stripeClient = new Stripe(key);
+  return stripeClient;
+}
+
+function appBaseUrl(): string {
+  return (
+    process.env.APP_URL ||
+    process.env.FRONTEND_URL ||
+    process.env.VITE_APP_URL ||
+    "https://hidijobs.com"
+  );
+}
+
+async function mapEngagementResponse(e: {
+  id: string;
+  seekerId: string;
+  earnerId: string;
+  blueprintId: string | null;
+  schedulingUrl: string | null;
+  bookingType: string | null;
+  milestoneStatus: string | null;
+  pipelineStage: string | null;
+  status: string | null;
+  reviewStars: number | null;
+  reviewTextFeedback: string | null;
+  createdAt: Date | null;
+  seekerName?: string | null;
+  earnerName?: string | null;
+  earnerCompany?: string | null;
+}) {
+  const escrowRow = await getEscrowByPublicId(`eng_${e.id}`);
+  return {
+    engagement_id: e.id,
+    seeker_id: e.seekerId,
+    earner_id: e.earnerId,
+    seeker_name: e.seekerName || null,
+    earner_name: e.earnerName || null,
+    earner_company: e.earnerCompany || null,
+    blueprint_id: e.blueprintId,
+    scheduling_url: e.schedulingUrl || "",
+    booking_type: e.bookingType || "",
+    milestone_status: e.milestoneStatus || "application_submitted",
+    pipeline_stage: e.pipelineStage || "corridor_match",
+    status: e.status,
+    review_stars: e.reviewStars,
+    review_text_feedback: e.reviewTextFeedback,
+    created_at: e.createdAt,
+    escrow_status: escrowRow?.status || "free",
+    escrow_amount_cents: escrowRow?.amountCents ?? 0,
+    escrow_public_id: escrowRow?.publicId || `eng_${e.id}`,
+  };
+}
+
+async function finalizeConsultationBooking(opts: {
+  seekerId: string;
+  earnerId: string;
+  blueprintId?: string;
+  schedulingUrl?: string;
+  bookingType?: string;
+  amountCents: number;
+}) {
+  return createConsultationEngagementWithEscrow(opts);
+}
 
 function mapBlueprint(b: any) {
   return {
@@ -56,6 +140,11 @@ function mapBlueprint(b: any) {
     industry_track: b.industryTrack,
     token_price: b.tokenPrice,
     created_at: b.createdAt,
+    playbook_sections: Array.isArray(b.playbookSections)
+      ? b.playbookSections
+      : Array.isArray(b.playbook_sections)
+        ? b.playbook_sections
+        : [],
   };
 }
 
@@ -144,6 +233,12 @@ router.get(
       const base = mapBlueprint(row);
 
       let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      workspace = await backfillWelcomeGuidance({
+        seekerId: uid,
+        blueprintId: req.params.id,
+        earnerId: row.earnerId,
+      });
+
       let engagement = await getEngagementForBlueprint(uid, req.params.id);
 
       if (!engagement) {
@@ -162,7 +257,12 @@ router.get(
 
       let matchScore = workspace.extras.match_score;
       let matchReasons = workspace.extras.match_reasons;
-      if (matchScore === null) {
+      const seekerProfile = await getProfileById(uid);
+      const onboardingHash = await hashOnboardingData(seekerProfile?.onboardingData);
+      const needsMatchRefresh =
+        matchScore === null || workspace.extras.onboarding_hash !== onboardingHash;
+
+      if (needsMatchRefresh) {
         try {
           const match = await matchCandidateToBlueprints({
             candidateId: uid,
@@ -173,7 +273,13 @@ router.get(
           if (best) {
             matchScore = best.match_score;
             matchReasons = best.reasons || [];
-            const extras = { ...workspace.extras, match_score: matchScore, match_reasons: matchReasons };
+            const extras = {
+              ...workspace.extras,
+              match_score: matchScore,
+              match_reasons: matchReasons,
+              match_computed_at: new Date().toISOString(),
+              onboarding_hash: onboardingHash,
+            };
             workspace = (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
           }
         } catch {
@@ -186,6 +292,7 @@ router.get(
           ...base,
           owned: true,
           document_url: base.blueprint_document_url,
+          playbook_sections: Array.isArray(row.playbookSections) ? row.playbookSections : [],
           earner: {
             id: row.earnerId,
             full_name: row.earnerName || earner?.fullName || "Corridor earner",
@@ -364,6 +471,7 @@ router.patch(
                 id: String(d.id || crypto.randomUUID()).slice(0, 64),
                 label: String(d.label || "").slice(0, 120),
                 url: String(d.url || "").slice(0, 2000),
+                category: d.category ? String(d.category).slice(0, 32) : undefined,
               }))
             : current.document_links,
           activity: current.activity,
@@ -372,11 +480,90 @@ router.patch(
           match_score: current.match_score,
           match_reasons: current.match_reasons,
           earner_guidance: current.earner_guidance,
+          guidance_read_ids: Array.isArray(extras.guidance_read_ids)
+            ? extras.guidance_read_ids.map(String).slice(0, 100)
+            : current.guidance_read_ids,
+          last_active_tab:
+            extras.last_active_tab !== undefined
+              ? extras.last_active_tab
+                ? String(extras.last_active_tab).slice(0, 32)
+                : null
+              : current.last_active_tab,
+          coach_marks_dismissed:
+            extras.coach_marks_dismissed !== undefined
+              ? Boolean(extras.coach_marks_dismissed)
+              : current.coach_marks_dismissed,
+          match_computed_at: current.match_computed_at,
+          onboarding_hash: current.onboarding_hash,
+          work_auth_status:
+            extras.work_auth_status !== undefined
+              ? extras.work_auth_status
+              : current.work_auth_status,
+          legal_checklist: Array.isArray(extras.legal_checklist)
+            ? extras.legal_checklist.slice(0, 30).map((i) => ({
+                id: String(i.id || crypto.randomUUID()).slice(0, 64),
+                label: String(i.label || "").slice(0, 300),
+                done: Boolean(i.done),
+                doc_type: i.doc_type ? String(i.doc_type).slice(0, 64) : undefined,
+              }))
+            : current.legal_checklist,
+          legal_milestone:
+            extras.legal_milestone !== undefined ? extras.legal_milestone : current.legal_milestone,
+          counsel_inquiry_id:
+            extras.counsel_inquiry_id !== undefined
+              ? extras.counsel_inquiry_id
+              : current.counsel_inquiry_id,
+          legal_disclaimer_ack_at:
+            extras.legal_disclaimer_ack_at !== undefined
+              ? extras.legal_disclaimer_ack_at
+              : current.legal_disclaimer_ack_at,
+          playbook_sections_done: Array.isArray(extras.playbook_sections_done)
+            ? extras.playbook_sections_done.map(String).slice(0, 50)
+            : current.playbook_sections_done,
+          pinned_notes: Array.isArray(extras.pinned_notes)
+            ? extras.pinned_notes.map(String).slice(0, 20)
+            : current.pinned_notes,
         };
         patch.extras = merged;
       }
 
       const workspace = await updateBlueprintWorkspace(uid, req.params.id, patch);
+
+      const legalMilestoneChanged =
+        extras?.legal_milestone && patch.extras?.legal_milestone !== undefined;
+      if (legalMilestoneChanged && patch.extras?.engagement_id) {
+        const legalPipelineMap: Record<string, string> = {
+          filed: "visa_filed",
+          approved: "visa_approved",
+        };
+        const legalStage = legalPipelineMap[patch.extras.legal_milestone || ""];
+        if (legalStage) {
+          await updateEngagementMilestone(patch.extras.engagement_id, {
+            pipelineStage: legalStage,
+          }).catch(() => undefined);
+        }
+      }
+
+      const statusChanged =
+        extras?.application_status &&
+        patch.extras?.application_status !== undefined;
+      if (statusChanged && patch.extras?.engagement_id) {
+        const pipelineMap: Record<ApplicationStatus, string> = {
+          not_started: "blueprint_ready",
+          preparing: "blueprint_ready",
+          applied: "application_submitted",
+          interviewing: "interviewing",
+          offer: "offer",
+          closed: "visa_approved",
+        };
+        const stage = pipelineMap[patch.extras.application_status];
+        if (stage) {
+          await updateEngagementMilestone(patch.extras.engagement_id, {
+            pipelineStage: stage,
+          }).catch(() => undefined);
+        }
+      }
+
       res.json({ workspace });
     } catch (err: any) {
       console.error("[MARKET] update workspace failed:", err);
@@ -441,6 +628,36 @@ ${cvDraft ? `\n**Draft excerpt reviewed:** ${cvDraft.slice(0, 400)}…` : "Paste
 3. What do you know about hiring norms in ${corridor}?
 
 **Your move:** Book a mock screen with your earner via Message earner.`;
+    case "legal_prep":
+      return `**Questions to ask a licensed immigration lawyer — ${corridor}**
+
+*This is preparation guidance, not legal advice.*
+
+1. Which work authorization route applies to my situation?
+2. What documents must I gather before filing?
+3. What is the realistic timeline from offer to work permit?
+4. Does ${company} typically sponsor for this role type?
+5. What are the risks if I sign before permit approval?
+6. UoP vs contractor — what should I clarify in the contract?
+7. Are there corridor-specific salary thresholds (e.g. Blue Card)?
+8. What happens if my application is delayed?
+
+**Next step:** Use the Legal tab to request counsel from a verified partner.`;
+    case "offer_review":
+      return `**Offer / contract review prep — ${title} (${corridor})**
+
+*Not legal advice — use this to prepare questions for your lawyer.*
+
+**Compare**
+- Employment contract (local payroll, benefits, notice period)
+- Contractor / B2B (higher gross, self-employed obligations)
+
+**Clarify with employer**
+- Start date flexibility if permit pending
+- Sponsorship commitment in writing
+- Relocation support and tax handling
+
+Paste offer details in AI tools for a deeper comparison.`;
     default: {
       if (message?.trim()) {
         return `**${title} (${corridor})**
@@ -468,7 +685,8 @@ function buildAiPrompt(
   blueprint: ReturnType<typeof mapBlueprint>,
   workspace: Awaited<ReturnType<typeof getOrCreateBlueprintWorkspace>>,
   userMessage: string,
-  cvDraft?: string
+  cvDraft?: string,
+  documentExcerpt?: string
 ): string {
   const context = [
     `Blueprint: ${blueprint.title || blueprint.role_title}`,
@@ -478,19 +696,26 @@ function buildAiPrompt(
     blueprint.description_text ? `Description: ${blueprint.description_text}` : "",
     workspace.notes ? `Seeker notes: ${workspace.notes.slice(0, 800)}` : "",
     cvDraft ? `CV draft:\n${cvDraft.slice(0, 3000)}` : "",
+    documentExcerpt ? `\nBlueprint document excerpts:\n${documentExcerpt.slice(0, 8000)}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
   switch (act) {
     case "summary":
-      return `Generate a structured premium playbook summary for a seeker who purchased this placement blueprint. Use markdown headings and bullet lists. Be actionable and corridor-specific.\n\n${context}`;
+      return `Generate a structured premium playbook summary for a seeker who purchased this placement blueprint. Use markdown headings and bullet lists. Be actionable and corridor-specific. Ground advice in the blueprint document excerpts when provided.\n\n${context}`;
     case "cv_review":
-      return `Review this seeker's CV draft against the purchased placement blueprint. Give specific, actionable feedback with strengths, gaps, and 3 rewritten bullet examples. Context:\n${context}`;
+      return `Review this seeker's CV draft against the purchased placement blueprint and document CV section. Give specific, actionable feedback with strengths, gaps, and 3 rewritten bullet examples. Context:\n${context}`;
     case "interview_prep":
-      return `Generate interview preparation for this blueprint purchase: likely themes, 8 practice questions with answer frameworks, and red flags to avoid. Context:\n${context}`;
+      return `Generate interview preparation for this blueprint purchase: likely themes, 8 practice questions with answer frameworks, and red flags to avoid. Use employer-specific details from the blueprint document when available. Context:\n${context}`;
+    case "legal_prep":
+      return `You are helping a job seeker PREPARE QUESTIONS for a licensed immigration lawyer — NOT providing legal advice. Generate 8-10 specific questions they should ask about work authorization in ${blueprint.destination_country}, document requirements, and timeline. Include a brief disclaimer. Context:\n${context}`;
+    case "offer_review":
+      return `Help the seeker compare offer/contract types mentioned in this blueprint (e.g. employment vs contractor) for ${blueprint.destination_country}. Explain trade-offs in plain language — NOT legal advice. Suggest what to clarify with employer and lawyer. Context:\n${context}\n${cvDraft ? `Offer notes:\n${cvDraft.slice(0, 2000)}` : ""}`;
+    case "playbook_extract":
+      return `Extract structured playbook sections from this blueprint document as JSON array: [{ "title": string, "items": string[] }]. Return ONLY valid JSON, max 12 sections.\n\nDocument:\n${documentExcerpt?.slice(0, 12000) || context}`;
     default:
-      return `You are the AI guide inside a purchased HIDI placement blueprint workspace. Answer concisely with actionable advice. Context:\n${context}\n\nSeeker question: ${userMessage}`;
+      return `You are the AI guide inside a purchased HIDI placement blueprint workspace. Answer concisely with actionable advice grounded in the blueprint document when available. Context:\n${context}\n\nSeeker question: ${userMessage}`;
   }
 }
 
@@ -506,7 +731,15 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
     if (!row) return res.status(404).json({ error: "Blueprint not found" });
 
     const { action, message, cv_draft } = req.body || {};
-    const validActions = ["summary", "chat", "cv_review", "interview_prep"] as const;
+    const validActions = [
+      "summary",
+      "chat",
+      "cv_review",
+      "interview_prep",
+      "playbook_extract",
+      "legal_prep",
+      "offer_review",
+    ] as const;
     const act = validActions.includes(action) ? action : "summary";
     const userMessage = message ? String(message).slice(0, 2000) : "";
 
@@ -520,27 +753,68 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
       workspace = (await updateBlueprintWorkspace(uid, req.params.id, { extras })) || workspace;
     }
 
+    let documentText = await getBlueprintDocumentText(req.params.id);
+    const documentExcerpt =
+      act === "chat" && userMessage && documentText
+        ? findRelevantExcerpts(documentText, userMessage).join("\n\n")
+        : documentText?.slice(0, 8000) || "";
+
     let replyText = "";
     let provider = "fallback";
 
-    if (process.env.GEMINI_API_KEY) {
-      const prompt = buildAiPrompt(act, blueprint, workspace, userMessage, cvDraft);
-      const result = await runGeminiSync({
-        type: "gemini_analyze",
-        prompt,
-        userId: uid,
-      });
-
-      if (result.text) {
-        replyText = result.text;
-        provider = "gemini";
-      } else {
-        console.warn("[MARKET] Gemini sync failed:", result.error);
-        replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
-        provider = "fallback";
+    if (act === "playbook_extract") {
+      if (!documentText && row.documentUrl) {
+        const ingested = await ingestBlueprintDocument({
+          blueprintId: req.params.id,
+          documentUrl: row.documentUrl,
+        });
+        documentText = ingested.documentText;
       }
-    } else {
-      replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+      const sections = documentText ? parseBlueprintMarkdown(documentText) : [];
+      if (sections.length) {
+        await updateBlueprintPlaybookSections(req.params.id, sections);
+        replyText = JSON.stringify(sections);
+        provider = "parser";
+      }
+    }
+
+    if (!replyText) {
+      if (process.env.GEMINI_API_KEY) {
+        const prompt = buildAiPrompt(act, blueprint, workspace, userMessage, cvDraft, documentExcerpt);
+        const result = await runGeminiSync({
+          type: "gemini_analyze",
+          prompt,
+          userId: uid,
+        });
+
+        if (result.text) {
+          replyText = result.text;
+          provider = "gemini";
+          if (act === "playbook_extract") {
+            try {
+              const parsed = JSON.parse(result.text.replace(/```json\n?|\n?```/g, "").trim());
+              if (Array.isArray(parsed) && parsed.length) {
+                await updateBlueprintPlaybookSections(
+                  req.params.id,
+                  parsed.map((s: { title?: string; items?: string[] }) => ({
+                    id: crypto.randomUUID(),
+                    title: String(s.title || "Section"),
+                    items: Array.isArray(s.items) ? s.items.map(String) : [],
+                  }))
+                );
+              }
+            } catch {
+              // keep text reply
+            }
+          }
+        } else {
+          console.warn("[MARKET] Gemini sync failed:", result.error);
+          replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+          provider = "fallback";
+        }
+      } else {
+        replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
+      }
     }
 
     const now = new Date().toISOString();
@@ -582,6 +856,77 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
     res.status(500).json({ error: err?.message || "AI request failed" });
   }
 });
+
+router.get(
+  "/blueprints/:id/export",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+      if (!owned) return res.status(403).json({ error: "Unlock this blueprint to export" });
+
+      const row = await getBlueprintById(req.params.id);
+      if (!row) return res.status(404).json({ error: "Blueprint not found" });
+
+      const workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
+      const blueprint = mapBlueprint(row);
+      const title = blueprint.title || blueprint.role_title;
+      const format = String(req.query.format || "md").toLowerCase();
+
+      let md = exportWorkspaceMarkdown(title, workspace as any, blueprint.destination_country);
+
+      const sections = Array.isArray(row.playbookSections) ? row.playbookSections : [];
+      if (sections.length) {
+        md += "\n\n## Playbook sections\n";
+        for (const s of sections as Array<{ title: string; items?: string[] }>) {
+          md += `\n### ${s.title}\n`;
+          for (const item of s.items || []) md += `- ${item}\n`;
+        }
+      }
+
+      if (workspace.ai_chat.length) {
+        md += "\n\n## AI chat transcript\n";
+        for (const msg of workspace.ai_chat) {
+          md += `\n**${msg.role}** (${msg.at}):\n${msg.content}\n`;
+        }
+      }
+
+      if (workspace.extras.earner_guidance.length) {
+        md += "\n\n## Earner guidance\n";
+        for (const g of workspace.extras.earner_guidance) {
+          md += `\n- (${g.at}) ${g.message}\n`;
+        }
+      }
+
+      if (workspace.extras.match_score !== null) {
+        md += `\n\n## Match score\n${workspace.extras.match_score}%\n`;
+        for (const r of workspace.extras.match_reasons) md += `- ${r}\n`;
+      }
+
+      if (format === "json") {
+        return res.json({
+          exported_at: new Date().toISOString(),
+          blueprint,
+          workspace,
+          playbook_sections: sections,
+        });
+      }
+
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="hidi-${title.replace(/\s+/g, "-").slice(0, 40)}-workspace.md"`
+      );
+      res.send(md);
+    } catch (err: any) {
+      console.error("[MARKET] export failed:", err);
+      res.status(500).json({ error: err?.message || "Export failed" });
+    }
+  }
+);
 
 router.post("/blueprints", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -656,24 +1001,18 @@ router.get("/engagements", authenticateToken, async (req: AuthenticatedRequest, 
     const limit = parseInt(String(req.query.limit || "50"), 10) || 50;
     const cursor = req.query.cursor ? String(req.query.cursor) : undefined;
     const { items, nextCursor } = await listEngagementsForUser(uid, role, { limit, cursor });
+    const engagements = await Promise.all(
+      items.map((e) =>
+        mapEngagementResponse({
+          ...e,
+          seekerName: (e as any).seekerName,
+          earnerName: (e as any).earnerName,
+          earnerCompany: (e as any).earnerCompany,
+        })
+      )
+    );
     res.json({
-      engagements: items.map((e) => ({
-        engagement_id: e.id,
-        seeker_id: e.seekerId,
-        earner_id: e.earnerId,
-        seeker_name: (e as any).seekerName || null,
-        earner_name: (e as any).earnerName || null,
-        earner_company: (e as any).earnerCompany || null,
-        blueprint_id: e.blueprintId,
-        scheduling_url: e.schedulingUrl || "",
-        booking_type: e.bookingType || "",
-        milestone_status: e.milestoneStatus || "application_submitted",
-        pipeline_stage: e.pipelineStage || "corridor_match",
-        status: e.status,
-        review_stars: e.reviewStars,
-        review_text_feedback: e.reviewTextFeedback,
-        created_at: e.createdAt,
-      })),
+      engagements,
       nextCursor,
       pipeline_stages: PIPELINE_STAGES,
     });
@@ -692,13 +1031,10 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       blueprint_id,
       scheduling_url,
       booking_type,
-      milestone_status,
-      pipeline_stage,
-      seeker_id,
+      payment_method,
     } = req.body || {};
     const seekerId = uid;
     if (!earner_id) return res.status(400).json({ error: "earner_id is required" });
-    void seeker_id;
 
     await ensureProfileStub({
       id: seekerId,
@@ -710,48 +1046,140 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       accountType: "earner",
     });
 
-    const row = await createEngagement({
+    const earnerProfile = await getProfileById(earner_id);
+    const earnerRate = earnerProfile?.consultationRateCents ?? null;
+    const bodyAmount = req.body?.amount_cents;
+    const amountCents =
+      bodyAmount !== undefined && bodyAmount !== null
+        ? Math.max(0, Math.round(Number(bodyAmount)))
+        : Math.max(0, earnerRate ?? 0);
+
+    if (amountCents > 0) {
+      const method = String(payment_method || "wallet");
+      if (method === "stripe") {
+        return res.status(400).json({
+          error: "Use POST /api/marketplace/engagements/checkout for card payments",
+        });
+      }
+      if (method !== "wallet") {
+        return res.status(400).json({ error: "payment_method must be wallet for paid bookings" });
+      }
+      const holdRef = `consult_${seekerId}_${earner_id}_${Date.now()}`;
+      try {
+        await debitWalletForConsultation({
+          seekerId,
+          amountCents,
+          earnerId: earner_id,
+          referenceId: holdRef,
+          description: `Consultation hold · ${earnerProfile?.fullName || "Corridor earner"}`,
+        });
+      } catch (walletErr: any) {
+        return res.status(402).json({ error: walletErr?.message || "Insufficient wallet balance" });
+      }
+    }
+
+    const { row, schedulingUrl } = await finalizeConsultationBooking({
       seekerId,
       earnerId: earner_id,
       blueprintId: blueprint_id,
       schedulingUrl: scheduling_url,
       bookingType: booking_type,
-      milestoneStatus: milestone_status,
-      pipelineStage: pipeline_stage,
+      amountCents,
     });
 
-    // Hold consultation fee in escrow (70/30 split)
-    const amountCents = Math.max(0, Math.round(Number(req.body?.amount_cents || 5000)));
-    const earnerPayout = Math.round(amountCents * 0.7);
-    const platformFee = amountCents - earnerPayout;
-    try {
-      await createEscrowRecord({
-        publicId: `eng_${row.id}`,
-        guideId: earner_id,
-        seekerId,
-        amountCents,
-        earnerPayoutCents: earnerPayout,
-        platformFeeCents: platformFee,
-      });
-    } catch (escrowErr) {
-      console.warn("[MARKET] escrow hold skipped:", escrowErr);
-    }
-
+    const mapped = await mapEngagementResponse(row);
     res.status(201).json({
-      engagement_id: row.id,
-      seeker_id: row.seekerId,
-      earner_id: row.earnerId,
-      blueprint_id: row.blueprintId,
-      scheduling_url: row.schedulingUrl || "",
-      booking_type: row.bookingType || "",
-      milestone_status: row.milestoneStatus,
-      pipeline_stage: row.pipelineStage,
-      created_at: row.createdAt,
-      escrow_public_id: `eng_${row.id}`,
+      ...mapped,
+      scheduling_url: schedulingUrl || mapped.scheduling_url,
     });
   } catch (err: any) {
     console.error("[MARKET] create engagement failed:", err);
     res.status(500).json({ error: err?.message || "Failed to create engagement" });
+  }
+});
+
+router.post("/engagements/checkout", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const { earner_id, blueprint_id, booking_type } = req.body || {};
+    if (!earner_id) return res.status(400).json({ error: "earner_id is required" });
+
+    const earnerProfile = await getProfileById(earner_id);
+    if (!earnerProfile) return res.status(404).json({ error: "Earner not found" });
+    const amountCents = Math.max(0, earnerProfile.consultationRateCents ?? 0);
+    if (amountCents <= 0) {
+      return res.status(400).json({ error: "This earner offers free consultations — book directly" });
+    }
+
+    const stripe = getStripe();
+    const forceSandbox =
+      req.body?.sandbox === true ||
+      process.env.ALLOW_SANDBOX_CHECKOUT === "true" ||
+      process.env.NODE_ENV !== "production";
+
+    if (!stripe && forceSandbox) {
+      const { row, schedulingUrl } = await finalizeConsultationBooking({
+        seekerId: uid,
+        earnerId: earner_id,
+        blueprintId: blueprint_id,
+        bookingType: booking_type,
+        amountCents,
+        paymentReference: `sandbox_consult_${Date.now()}`,
+      });
+      const mapped = await mapEngagementResponse(row);
+      return res.status(201).json({
+        ok: true,
+        mode: "sandbox",
+        ...mapped,
+        scheduling_url: schedulingUrl || mapped.scheduling_url,
+      });
+    }
+
+    if (!stripe) {
+      return res.status(503).json({ error: "Stripe not configured for consultation checkout" });
+    }
+
+    const appUrl = appBaseUrl();
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      success_url: `${appUrl}/dashboard/consultations?purchase=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/dashboard/consultations?purchase=cancelled`,
+      customer_email: (req.user as any)?.email || undefined,
+      client_reference_id: uid,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: amountCents,
+            product_data: {
+              name: `Consultation · ${earnerProfile.fullName}`,
+              metadata: { productType: "consultation_booking" },
+            },
+          },
+        },
+      ],
+      metadata: {
+        seekerId: uid,
+        earnerId: earner_id,
+        blueprintId: blueprint_id || "",
+        productType: "consultation_booking",
+        amountCents: String(amountCents),
+        bookingType: booking_type || "1-on-1 consultation",
+      },
+    });
+
+    res.json({
+      ok: true,
+      mode: "live",
+      provider: "stripe",
+      checkoutUrl: session.url,
+      amount_cents: amountCents,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] consultation checkout failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to start consultation checkout" });
   }
 });
 
@@ -782,14 +1210,50 @@ router.patch(
         });
       }
 
-      // Only the earner advances pipeline / completes escrow release
-      if (
-        (pipeline_stage || status === "completed" || milestone_status === "completed") &&
-        existing.earnerId !== uid
-      ) {
-        return res.status(403).json({
-          error: "Only the booked earner can advance pipeline or complete the engagement",
-        });
+      const isEarner = existing.earnerId === uid;
+      const isSeeker = existing.seekerId === uid;
+      const isReviewOnly =
+        review_stars !== undefined &&
+        !pipeline_stage &&
+        !status &&
+        !milestone_status;
+
+      if (pipeline_stage || status === "completed" || milestone_status === "completed") {
+        if (isSeeker && !isEarner) {
+          const currentStage = existing.pipelineStage || "corridor_match";
+          if (
+            !pipeline_stage ||
+            !canSeekerAdvancePipeline(currentStage, pipeline_stage)
+          ) {
+            return res.status(403).json({
+              error:
+                "Seekers can only advance to the next self-service stage (application submitted or interviewing)",
+            });
+          }
+        } else if (!isEarner) {
+          return res.status(403).json({
+            error: "Only the booked earner can advance pipeline or complete the engagement",
+          });
+        } else if (pipeline_stage) {
+          const currentIdx = pipelineStageIndex(existing.pipelineStage || "corridor_match");
+          const nextIdx = pipelineStageIndex(pipeline_stage);
+          if (nextIdx <= currentIdx) {
+            return res.status(400).json({ error: "Pipeline stage must advance forward" });
+          }
+        }
+      }
+
+      if (isReviewOnly) {
+        const stage = existing.pipelineStage || "";
+        const completed =
+          existing.status === "completed" ||
+          stage === "visa_approved" ||
+          existing.milestoneStatus === "completed";
+        if (!completed) {
+          return res.status(400).json({
+            error: "Reviews are available after the engagement is completed",
+          });
+        }
       }
 
       const row = await updateEngagementMilestone(req.params.id, {
@@ -901,6 +1365,30 @@ router.get("/entitlements", authenticateToken, async (req: AuthenticatedRequest,
   }
 });
 
+router.get("/spending", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const profile = await getProfileById(uid);
+    if (!profile || profile.accountType !== "seeker") {
+      return res.status(403).json({ error: "Spending summary is for seekers only" });
+    }
+    const summary = await getSeekerSpendingSummary(uid);
+    res.json({
+      total_spent_cents: summary.totalSpentCents,
+      wallet_balance_cents: summary.walletBalanceCents,
+      in_escrow_cents: summary.inEscrowCents,
+      unlocked_count: summary.unlockedCount,
+      consultation_count: summary.consultationCount,
+      active_pipeline_count: summary.activePipelineCount,
+      saved_count: summary.savedCount,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] spending failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load spending summary" });
+  }
+});
+
 router.get("/earnings", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
@@ -945,6 +1433,8 @@ router.get("/earners", authenticateToken, async (req: AuthenticatedRequest, res:
           role_title: od.roleTitle || od.role_title || null,
           current_country: od.currentCountry || od.current_country || null,
           visa_route: od.visaRouteUsed || od.visa_route || null,
+          consultation_rate_cents: e.consultationRateCents ?? null,
+          scheduling_url: e.schedulingUrl || null,
         };
       }),
     });
