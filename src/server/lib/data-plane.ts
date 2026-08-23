@@ -6,6 +6,7 @@ import {
   escrow,
   engagements,
   intakeBlueprints,
+  blueprintWorkspaces,
   lawyerInquiries,
   payoutRequests,
   processedWebhookEvents,
@@ -246,6 +247,125 @@ export async function listEntitlementBlueprintIds(seekerId: string): Promise<str
     .from(entitlements)
     .where(eq(entitlements.seekerId, seekerId));
   return rows.map((r) => r.blueprintId);
+}
+
+export async function seekerHasBlueprintEntitlement(
+  seekerId: string,
+  blueprintId: string
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: entitlements.id })
+    .from(entitlements)
+    .where(and(eq(entitlements.seekerId, seekerId), eq(entitlements.blueprintId, blueprintId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+export async function getBlueprintById(blueprintId: string) {
+  const [row] = await db
+    .select({
+      blueprint: intakeBlueprints,
+      earnerName: profiles.fullName,
+      earnerCompany: profiles.currentCompany,
+      earnerVerified: profiles.profileVerified,
+      earnerSuccessScore: profiles.successScore,
+    })
+    .from(intakeBlueprints)
+    .leftJoin(profiles, eq(intakeBlueprints.earnerId, profiles.id))
+    .where(eq(intakeBlueprints.id, blueprintId))
+    .limit(1);
+  if (!row) return null;
+  return {
+    ...row.blueprint,
+    earnerName: row.earnerName,
+    earnerCompany: row.earnerCompany || row.blueprint.companyName,
+    earnerVerified: row.earnerVerified,
+    earnerSuccessScore: row.earnerSuccessScore,
+  };
+}
+
+export type ChecklistItem = { id: string; text: string; done: boolean };
+export type AiChatMessage = { role: "user" | "assistant"; content: string; at: string };
+
+const DEFAULT_CHECKLIST: ChecklistItem[] = [
+  { id: "review", text: "Review the full blueprint document", done: false },
+  { id: "cv", text: "Tailor your CV for this role and corridor", done: false },
+  { id: "cover", text: "Draft a corridor-specific cover letter", done: false },
+  { id: "earner", text: "Message your earner with questions", done: false },
+  { id: "apply", text: "Submit your application", done: false },
+  { id: "interview", text: "Complete interview prep checklist", done: false },
+];
+
+function calcProgress(checklist: ChecklistItem[]): number {
+  if (!checklist.length) return 0;
+  const done = checklist.filter((c) => c.done).length;
+  return Math.round((done / checklist.length) * 100);
+}
+
+export function mapWorkspaceRow(row: typeof blueprintWorkspaces.$inferSelect) {
+  const checklist = (Array.isArray(row.checklist) ? row.checklist : []) as ChecklistItem[];
+  const aiChat = (Array.isArray(row.aiChat) ? row.aiChat : []) as AiChatMessage[];
+  return {
+    notes: row.notes || "",
+    checklist,
+    ai_summary: row.aiSummary || null,
+    ai_chat: aiChat,
+    folder_label: row.folderLabel || null,
+    progress_percent: calcProgress(checklist),
+    updated_at: row.updatedAt,
+  };
+}
+
+export async function getOrCreateBlueprintWorkspace(seekerId: string, blueprintId: string) {
+  const [existing] = await db
+    .select()
+    .from(blueprintWorkspaces)
+    .where(
+      and(eq(blueprintWorkspaces.seekerId, seekerId), eq(blueprintWorkspaces.blueprintId, blueprintId))
+    )
+    .limit(1);
+  if (existing) return mapWorkspaceRow(existing);
+
+  const [created] = await db
+    .insert(blueprintWorkspaces)
+    .values({
+      seekerId,
+      blueprintId,
+      checklist: DEFAULT_CHECKLIST,
+      aiChat: [],
+    })
+    .returning();
+  return mapWorkspaceRow(created!);
+}
+
+export async function updateBlueprintWorkspace(
+  seekerId: string,
+  blueprintId: string,
+  patch: {
+    notes?: string;
+    checklist?: ChecklistItem[];
+    ai_summary?: string | null;
+    ai_chat?: AiChatMessage[];
+    folder_label?: string | null;
+  }
+) {
+  await getOrCreateBlueprintWorkspace(seekerId, blueprintId);
+
+  const set: Partial<typeof blueprintWorkspaces.$inferInsert> = { updatedAt: new Date() };
+  if (patch.notes !== undefined) set.notes = patch.notes;
+  if (patch.checklist !== undefined) set.checklist = patch.checklist;
+  if (patch.ai_summary !== undefined) set.aiSummary = patch.ai_summary;
+  if (patch.ai_chat !== undefined) set.aiChat = patch.ai_chat;
+  if (patch.folder_label !== undefined) set.folderLabel = patch.folder_label;
+
+  const [updated] = await db
+    .update(blueprintWorkspaces)
+    .set(set)
+    .where(
+      and(eq(blueprintWorkspaces.seekerId, seekerId), eq(blueprintWorkspaces.blueprintId, blueprintId))
+    )
+    .returning();
+  return updated ? mapWorkspaceRow(updated) : null;
 }
 
 export async function claimWebhookEvent(

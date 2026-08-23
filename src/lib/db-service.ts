@@ -32,6 +32,44 @@ export interface IntakeBlueprint {
   created_at?: string;
 }
 
+export interface BlueprintEarner {
+  id: string;
+  full_name: string;
+  company?: string | null;
+  verified: boolean;
+  success_score: number;
+  visa_route?: string | null;
+  current_country?: string | null;
+}
+
+export interface BlueprintDetail extends IntakeBlueprint {
+  owned: boolean;
+  earner: BlueprintEarner;
+  document_url?: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface AiChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+}
+
+export interface BlueprintWorkspaceData {
+  notes: string;
+  checklist: ChecklistItem[];
+  ai_summary: string | null;
+  ai_chat: AiChatMessage[];
+  folder_label: string | null;
+  progress_percent: number;
+  updated_at?: string;
+}
+
 export const PIPELINE_STAGES = [
   'corridor_match',
   'one_on_one_call',
@@ -168,6 +206,60 @@ export async function fetchAllActiveBlueprints(): Promise<IntakeBlueprint[]> {
     console.error('Failed to fetch blueprints:', error);
     return [];
   }
+}
+
+export async function fetchBlueprintDetail(blueprintId: string): Promise<BlueprintDetail | null> {
+  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function fetchBlueprintWorkspace(blueprintId: string): Promise<BlueprintWorkspaceData | null> {
+  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to load workspace');
+  }
+  const data = await res.json();
+  return data.workspace ?? null;
+}
+
+export async function updateBlueprintWorkspace(
+  blueprintId: string,
+  patch: Partial<Pick<BlueprintWorkspaceData, 'notes' | 'checklist' | 'folder_label'>>
+): Promise<BlueprintWorkspaceData> {
+  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to save workspace');
+  }
+  const data = await res.json();
+  return data.workspace;
+}
+
+export async function askBlueprintAi(
+  blueprintId: string,
+  action: 'summary' | 'chat',
+  message?: string
+): Promise<{ text: string; workspace: BlueprintWorkspaceData }> {
+  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/ai`), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ action, message }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'AI request failed');
+  }
+  return res.json();
 }
 
 export async function uploadBlueprint(
