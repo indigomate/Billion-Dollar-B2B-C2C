@@ -272,7 +272,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
     } catch (err: any) {
       setAuthPending(false);
       console.error(err);
-      setLoginError(err.message || "Credential authentication failed");
+      const code = String(err?.code || "");
+      const friendly =
+        code === "auth/invalid-credential" || code === "auth/wrong-password"
+          ? "Invalid email or password."
+          : code === "auth/user-not-found"
+            ? "No account found for this email. Sign up first or check the address."
+            : code === "auth/too-many-requests"
+              ? "Too many attempts. Wait a minute and try again."
+              : code === "auth/operation-not-allowed"
+                ? "Email/password sign-in is disabled for this app. Contact support."
+                : err.message || "Credential authentication failed";
+      setLoginError(friendly);
     }
   };
 

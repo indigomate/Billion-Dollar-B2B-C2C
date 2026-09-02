@@ -1,14 +1,15 @@
 import { auth } from "./supabaseClient";
 
-/** Prefer HIDI session token (admin / offline), else Firebase ID token. */
+/** Prefer Firebase ID token when signed in; fall back to HIDI admin session token. */
 export async function getBearerToken(): Promise<string | null> {
   try {
+    const firebaseToken = await auth.currentUser?.getIdToken();
+    if (firebaseToken) return firebaseToken;
     if (typeof localStorage !== "undefined") {
       const session = localStorage.getItem("hidi_api_token");
       if (session) return session;
     }
-    const firebaseToken = await auth.currentUser?.getIdToken();
-    return firebaseToken || null;
+    return null;
   } catch {
     return null;
   }
