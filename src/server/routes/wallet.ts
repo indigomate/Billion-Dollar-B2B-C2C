@@ -2,13 +2,16 @@ import { Router, Response } from "express";
 import Stripe from "stripe";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import {
-  getProfileById,
-  getWalletBalanceCents,
+  getWalletBalanceTokens,
   listWalletLedger,
   addWalletLedgerEntry,
   listEntitlementBlueprintIds,
   grantBlueprintEntitlementPg,
+  seekerHasPlusSubscription,
 } from "../lib/data-plane";
+import { getTokenPack, listTokenPacks, getActionCost, getActionMeta } from "../lib/token-actions";
+import { debitTokens } from "../lib/token-spend";
+import pricingTokens from "../../pricing_tokens.json";
 
 const router = Router();
 
@@ -22,8 +25,8 @@ function getStripe(): Stripe | null {
 }
 
 function sanitizeClientError(err: unknown): string {
-  const raw = String((err as any)?.message || "Top-up failed");
-  if (/invalid api key/i.test(raw) || (err as any)?.type === "StripeAuthenticationError") {
+  const raw = String((err as { message?: string })?.message || "Top-up failed");
+  if (/invalid api key/i.test(raw) || (err as { type?: string })?.type === "StripeAuthenticationError") {
     return "Stripe is misconfigured (invalid API key). Use sandbox top-up or update STRIPE_SECRET_KEY.";
   }
   return raw.replace(/sk_(test|live)_[A-Za-z0-9]+/g, "sk_***").slice(0, 200);
@@ -39,6 +42,7 @@ function appBaseUrl(): string {
 }
 
 async function requireSeeker(uid: string) {
+  const { getProfileById } = await import("../lib/data-plane");
   const profile = await getProfileById(uid);
   if (!profile) return { error: "Profile not found", status: 404 as const };
   if (profile.accountType !== "seeker") {
@@ -46,6 +50,14 @@ async function requireSeeker(uid: string) {
   }
   return { profile };
 }
+
+router.get("/catalog", (_req, res) => {
+  res.json({
+    exchangeRate: pricingTokens.exchangeRate,
+    packs: listTokenPacks(),
+    actions: pricingTokens.token_actions,
+  });
+});
 
 router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -56,18 +68,20 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
       return res.status(gate.status).json({ error: gate.error });
     }
 
-    const balanceCents = await getWalletBalanceCents(uid);
+    const balanceTokens = await getWalletBalanceTokens(uid);
     const entitlements = await listEntitlementBlueprintIds(uid);
+    const isPro = await seekerHasPlusSubscription(uid);
 
     res.json({
-      balance_cents: balanceCents,
-      balance: balanceCents / 100,
-      currency: "USD",
+      balance_tokens: balanceTokens,
+      balance: balanceTokens,
+      currency: "TOKENS",
+      is_pro: isPro,
       unlocked_blueprints: entitlements,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[WALLET] summary failed:", err);
-    res.status(500).json({ error: err?.message || "Failed to load wallet" });
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load wallet" });
   }
 });
 
@@ -86,33 +100,21 @@ router.get("/ledger", authenticateToken, async (req: AuthenticatedRequest, res: 
       entries: entries.map((e) => ({
         id: e.id,
         entry_type: e.entryType,
-        amount_cents: e.amountCents,
-        amount: e.amountCents / 100,
-        currency: e.currency,
+        amount_tokens: e.amountCents,
+        tokens: e.amountCents,
+        ledger_unit: e.ledgerUnit,
         description: e.description,
         reference_type: e.referenceType,
         reference_id: e.referenceId,
         created_at: e.createdAt,
       })),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[WALLET] ledger failed:", err);
-    res.status(500).json({ error: err?.message || "Failed to load ledger" });
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load ledger" });
   }
 });
 
-const TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
-  starter: { cents: 2500, label: "Starter credit $25" },
-  standard: { cents: 5000, label: "Standard credit $50" },
-  pro: { cents: 10000, label: "Pro credit $100" },
-};
-
-/**
- * Wallet top-up.
- * - With Stripe + sandbox:false → Stripe Checkout URL (full hosted checkout).
- * - With sandbox:true → mint credits only after client completes checkout UI.
- * Instant free mint without sandbox:true is blocked when Stripe is off (forces checkout UX).
- */
 router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
@@ -122,12 +124,12 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
       return res.status(gate.status).json({ error: gate.error });
     }
 
-    const packId = String(req.body?.pack || "standard");
-    const pack = TOPUP_PACKS[packId];
+    const packId = String(req.body?.pack || "starter");
+    const pack = getTokenPack(packId);
     if (!pack) {
       return res.status(400).json({
         error: "Invalid pack",
-        packs: Object.keys(TOPUP_PACKS),
+        packs: listTokenPacks().map((p) => p.id),
       });
     }
 
@@ -141,8 +143,7 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
     if (stripe && !forceSandbox) {
       try {
         const appUrl = appBaseUrl();
-        const successBase = `${appUrl}/dashboard/wallet?purchase=success`;
-        const success = `${successBase}&session_id={CHECKOUT_SESSION_ID}`;
+        const success = `${appUrl}/dashboard/wallet?purchase=success&session_id={CHECKOUT_SESSION_ID}`;
         const session = await stripe.checkout.sessions.create({
           mode: "payment",
           success_url: success,
@@ -154,9 +155,9 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
               quantity: 1,
               price_data: {
                 currency: "usd",
-                unit_amount: pack.cents,
+                unit_amount: pack.priceCents,
                 product_data: {
-                  name: pack.label,
+                  name: pack.name,
                   metadata: { productType: "wallet_topup", packId },
                 },
               },
@@ -165,12 +166,9 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
           metadata: {
             seekerId: uid,
             productType: "wallet_topup",
-            topupCents: String(pack.cents),
+            topupTokens: String(pack.tokens),
             packId,
-            packLabel: pack.label,
-            blueprintId: "",
-            earnerId: "",
-            blueprintTitle: "",
+            packLabel: pack.name,
           },
         });
 
@@ -180,10 +178,11 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
           provider: "stripe",
           checkoutUrl: session.url,
           pack: packId,
-          amount: pack.cents / 100,
+          amount: pack.priceCents / 100,
+          tokens: pack.tokens,
         });
-      } catch (stripeErr: any) {
-        console.error("[WALLET] Stripe topup failed:", stripeErr?.type || stripeErr?.message);
+      } catch (stripeErr: unknown) {
+        console.error("[WALLET] Stripe topup failed:", stripeErr);
         return res.status(502).json({ error: sanitizeClientError(stripeErr) });
       }
     }
@@ -205,29 +204,28 @@ router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: 
     const entry = await addWalletLedgerEntry({
       seekerId: uid,
       entryType: "credit",
-      amountCents: pack.cents,
-      description: `Sandbox wallet top-up · ${pack.label}`,
+      amountCents: pack.tokens,
+      ledgerUnit: "tokens",
+      description: `Sandbox token pack · ${pack.name}`,
       referenceType: "topup",
       referenceId: `sandbox_topup_${packId}_${Date.now()}`,
     });
 
-    const balanceCents = await getWalletBalanceCents(uid);
+    const balanceTokens = await getWalletBalanceTokens(uid);
     res.status(201).json({
       ok: true,
       mode: "sandbox",
       entry_id: entry.id,
-      credited: pack.cents / 100,
-      balance: balanceCents / 100,
-      balance_cents: balanceCents,
+      credited_tokens: pack.tokens,
+      balance_tokens: balanceTokens,
       pack: packId,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[WALLET] topup failed:", err);
     res.status(500).json({ error: sanitizeClientError(err) });
   }
 });
 
-/** Unlock a blueprint by spending wallet credits (must have sufficient balance). */
 router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
@@ -240,51 +238,108 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
     const blueprintId = String(req.body?.blueprintId || "").trim();
     const blueprintTitle = String(req.body?.blueprintTitle || "HIDI Blueprint").trim();
     const earnerId = String(req.body?.earnerId || "marketplace").trim();
-    const amount = Number(req.body?.amount || 0);
     if (!blueprintId) return res.status(400).json({ error: "blueprintId required" });
-    if (!(amount > 0)) return res.status(400).json({ error: "Valid amount required" });
 
-    const amountCents = Math.round(amount * 100);
-    const balanceCents = await getWalletBalanceCents(uid);
-    if (balanceCents < amountCents) {
-      return res.status(402).json({
-        error: "Insufficient wallet balance. Top up first.",
-        balance: balanceCents / 100,
-        required: amount,
+    const owned = await listEntitlementBlueprintIds(uid);
+
+    if (await seekerHasPlusSubscription(uid)) {
+      if (!owned.includes(blueprintId)) {
+        await grantBlueprintEntitlementPg({
+          seekerId: uid,
+          earnerId,
+          blueprintId,
+          blueprintTitle,
+          amount: 0,
+          provider: "wallet",
+          providerTransactionId: `pro_${uid}_${blueprintId}_${Date.now()}`,
+        });
+      }
+      return res.json({
+        ok: true,
+        pro_exempt: true,
+        blueprintId,
+        message: "Included with HIDI Pro",
       });
     }
 
-    const owned = await listEntitlementBlueprintIds(uid);
     if (owned.includes(blueprintId)) {
+      const balanceTokens = await getWalletBalanceTokens(uid);
       return res.json({
         ok: true,
         already_owned: true,
         blueprintId,
-        balance: balanceCents / 100,
+        balance_tokens: balanceTokens,
       });
     }
+
+    const tokenCost = getActionCost("blueprint_unlock");
+    await debitTokens({
+      seekerId: uid,
+      actionId: "blueprint_unlock",
+      referenceId: blueprintId,
+      description: `Blueprint unlock · ${blueprintTitle}`,
+    });
 
     await grantBlueprintEntitlementPg({
       seekerId: uid,
       earnerId,
       blueprintId,
       blueprintTitle,
-      amount,
+      amount: tokenCost / pricingTokens.exchangeRate.tokensPerUsd,
       provider: "wallet",
-      providerTransactionId: `wallet_${uid}_${blueprintId}_${Date.now()}`,
+      providerTransactionId: `tokens_${uid}_${blueprintId}_${Date.now()}`,
     });
 
-    const nextBalance = await getWalletBalanceCents(uid);
+    const nextBalance = await getWalletBalanceTokens(uid);
     res.status(201).json({
       ok: true,
       blueprintId,
-      charged: amount,
-      balance: nextBalance / 100,
-      balance_cents: nextBalance,
+      charged_tokens: tokenCost,
+      balance_tokens: nextBalance,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Wallet purchase failed";
+    if (message.includes("Insufficient tokens")) {
+      return res.status(402).json({
+        error: message,
+        tokenCost: getActionCost("blueprint_unlock"),
+        unlockUrl: "/dashboard/wallet",
+      });
+    }
     console.error("[WALLET] purchase failed:", err);
-    res.status(500).json({ error: err?.message || "Wallet purchase failed" });
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const actionId = String(req.body?.actionId || "") as
+      | "tailored_cv"
+      | "application_package"
+      | "job_deep_match"
+      | "job_apply";
+    const referenceId = String(req.body?.referenceId || "");
+    if (!actionId || !referenceId) {
+      return res.status(400).json({ error: "actionId and referenceId required" });
+    }
+
+    const result = await debitTokens({
+      seekerId: uid,
+      actionId,
+      referenceId,
+      description: getActionMeta(actionId).label,
+    });
+
+    res.json({ ok: true, ...result });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Token spend failed";
+    if (message.includes("Insufficient tokens")) {
+      return res.status(402).json({ error: message, unlockUrl: "/dashboard/wallet" });
+    }
+    res.status(500).json({ error: message });
   }
 });
 

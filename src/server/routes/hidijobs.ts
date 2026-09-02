@@ -1,81 +1,307 @@
 import { Router, Request, Response } from "express";
-import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
-import { redisGetJson, redisSetJson } from "../lib/redis";
-import { createEscrowRecord, releaseEscrowRecord } from "../lib/data-plane";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
+import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
+import { db } from "../../db/index";
+import { jobApplications, jobOpportunities } from "../../db/schema";
+import {
+  countJobOpportunities,
+  fetchRemotiveJobs,
+  upsertJobOpportunities,
+} from "../lib/job-ingestion";
+import {
+  scoreJobForSeeker,
+  buildTailoredCvPrompt,
+  profileFromOnboarding,
+} from "../lib/job-intelligence";
+import { debitTokens, buildUpgradePayload, isProExempt } from "../lib/token-spend";
+import { getActionCost } from "../lib/token-actions";
 
 const router = Router();
 
-const REMOTIVE_CACHE_MS = 10 * 60 * 1000;
-const REMOTIVE_CACHE_KEY = "remotive:jobs:v1";
-let remotiveJobsMemory: { at: number; jobs: any[] } | null = null;
-
-async function loadRemotiveJobs(): Promise<{ jobs: any[]; at: number; fromCache: boolean }> {
-  const now = Date.now();
-  const cached = await redisGetJson<{ at: number; jobs: any[] }>(REMOTIVE_CACHE_KEY);
-  if (cached && now - cached.at < REMOTIVE_CACHE_MS) {
-    return { jobs: cached.jobs, at: cached.at, fromCache: true };
-  }
-  if (remotiveJobsMemory && now - remotiveJobsMemory.at < REMOTIVE_CACHE_MS) {
-    return { jobs: remotiveJobsMemory.jobs, at: remotiveJobsMemory.at, fromCache: true };
-  }
-
-  const upstream = await fetch("https://remotive.com/api/remote-jobs", {
-    headers: { Accept: "application/json" },
-  });
-  if (!upstream.ok) {
-    throw new Error("Upstream job API unavailable");
-  }
-  const payload = await upstream.json();
-  const raw = Array.isArray(payload?.jobs) ? payload.jobs : [];
-  const jobs = raw.map((j: any) => ({
-    id: String(j.id),
-    title: j.title || "Open role",
-    company: j.company_name || "Company",
-    location: j.candidate_required_location || "Remote",
-    salary: j.salary || "",
-    url: j.url || j.job_url || "#",
-    category: j.category || "General",
-    tags: Array.isArray(j.tags) ? j.tags : [],
-    publishedAt: j.publication_date || "",
-    remote: true,
-    source: "remotive",
-  }));
-  const entry = { at: now, jobs };
-  remotiveJobsMemory = entry;
-  await redisSetJson(REMOTIVE_CACHE_KEY, entry, Math.ceil(REMOTIVE_CACHE_MS / 1000));
-  return { jobs, at: now, fromCache: false };
+function mapJobRow(
+  job: typeof jobOpportunities.$inferSelect,
+  extras?: { matchScore?: number }
+) {
+  return {
+    id: job.id,
+    title: job.title,
+    company: job.company || "Company",
+    location: job.location || (job.remoteFlag ? "Remote" : "Unknown"),
+    url: job.applyUrl,
+    applyUrl: job.applyUrl,
+    tags: job.tags ?? [],
+    publishedAt: job.postedAt?.toISOString() ?? "",
+    remote: job.remoteFlag,
+    remoteFlag: job.remoteFlag,
+    source: job.source,
+    description: job.description || "",
+    matchScore: extras?.matchScore,
+  };
 }
 
-router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+async function queryJobsFromDb(opts: {
+  q?: string;
+  location?: string;
+  tag?: string;
+  remote?: string;
+  limit: number;
+}) {
+  const conditions = [];
+  if (opts.q) {
+    const pattern = `%${opts.q}%`;
+    conditions.push(
+      or(
+        ilike(jobOpportunities.title, pattern),
+        ilike(jobOpportunities.company, pattern),
+        ilike(jobOpportunities.description, pattern)
+      )
+    );
+  }
+  if (opts.location) {
+    conditions.push(ilike(jobOpportunities.location, `%${opts.location}%`));
+  }
+  if (opts.tag) {
+    conditions.push(sql`${jobOpportunities.tags} @> ARRAY[${opts.tag}]::text[]`);
+  }
+  if (opts.remote === "true") {
+    conditions.push(eq(jobOpportunities.remoteFlag, true));
+  }
+
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+  return db
+    .select()
+    .from(jobOpportunities)
+    .where(whereClause)
+    .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
+    .limit(opts.limit);
+}
+
+async function listJobsHandler(req: Request, res: Response) {
   try {
     const q = String(req.query.q || "").trim().toLowerCase();
-    const category = String(req.query.category || "").trim().toLowerCase();
+    const location = String(req.query.location || "").trim();
+    const tag = String(req.query.tag || req.query.category || "").trim();
+    const remote = String(req.query.remote || "").trim();
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
 
-    const loaded = await loadRemotiveJobs();
-    let jobs = loaded.jobs;
-    if (category) {
-      jobs = jobs.filter((j) => String(j.category).toLowerCase().includes(category));
+    let rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
+
+    if (rows.length === 0) {
+      const remotive = await fetchRemotiveJobs();
+      await upsertJobOpportunities(remotive.slice(0, 100));
+      rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
     }
-    if (q) {
-      const terms = q.split(/\s+/).filter(Boolean);
-      jobs = jobs.filter((j) => {
-        const hay = `${j.title} ${j.company} ${j.category} ${(j.tags || []).join(" ")}`.toLowerCase();
-        return terms.every((t) => hay.includes(t));
+
+    const authReq = req as AuthenticatedRequest;
+    const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
+    let profile = null;
+    if (uid) {
+      profile = await getProfileById(uid);
+    }
+    const seekerProfile = profileFromOnboarding(
+      (profile?.onboardingData as Record<string, unknown>) ?? {}
+    );
+
+    const jobs = rows.slice(0, limit).map((job) => {
+      const scored =
+        uid && profile
+          ? scoreJobForSeeker(seekerProfile, job)
+          : { matchScore: undefined as number | undefined };
+      return mapJobRow(job, { matchScore: scored.matchScore });
+    });
+
+    res.json({
+      jobs,
+      attribution: "Job data via Arbeitnow & Remotive",
+      totalMatched: rows.length,
+      dbCount: await countJobOpportunities(),
+    });
+  } catch (err: unknown) {
+    console.error("[JOBS] list failed:", err);
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load jobs" });
+  }
+}
+
+router.get("/public", listJobsHandler);
+router.get("/", optionalAuth, listJobsHandler);
+
+router.get("/:id", optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [job] = await db
+      .select()
+      .from(jobOpportunities)
+      .where(eq(jobOpportunities.id, req.params.id))
+      .limit(1);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    let matchScore: number | undefined;
+    if (uid) {
+      const profile = await getProfileById(uid);
+      const seekerProfile = profileFromOnboarding(
+        (profile?.onboardingData as Record<string, unknown>) ?? {}
+      );
+      matchScore = scoreJobForSeeker(seekerProfile, job).matchScore;
+    }
+
+    res.json({ job: mapJobRow(job, { matchScore }) });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load job" });
+  }
+});
+
+router.post("/:id/insights", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Unauthorized" });
+
+    const [job] = await db
+      .select()
+      .from(jobOpportunities)
+      .where(eq(jobOpportunities.id, req.params.id))
+      .limit(1);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+
+    const profile = await getProfileById(uid);
+    const seekerProfile = profileFromOnboarding(
+      (profile?.onboardingData as Record<string, unknown>) ?? {}
+    );
+    const report = scoreJobForSeeker(seekerProfile, job);
+
+    const pro = await isProExempt(uid);
+    if (!pro) {
+      try {
+        await debitTokens({
+          seekerId: uid,
+          actionId: "job_deep_match",
+          referenceId: job.id,
+          description: `Deep match report · ${job.title}`,
+        });
+      } catch {
+        return res.status(402).json(buildUpgradePayload("job_deep_match"));
+      }
+    }
+
+    res.json({ ...report, proExempt: pro, tokenCost: getActionCost("job_deep_match") });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Insights failed" });
+  }
+});
+
+router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Unauthorized" });
+
+    const [job] = await db
+      .select()
+      .from(jobOpportunities)
+      .where(eq(jobOpportunities.id, req.params.id))
+      .limit(1);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+
+    const profile = await getProfileById(uid);
+    const seekerProfile = profileFromOnboarding(
+      (profile?.onboardingData as Record<string, unknown>) ?? {}
+    );
+
+    const pro = await isProExempt(uid);
+    if (!pro) {
+      try {
+        await debitTokens({
+          seekerId: uid,
+          actionId: "tailored_cv",
+          referenceId: job.id,
+          description: `Tailored CV · ${job.title}`,
+        });
+      } catch {
+        return res.status(402).json(buildUpgradePayload("tailored_cv"));
+      }
+    }
+
+    const prompt = buildTailoredCvPrompt(seekerProfile, job);
+    if (!process.env.GEMINI_API_KEY) {
+      const report = scoreJobForSeeker(seekerProfile, job);
+      return res.json({
+        mode: "rules",
+        cvTips: report.cvTips,
+        gaps: report.gaps,
+        proExempt: pro,
       });
     }
 
-    res.json({
-      jobs: jobs.slice(0, limit),
-      attribution: "Job data via Remotive (https://remotive.com)",
-      cached: loaded.fromCache,
-      totalMatched: jobs.length,
+    const result = await enqueueOrRunGemini({
+      type: "gemini_analyze",
+      prompt,
+      userId: uid,
     });
-  } catch (err: any) {
-    console.error("[JOBS] proxy failed:", err);
-    res.status(500).json({ error: err?.message || "Failed to load jobs" });
+
+    if (result.mode === "queued") {
+      return res.status(202).json({ status: "queued", jobId: result.jobId, proExempt: pro });
+    }
+    res.json({ text: result.text, jobId: result.jobId, proExempt: pro });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Tailored CV failed" });
+  }
+});
+
+router.post("/:id/apply", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Unauthorized" });
+
+    const [job] = await db
+      .select()
+      .from(jobOpportunities)
+      .where(eq(jobOpportunities.id, req.params.id))
+      .limit(1);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+
+    const pro = await isProExempt(uid);
+    if (!pro) {
+      try {
+        await debitTokens({
+          seekerId: uid,
+          actionId: "job_apply",
+          referenceId: job.id,
+          description: `Apply via HIDI · ${job.title}`,
+        });
+      } catch {
+        return res.status(402).json(buildUpgradePayload("job_apply"));
+      }
+    }
+
+    const [application] = await db
+      .insert(jobApplications)
+      .values({
+        seekerId: uid,
+        jobId: job.id,
+        status: "submitted",
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    const existing =
+      application ??
+      (
+        await db
+          .select()
+          .from(jobApplications)
+          .where(and(eq(jobApplications.seekerId, uid), eq(jobApplications.jobId, job.id)))
+          .limit(1)
+      )[0];
+
+    res.status(201).json({
+      application: existing,
+      applyUrl: job.applyUrl,
+      proExempt: pro,
+      message: "Application tracked in HIDI. Complete submission on the employer site.",
+    });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Apply failed" });
   }
 });
 
@@ -127,18 +353,9 @@ router.get("/gemini/jobs/:jobId", authenticateToken, async (req: AuthenticatedRe
 });
 
 router.post("/intake", authenticateToken, (req: AuthenticatedRequest, res: Response) => {
-  const { title, company, target_role, requirements } = req.body;
   res.json({
     status: "success",
     message: "Use POST /api/marketplace/blueprints for persistence",
-    blueprint: {
-      id: `BP-${Math.floor(1000 + Math.random() * 9000)}`,
-      title: title || "Placement Blueprint",
-      company: company || "Target Enterprise",
-      target_role: target_role || "Engineering",
-      requirements: requirements || [],
-      created_at: new Date().toISOString(),
-    },
   });
 });
 
@@ -152,10 +369,6 @@ router.post("/match", authenticateToken, async (req: AuthenticatedRequest, res: 
     if (!candidateId) {
       return res.status(400).json({ error: "candidate_id is required" });
     }
-    if (candidateId !== uid && !req.user?.email) {
-      return res.status(403).json({ error: "Cannot match on behalf of another candidate" });
-    }
-    // Seekers may only match themselves
     if (candidateId !== uid) {
       return res.status(403).json({ error: "candidate_id must match the authenticated user" });
     }
@@ -171,10 +384,10 @@ router.post("/match", authenticateToken, async (req: AuthenticatedRequest, res: 
       matches: result.matches,
       recommendations: result.recommendations,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[MATCH] failed:", err);
-    const status = err?.message?.includes("not found") ? 404 : 500;
-    res.status(status).json({ error: err?.message || "Match failed" });
+    const status = err instanceof Error && err.message.includes("not found") ? 404 : 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : "Match failed" });
   }
 });
 
@@ -193,7 +406,6 @@ router.post("/escrow", authenticateToken, async (req: AuthenticatedRequest, res:
         }
         return res.status(409).json({ error: "Conflict: Escrow funds have already been released." });
       }
-      console.log(`[AUDIT_LOG] Escrow ${escrow_id} released successfully to guide ${result.row.guideId}`);
       return res.json({
         status: "escrow_released",
         escrow_id,
@@ -224,15 +436,9 @@ router.post("/escrow", authenticateToken, async (req: AuthenticatedRequest, res:
       guide_id: row.guideId,
       seeker_id: row.seekerId,
       amount_cents: row.amountCents,
-      earner_payout_cents: row.earnerPayoutCents,
-      platform_fee_cents: row.platformFeeCents,
-      revenue_split: "70/30 (70% Earner, 30% HIDI Platform)",
-      disbursement_status: "held_in_escrow",
-      release_condition: "Milestone completion or 14-day zero-leak verification window",
     });
-  } catch (err: any) {
-    console.error("[ESCROW] failed:", err);
-    res.status(500).json({ error: err?.message || "Escrow operation failed" });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Escrow operation failed" });
   }
 });
 

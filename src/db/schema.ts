@@ -133,14 +133,58 @@ export const walletLedger = pgTable(
       .references(() => profiles.id)
       .notNull(),
     entryType: text('entry_type').notNull(), // credit | debit
+    /** Token amount (legacy rows may use usd_legacy unit with old cent values). */
     amountCents: integer('amount_cents').notNull(),
     currency: text('currency').default('USD'),
+    ledgerUnit: text('ledger_unit').default('tokens'),
     description: text('description'),
-    referenceType: text('reference_type'), // sale | refund | bonus | adjustment
+    referenceType: text('reference_type'), // sale | refund | bonus | adjustment | topup | token_spend
     referenceId: text('reference_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [index('wallet_ledger_seeker_id_idx').on(t.seekerId)]
+);
+
+export const jobOpportunities = pgTable(
+  'job_opportunities',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    source: text('source').notNull(),
+    externalId: text('external_id').notNull(),
+    title: text('title').notNull(),
+    company: text('company'),
+    location: text('location'),
+    remoteFlag: boolean('remote_flag').default(false).notNull(),
+    applyUrl: text('apply_url').notNull(),
+    description: text('description'),
+    tags: text('tags').array().default([]),
+    postedAt: timestamp('posted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_opportunities_source_external_uidx').on(t.source, t.externalId),
+    index('job_opportunities_location_idx').on(t.location),
+    index('job_opportunities_posted_idx').on(t.postedAt),
+  ]
+);
+
+export const jobApplications = pgTable(
+  'job_applications',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    jobId: uuid('job_id')
+      .references(() => jobOpportunities.id)
+      .notNull(),
+    status: text('status').notNull().default('submitted'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_applications_seeker_job_uidx').on(t.seekerId, t.jobId),
+    index('job_applications_seeker_id_idx').on(t.seekerId),
+  ]
 );
 
 export const payoutRequests = pgTable(

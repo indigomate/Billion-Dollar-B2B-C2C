@@ -6,16 +6,24 @@ export interface LiveJob {
   title: string;
   company: string;
   location: string;
-  salary: string;
+  salary?: string;
   url: string;
-  category: string;
+  category?: string;
   tags: string[];
   publishedAt: string;
   remote: boolean;
   source: string;
+  matchScore?: number;
   matchedBlueprintId?: string | null;
   matchedBlueprintTitle?: string | null;
-  matchScore?: number;
+}
+
+export interface JobIntelligenceReport {
+  matchScore: number;
+  insights: string[];
+  gaps: string[];
+  cvTips: string[];
+  proExempt?: boolean;
 }
 
 async function authHeaders(): Promise<HeadersInit> {
@@ -25,11 +33,17 @@ async function authHeaders(): Promise<HeadersInit> {
 export async function fetchLiveJobs(params?: {
   q?: string;
   category?: string;
+  tag?: string;
+  location?: string;
+  remote?: string;
   limit?: number;
-}): Promise<{ jobs: LiveJob[]; attribution: string; cached: boolean }> {
+}): Promise<{ jobs: LiveJob[]; attribution: string; cached?: boolean; totalMatched?: number }> {
   const sp = new URLSearchParams();
   if (params?.q) sp.set('q', params.q);
   if (params?.category) sp.set('category', params.category);
+  if (params?.tag) sp.set('tag', params.tag);
+  if (params?.location) sp.set('location', params.location);
+  if (params?.remote) sp.set('remote', params.remote);
   if (params?.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString();
   const res = await fetch(getApiUrl(`/api/jobs${qs ? `?${qs}` : ''}`), {
@@ -37,6 +51,36 @@ export async function fetchLiveJobs(params?: {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load jobs');
+  return data;
+}
+
+export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceReport> {
+  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/insights`), {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || 'Insights failed');
+  return data;
+}
+
+export async function requestTailoredCv(jobId: string): Promise<{ text?: string; cvTips?: string[] }> {
+  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/tailored-cv`), {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || 'Tailored CV failed');
+  return data;
+}
+
+export async function applyToJob(jobId: string): Promise<{ message?: string; applyUrl?: string }> {
+  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/apply`), {
+    method: 'POST',
+    headers: await authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || 'Apply failed');
   return data;
 }
 

@@ -1,16 +1,19 @@
 {
   "pricing_tiers": {
-    "blueprint_unlock": {
-      "name": "Blueprint Unlock",
-      "price": 4900,
+    "hidi_pro_subscription": {
+      "name": "HIDI Pro",
+      "price": 2499,
       "currency": "USD",
-      "description": "Instant access to a verified CV & visa application blueprint from a placed professional.",
+      "description": "Unlimited access to HIDI's matching, application workflow, and job-readiness tools.",
       "features": [
-        "Verified Resume & Cover Letter PDF/Word Blueprint",
-        "Exact Visa Route & Document Requirements Checklist",
-        "Corridor Salary & Sponsorship Negotiation Guide",
-        "Lifetime Access to Version Updates"
-      ]
+        "Unlimited corridor blueprint access",
+        "Unlimited job apply workflow & pipeline tracking",
+        "AI-assisted CV and application tools — no token spend",
+        "Advanced matching and opportunity recommendations",
+        "Priority access to eligible HIDI features",
+        "Document-readiness checklists"
+      ],
+      "disclaimer": "Employment outcomes are not guaranteed."
     },
     "insider_session": {
       "name": "Insider Session",
@@ -23,18 +26,16 @@
         "Google Calendar & Meet Instant Integration",
         "Post-Call Strategic Action Plan & Referral Check"
       ]
-    },
-    "pathway_subscription": {
-      "name": "Pathway Subscription",
-      "price": 7900,
-      "currency": "USD",
-      "description": "Monthly access for active job seekers targeting multiple corridors and top earner guides.",
-      "features": [
-        "Unlimited Access to All Corridor Blueprints",
-        "Priority Matching with Top-Rated Earners",
-        "Access to Verified Legal Partner Directory",
-        "8-Stage Seeker Pipeline Tracking & Milestone Alerts"
-      ]
     }
+  },
+  "free_tier": {
+    "name": "Free",
+    "price": 0,
+    "features": [
+      "Browse live job opportunities",
+      "Basic match scores",
+      "Save and track opportunities",
+      "Buy tokens for blueprints, CV prep, and apply workflow"
+    ]
   }
 }

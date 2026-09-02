@@ -1404,21 +1404,28 @@ export async function deleteAccountFromPg(uid: string) {
 
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
-export async function getWalletBalanceCents(seekerId: string): Promise<number> {
+export async function getWalletBalanceTokens(seekerId: string): Promise<number> {
   const rows = await db
     .select({
       entryType: walletLedger.entryType,
       amountCents: walletLedger.amountCents,
+      ledgerUnit: walletLedger.ledgerUnit,
     })
     .from(walletLedger)
     .where(eq(walletLedger.seekerId, seekerId));
 
   let balance = 0;
   for (const row of rows) {
+    if (row.ledgerUnit === "usd_legacy") continue;
     if (row.entryType === "credit") balance += row.amountCents;
     else balance -= row.amountCents;
   }
   return balance;
+}
+
+/** @deprecated Use getWalletBalanceTokens — wallet now stores HIDI tokens. */
+export async function getWalletBalanceCents(seekerId: string): Promise<number> {
+  return getWalletBalanceTokens(seekerId);
 }
 
 export async function listWalletLedger(seekerId: string, limit = 50) {
@@ -1435,6 +1442,7 @@ export async function addWalletLedgerEntry(opts: {
   entryType: "credit" | "debit";
   amountCents: number;
   currency?: string;
+  ledgerUnit?: string;
   description?: string;
   referenceType?: string;
   referenceId?: string;
@@ -1462,6 +1470,7 @@ export async function addWalletLedgerEntry(opts: {
       entryType: opts.entryType,
       amountCents: opts.amountCents,
       currency: opts.currency || "USD",
+      ledgerUnit: opts.ledgerUnit || "tokens",
       description: opts.description || null,
       referenceType: opts.referenceType || null,
       referenceId: opts.referenceId || null,

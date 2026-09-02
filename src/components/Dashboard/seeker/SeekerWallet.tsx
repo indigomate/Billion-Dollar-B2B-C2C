@@ -4,10 +4,11 @@ import { fetchSpendingSummary, fetchWallet, fetchWalletLedger } from "../../../l
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 import { TopUpPackId, WalletTopUpModal } from "./WalletTopUpModal";
 
-const PACKS: { id: TopUpPackId; label: string; amount: string }[] = [
-  { id: "starter", label: "Starter", amount: "$25" },
-  { id: "standard", label: "Standard", amount: "$50" },
-  { id: "pro", label: "Pro", amount: "$100" },
+const PACKS: { id: TopUpPackId; label: string; amount: string; tokens: number }[] = [
+  { id: "starter", label: "Starter", amount: "$5", tokens: 200 },
+  { id: "blueprint", label: "Blueprint", amount: "$15", tokens: 650 },
+  { id: "standard", label: "Standard", amount: "$25", tokens: 1100 },
+  { id: "power", label: "Power", amount: "$50", tokens: 2400 },
 ];
 
 type LedgerRow = {
@@ -97,16 +98,16 @@ export function SeekerWallet() {
   return (
     <div>
       <PageHeader
-        title="Wallet"
-        description="Top up credits through checkout, then unlock blueprints or book paid consultations."
+        title="Wallet & tokens"
+        description="Buy token packs, unlock blueprints (600 tokens), or upgrade to HIDI Pro for unlimited access."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <StatCard
-            label="Ledger balance"
-            value={`$${balance.toFixed(2)}`}
-            hint="Credits minus debits"
+            label="Token balance"
+            value={balance.toLocaleString()}
+            hint="HIDI tokens"
           />
           <StatCard label="Total spent" value={`$${totalSpent.toFixed(2)}`} hint="Blueprint unlocks" />
           <StatCard label="In escrow" value={`$${inEscrow.toFixed(2)}`} hint="Consultation holds" />
@@ -118,7 +119,7 @@ export function SeekerWallet() {
           <p className="text-xs text-gray-500 mb-4">
             Choose a pack to open checkout. You will complete payment before credits are added.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {PACKS.map((p) => (
               <button
                 key={p.id}
@@ -131,6 +132,7 @@ export function SeekerWallet() {
               >
                 <p className="text-sm font-semibold">{p.label}</p>
                 <p className="text-lg font-bold text-[var(--hidi-teal)] mt-1">{p.amount}</p>
+                <p className="text-xs text-gray-500 mt-1">{p.tokens.toLocaleString()} tokens</p>
                 <p className="text-[10px] uppercase tracking-wider text-gray-400 mt-2">
                   Open checkout
                 </p>
@@ -178,7 +180,8 @@ export function SeekerWallet() {
                           row.entry_type === "credit" ? "text-[var(--hidi-teal)]" : "text-gray-800"
                         }`}
                       >
-                        {row.entry_type === "credit" ? "+" : "-"}${Math.abs(row.amount).toFixed(2)}
+                        {row.entry_type === "credit" ? "+" : "-"}
+                        {Math.abs(row.amount).toLocaleString()} tokens
                       </span>
                     </li>
                   ))}

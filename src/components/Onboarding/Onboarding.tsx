@@ -657,7 +657,7 @@ const SeekerStep2 = ({ onNext, onBack, data }: StepProps) => {
         </button>
         <button 
           disabled={!fullName || !email}
-          onClick={() => onNext({ fullName, email, currentRole, targetCompany })}
+          onClick={() => onNext({ fullName, email, currentRole, target_role: currentRole, targetCompany })}
           className="flex-[2] bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase hover:bg-gray-800 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           <span>Continue</span>

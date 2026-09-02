@@ -20,10 +20,11 @@ import {
 
 const router = Router();
 
-const WALLET_TOPUP_PACKS: Record<string, { cents: number; label: string }> = {
-  starter: { cents: 2500, label: "Starter credit $25" },
-  standard: { cents: 5000, label: "Standard credit $50" },
-  pro: { cents: 10000, label: "Pro credit $100" },
+const WALLET_TOPUP_PACKS: Record<string, { cents: number; tokens: number; label: string }> = {
+  starter: { cents: 500, tokens: 200, label: "Starter · 200 tokens" },
+  blueprint: { cents: 1500, tokens: 650, label: "Blueprint · 650 tokens" },
+  standard: { cents: 2500, tokens: 1100, label: "Standard · 1,100 tokens" },
+  power: { cents: 5000, tokens: 2400, label: "Power · 2,400 tokens" },
 };
 
 let paddleClient: Paddle | null = null;
@@ -79,14 +80,17 @@ async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
   }
 
   if (meta.productType === "wallet_topup") {
-    const cents =
-      Number(meta.topupCents || 0) || Number(session.amount_total || 0) || 0;
-    if (cents > 0) {
+    const tokens =
+      Number(meta.topupTokens || 0) ||
+      WALLET_TOPUP_PACKS[String(meta.packId || "")]?.tokens ||
+      0;
+    if (tokens > 0) {
       await addWalletLedgerEntry({
         seekerId,
         entryType: "credit",
-        amountCents: cents,
-        description: `Stripe top-up · ${meta.packLabel || "Wallet credit"}`,
+        amountCents: tokens,
+        ledgerUnit: "tokens",
+        description: `Stripe token pack · ${meta.packLabel || "HIDI tokens"}`,
         referenceType: "topup",
         referenceId: session.id,
       });
@@ -346,14 +350,16 @@ router.post("/checkout", async (req: Request, res: Response) => {
       : amount ?? amount_usd;
     const resolvedBlueprintId = isWalletTopup
       ? `wallet_topup_${pack || "standard"}`
-      : blueprintId || plan_id || "blueprint_unlock";
+      : blueprintId || plan_id || "hidi_plus";
     const resolvedTitle = isWalletTopup
       ? topupPack!.label
-      : blueprintTitle || item_type || "HIDI Blueprint";
+      : blueprintTitle || item_type || "HIDI Pro";
 
     const appUrl = appBaseUrl();
     const isSubscriptionProduct =
       productType === "subscription" ||
+      productType === "plus" ||
+      resolvedBlueprintId === "hidi_pro_subscription" ||
       resolvedBlueprintId === "pathway_subscription" ||
       resolvedBlueprintId === "hidi_plus";
     const isInsiderProduct =
@@ -361,7 +367,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
     const defaultSuccess = isWalletTopup
       ? `${appUrl}/dashboard/wallet?purchase=success`
       : isSubscriptionProduct
-        ? `${appUrl}/dashboard/settings?purchase=success&plan=pathway_subscription`
+        ? `${appUrl}/dashboard/settings?purchase=success&plan=hidi_pro_subscription`
         : isInsiderProduct
           ? `${appUrl}/dashboard/consultations?purchase=success`
           : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
@@ -377,11 +383,18 @@ router.post("/checkout", async (req: Request, res: Response) => {
 
     const basePrice = resolvedAmount
       ? parseFloat(String(resolvedAmount))
-      : resolvedBlueprintId === "insider_session"
+      : isInsiderProduct
         ? 119
-        : resolvedBlueprintId === "hidi_plus" || resolvedBlueprintId === "pathway_subscription"
-          ? 79
-          : 49;
+        : isSubscriptionProduct
+          ? 24.99
+          : 24.99;
+
+    if (!isWalletTopup && !isSubscriptionProduct && !isInsiderProduct) {
+      return res.status(400).json({
+        error: "Blueprint unlocks use HIDI tokens or HIDI Pro. Open the marketplace or wallet to continue.",
+        mode: "tokens_required",
+      });
+    }
     const earnerShare = Math.round(basePrice * 0.7 * 100) / 100;
     const platformShare = Math.round(basePrice * 0.3 * 100) / 100;
 
@@ -477,6 +490,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
           ? {
               seekerId,
               productType: "wallet_topup",
+              topupTokens: String(topupPack!.tokens),
               topupCents: String(unitAmount),
               packId: String(pack || "standard"),
               packLabel: topupPack!.label,
@@ -636,14 +650,17 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
     }
 
     if (meta.productType === "wallet_topup") {
-      const cents =
-        Number(meta.topupCents || 0) || Number(session.amount_total || 0) || 0;
-      if (cents > 0) {
+      const tokens =
+        Number(meta.topupTokens || 0) ||
+        WALLET_TOPUP_PACKS[String(meta.packId || "")]?.tokens ||
+        0;
+      if (tokens > 0) {
         await addWalletLedgerEntry({
           seekerId: uid,
           entryType: "credit",
-          amountCents: cents,
-          description: `Stripe top-up · ${meta.packLabel || "Wallet credit"}`,
+          amountCents: tokens,
+          ledgerUnit: "tokens",
+          description: `Stripe token pack · ${meta.packLabel || "HIDI tokens"}`,
           referenceType: "topup",
           referenceId: session.id,
         });
@@ -651,7 +668,7 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       return res.json({
         ok: true,
         productType: "wallet_topup",
-        credited_cents: cents,
+        credited_tokens: tokens,
         packId: meta.packId || null,
       });
     }

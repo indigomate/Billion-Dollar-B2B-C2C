@@ -4,12 +4,13 @@ import { AlertCircle, Check, CreditCard, Lock, ShieldCheck, Sparkles, X } from "
 import { getApiUrl } from "../../../lib/api-config";
 import { topUpWallet } from "../../../lib/db-service";
 
-export type TopUpPackId = "starter" | "standard" | "pro";
+export type TopUpPackId = "starter" | "blueprint" | "standard" | "power";
 
-const PACK_META: Record<TopUpPackId, { label: string; amount: number }> = {
-  starter: { label: "Starter credit", amount: 25 },
-  standard: { label: "Standard credit", amount: 50 },
-  pro: { label: "Pro credit", amount: 100 },
+const PACK_META: Record<TopUpPackId, { label: string; amount: number; tokens: number }> = {
+  starter: { label: "Starter Pack", amount: 5, tokens: 200 },
+  blueprint: { label: "Blueprint Pack", amount: 15, tokens: 650 },
+  standard: { label: "Standard Pack", amount: 25, tokens: 1100 },
+  power: { label: "Power Pack", amount: 50, tokens: 2400 },
 };
 
 interface WalletTopUpModalProps {
@@ -40,7 +41,7 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
   const cvcRef = useRef<HTMLInputElement>(null);
 
   const pack = packId ? PACK_META[packId] : null;
-  const priceLabel = pack ? `$${pack.amount.toFixed(2)} USD` : "";
+  const priceLabel = pack ? `$${pack.amount.toFixed(2)} USD · ${pack.tokens} tokens` : "";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,8 +147,8 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
         setProcessStep(2);
         const res = await topUpWallet(packId, { sandbox: true });
         if (cancelled) return;
-        setCredited(Number(res.credited || pack.amount));
-        setNewBalance(Number(res.balance || 0));
+        setCredited(Number(res.credited_tokens || pack.tokens));
+        setNewBalance(Number(res.balance_tokens || res.balance || 0));
         setIsProcessing(false);
         setIsSuccess(true);
       } catch (err: any) {
@@ -235,11 +236,10 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
                     <h4 className="text-xl font-bold text-gray-900">Payment confirmed</h4>
                     <p className="text-sm font-semibold text-emerald-600 uppercase tracking-wider flex items-center justify-center gap-1.5">
                       <Sparkles className="w-4 h-4" />
-                      ${credited.toFixed(2)} credited to wallet
+                      {credited.toLocaleString()} tokens credited
                     </p>
                     <p className="text-xs text-gray-500">
-                      New balance ${newBalance.toFixed(2)}. You can unlock blueprints from the
-                      marketplace.
+                      New balance {newBalance.toLocaleString()} tokens. Unlock blueprints from the marketplace.
                     </p>
                   </div>
                   <button
@@ -447,7 +447,7 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
                   <span className="font-bold">{priceLabel}</span>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Credits post to your HIDI wallet after checkout completes.
+                  Tokens post to your HIDI wallet after checkout completes (40 tokens ≈ $1).
                 </p>
               </div>
             </div>

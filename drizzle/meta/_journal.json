@@ -43,6 +43,20 @@
       "when": 1754280000000,
       "tag": "0005_workspace_upgrade",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1754290000000,
+      "tag": "0006_seeker_workplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1754300000000,
+      "tag": "0007_job_pipeline_tokens",
+      "breakpoints": true
     }
   ]
 }

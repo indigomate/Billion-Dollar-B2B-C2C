@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
 import pricingData from "../../pricing_tiers.json";
+import pricingTokens from "../../pricing_tokens.json";
 import { getApiUrl } from '../../lib/api-config';
 import { getBearerToken } from '../../lib/auth-token';
 import { purchaseWithWallet } from '../../lib/db-service';
@@ -41,7 +42,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [errorMessage, setErrorMessage] = useState('');
   const [billingLive, setBillingLive] = useState(false);
   const [stripeMode, setStripeMode] = useState<'test' | 'live' | 'unknown' | 'unconfigured'>('unconfigured');
-  const [payMode, setPayMode] = useState<'card' | 'wallet'>('card');
+  const [payMode, setPayMode] = useState<'card' | 'wallet'>('wallet');
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
@@ -75,14 +76,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const cardType = getCardType(cardNumber);
-  const unlockPrice =
+  const tokenCost =
     Number(blueprint?.tokensCost) > 0
       ? Number(blueprint?.tokensCost)
-      : pricingData.pricing_tiers.blueprint_unlock.price / 100;
+      : pricingTokens.token_actions.blueprint_unlock.tokens;
   const guideLabel =
     blueprint?.guideName ||
     (blueprint?.company ? `Expert at ${blueprint.company}` : "Verified earner");
-  const priceLabel = `$${unlockPrice.toFixed(2)} USD`;
+  const priceLabel = `${tokenCost.toLocaleString()} tokens`;
 
   // Format credit card number with spaces (XXXX XXXX XXXX XXXX)
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -153,68 +154,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           await purchaseWithWallet({
             blueprintId: String(blueprint?.id || ''),
             blueprintTitle: blueprint?.title,
-            amount: Number(blueprint?.tokensCost) > 0 ? Number(blueprint?.tokensCost) : unlockPrice,
             earnerId: blueprint?.guide || 'marketplace',
           });
           setProcessStep(3);
-        } else if (billingLive) {
-          const checkoutRes = await fetch(getApiUrl('/api/billing/checkout'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              blueprintId: blueprint?.id,
-              blueprintTitle: blueprint?.title,
-              amount: unlockPrice,
-              earnerId: blueprint?.guide || 'marketplace',
-              productType: 'blueprint',
-            }),
-          });
-          setProcessStep(3);
-          if (checkoutRes.ok) {
-            const data = await checkoutRes.json();
-            if (data.checkoutUrl || data.url || data.checkout_url) {
-              window.location.href = data.checkoutUrl || data.url || data.checkout_url;
-              return;
-            }
-            if (data.sessionId) {
-              const confirmRes = await fetch(getApiUrl('/api/billing/confirm-session'), {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                },
-                body: JSON.stringify({ sessionId: data.sessionId }),
-              });
-              if (!confirmRes.ok) throw new Error('Payment confirmation failed');
-            }
-          } else {
-            const errBody = await checkoutRes.json().catch(() => ({}));
-            throw new Error(errBody?.error || 'Live checkout failed. Please try again or contact support.');
-          }
         } else {
-          const res = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              blueprintId: blueprint?.id,
-              blueprintTitle: blueprint?.title,
-              amount: unlockPrice,
-              earnerId: blueprint?.guide || 'marketplace',
-              transactionId: `sandbox_${Date.now()}`,
-              productType: 'blueprint',
-            }),
-          });
-          setProcessStep(3);
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody?.error || 'Sandbox unlock failed. Please try again.');
-          }
+          setErrorMessage('Blueprint unlocks use HIDI tokens. Use wallet pay or buy tokens first.');
+          setIsProcessing(false);
+          return;
         }
 
         if (!cancelled) {

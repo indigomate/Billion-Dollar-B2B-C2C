@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Outlet, useSearchParams } from "react-router-dom";
+import { Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
@@ -12,6 +12,7 @@ export function DashboardShell() {
   const { profile, isReady, refreshProfile } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [purchaseNote, setPurchaseNote] = useState<string | null>(null);
 
   const role: DashboardRole =
@@ -77,7 +78,7 @@ export function DashboardShell() {
     let cancelled = false;
     (async () => {
       try {
-        if (plan === "pathway_subscription") {
+        if (plan === "pathway_subscription" || plan === "hidi_pro_subscription") {
           const result = await startPathwaySubscriptionCheckout();
           if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
         } else if (plan === "insider_session") {
@@ -89,11 +90,7 @@ export function DashboardShell() {
           });
           if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
         } else if (plan === "blueprint_unlock") {
-          if (!cancelled) {
-            const next = new URLSearchParams(searchParams);
-            next.delete("plan");
-            setSearchParams(next, { replace: true });
-          }
+          if (!cancelled) navigate("/dashboard/wallet");
         }
       } catch {
         /* user can retry from marketplace */
