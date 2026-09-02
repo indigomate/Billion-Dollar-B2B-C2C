@@ -1,0 +1,59 @@
+{
+  "exchangeRate": {
+    "tokensPerUsd": 40,
+    "description": "40 HIDI tokens = $1 USD"
+  },
+  "token_packs": {
+    "starter": {
+      "name": "Starter Pack",
+      "priceCents": 500,
+      "tokens": 200,
+      "description": "Try tailored CV tips and job insights."
+    },
+    "blueprint": {
+      "name": "Blueprint Pack",
+      "priceCents": 1500,
+      "tokens": 650,
+      "description": "Enough for one blueprint unlock plus spare tokens."
+    },
+    "standard": {
+      "name": "Standard Pack",
+      "priceCents": 2500,
+      "tokens": 1100,
+      "description": "Best for multiple applications and CV prep."
+    },
+    "power": {
+      "name": "Power Pack",
+      "priceCents": 5000,
+      "tokens": 2400,
+      "description": "Maximum value for active seekers."
+    }
+  },
+  "token_actions": {
+    "blueprint_unlock": {
+      "tokens": 600,
+      "label": "Blueprint unlock",
+      "description": "Unlock one corridor blueprint."
+    },
+    "tailored_cv": {
+      "tokens": 20,
+      "label": "Tailored CV",
+      "description": "CV adjustments for one job role."
+    },
+    "application_package": {
+      "tokens": 80,
+      "label": "Application package",
+      "description": "Tailored CV and cover letter for one role."
+    },
+    "job_deep_match": {
+      "tokens": 10,
+      "label": "Deep job match report",
+      "description": "Insights, visa gaps, and CV tips for one job."
+    },
+    "job_apply": {
+      "tokens": 100,
+      "label": "Apply via HIDI",
+      "description": "Track application in your HIDI pipeline."
+    }
+  }
+}

@@ -128,8 +128,8 @@ export function Pricing() {
           <div>
             <div className="grid md:grid-cols-3 gap-8 lg:gap-8 max-w-7xl mx-auto lg:px-2 items-stretch">
               {seekerTiers.map((tier, index) => {
-                const isFeatured = tier.id === "insider_session";
-                const isSubscription = tier.id === "pathway_subscription";
+                const isFeatured = tier.id === "hidi_pro_subscription";
+                const isSubscription = tier.id === "hidi_pro_subscription";
                 const formattedPrice = (tier.price / 100).toLocaleString('en-US', {
                   style: 'currency',
                   currency: tier.currency,
@@ -137,10 +137,8 @@ export function Pricing() {
                   maximumFractionDigits: 0
                 });
 
-                const billingBadge = tier.id === "blueprint_unlock" 
-                  ? "One-Time Payment" 
-                  : tier.id === "insider_session" 
-                  ? "Per 45-Min Call" 
+                const billingBadge = tier.id === "insider_session"
+                  ? "Per 45-Min Call"
                   : "Monthly Subscription";
 
                 return (

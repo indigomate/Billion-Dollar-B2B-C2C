@@ -157,6 +157,18 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
   }
 }
 
+/** Sets req.user when a valid token is present; continues anonymously otherwise. */
+export async function optionalAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const decoded = await authenticateBearer(req);
+    if (decoded) req.user = decoded;
+    next();
+  } catch (err) {
+    console.error("[AUTH] optionalAuth exception:", err);
+    next();
+  }
+}
+
 export async function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const decoded = await authenticateBearer(req);

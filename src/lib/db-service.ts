@@ -680,11 +680,13 @@ export async function fetchEntitlements(): Promise<{ blueprint_id: string; creat
 }
 
 export async function topUpWallet(
-  pack: 'starter' | 'standard' | 'pro' = 'standard',
+  pack: 'starter' | 'blueprint' | 'standard' | 'power' = 'starter',
   opts?: { sandbox?: boolean }
 ): Promise<{
   balance?: number;
+  balance_tokens?: number;
   credited?: number;
+  credited_tokens?: number;
   mode?: string;
   checkoutUrl?: string;
 }> {
@@ -703,9 +705,8 @@ export async function topUpWallet(
 export async function purchaseWithWallet(opts: {
   blueprintId: string;
   blueprintTitle?: string;
-  amount: number;
   earnerId?: string;
-}): Promise<{ ok: boolean; balance: number; blueprintId: string }> {
+}): Promise<{ ok: boolean; balance_tokens?: number; blueprintId: string }> {
   const res = await fetch(getApiUrl('/api/wallet/purchase'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
@@ -1323,11 +1324,11 @@ export async function startPathwaySubscriptionCheckout(): Promise<{ checkoutUrl:
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
-      plan_id: 'pathway_subscription',
-      productType: 'subscription',
-      blueprintId: 'pathway_subscription',
-      blueprintTitle: 'Pathway Subscription',
-      amount: 79,
+      plan_id: 'hidi_pro_subscription',
+      productType: 'plus',
+      blueprintId: 'hidi_plus',
+      blueprintTitle: 'HIDI Pro',
+      amount: 24.99,
     }),
   });
   if (!res.ok) {

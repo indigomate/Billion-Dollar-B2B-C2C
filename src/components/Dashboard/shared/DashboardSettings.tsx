@@ -41,7 +41,12 @@ export function DashboardSettings() {
   const [company, setCompany] = useState(String(profile?.current_company || ""));
   const [origin, setOrigin] = useState(String(od.origin_country || ""));
   const [destination, setDestination] = useState(String(od.destination_country || ""));
-  const [targetRole, setTargetRole] = useState(String(od.target_role || ""));
+  const [targetRole, setTargetRole] = useState(
+    String(od.target_role || od.currentRole || "")
+  );
+  const [skillsText, setSkillsText] = useState(
+    Array.isArray(od.skills) ? (od.skills as string[]).join(", ") : String(od.skills || "")
+  );
   const [bio, setBio] = useState(String(od.bio || ""));
   const [consultationRate, setConsultationRate] = useState(
     profile?.consultation_rate_cents != null
@@ -93,6 +98,10 @@ export function DashboardSettings() {
           origin_country: origin || od.origin_country,
           destination_country: destination || od.destination_country,
           target_role: targetRole.trim() || od.target_role,
+          skills: skillsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
           bio: bio.trim() || od.bio,
         },
         ...(profile?.role === "earner"
@@ -139,6 +148,12 @@ export function DashboardSettings() {
           value={targetRole}
           onChange={(e) => setTargetRole(e.target.value)}
           placeholder="Target role"
+          className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+        />
+        <input
+          value={skillsText}
+          onChange={(e) => setSkillsText(e.target.value)}
+          placeholder="Skills (comma-separated, e.g. React, TypeScript, Node)"
           className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
         />
         <textarea

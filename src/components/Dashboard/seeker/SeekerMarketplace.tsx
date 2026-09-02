@@ -10,6 +10,7 @@ import {
   IntakeBlueprint,
   fetchBillingStatus,
 } from "../../../lib/db-service";
+import pricingTokens from '../../../pricing_tokens.json';
 import { CheckoutModal } from "../CheckoutModal";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 import { navigate } from "../../../App";
@@ -208,7 +209,7 @@ export function SeekerMarketplace() {
                 title: checkoutBp.title || checkoutBp.role_title,
                 guide: checkoutBp.guide_id,
                 guideName: checkoutBp.guide_name || checkoutBp.company_name || undefined,
-                tokensCost: Number(checkoutBp.token_price || 0),
+                tokensCost: pricingTokens.token_actions.blueprint_unlock.tokens,
                 company: checkoutBp.company_name || "",
               }
             : null

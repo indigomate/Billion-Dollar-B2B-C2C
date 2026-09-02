@@ -16,6 +16,7 @@ import {
   X,
   LogOut,
   MessageSquare,
+  Briefcase,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
@@ -66,6 +67,7 @@ function navForRole(role: DashboardRole, isAdmin: boolean): NavItem[] {
 
   return [
     { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
+    { to: "/dashboard/opportunities", label: "Opportunities", icon: Briefcase },
     { to: "/dashboard/marketplace", label: "Blueprints", icon: Compass },
     { to: "/dashboard/pipeline", label: "Pipeline", icon: ShieldCheck },
     { to: "/dashboard/consultations", label: "Consultations", icon: Users },
