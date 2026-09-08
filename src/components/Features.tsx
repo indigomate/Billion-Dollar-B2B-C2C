@@ -33,10 +33,12 @@ export function Features() {
         {/* SECTION 1: THE THREE SIDES */}
         <div className="mb-16 max-w-3xl">
           <h2 className="text-3xl sm:text-5xl font-semibold text-[#0F2934] tracking-tight mb-4 font-display">
-            Aligning Seekers, Earners, and Legal Partners.
+            A career mentor marketplace for seekers, earners, and legal partners.
           </h2>
           <p className="text-base sm:text-lg text-gray-500 font-normal leading-relaxed">
-            HIDI connects candidates with verified working insiders for practical career guidance, and licensed immigration lawyers for formal visa filings.
+            HIDI is peer-to-peer career coaching with receipts: verified insiders sell CV blueprints and
+            1-on-1 interview coaching. Licensed immigration lawyers handle official visa filings — earners
+            never do.
           </p>
         </div>
 
@@ -76,6 +78,17 @@ export function Features() {
 
             <div className="pt-8 mt-8 border-t border-gray-200/60 flex items-center justify-between">
               <div className="flex items-center gap-4 text-xs font-semibold">
+                <a
+                  href="/blueprints"
+                  id="feature-link-blueprints"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate("/blueprints");
+                  }}
+                  className="text-[#107A65] hover:underline inline-flex items-center gap-1"
+                >
+                  Browse blueprints <ArrowRight className="w-3.5 h-3.5" />
+                </a>
                 <button
                   id="feature-btn-seeker"
                   onClick={() => navigate("/waitlist?role=seeker")}

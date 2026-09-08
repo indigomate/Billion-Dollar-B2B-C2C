@@ -405,6 +405,10 @@ export function Pricing() {
               <p className="text-gray-500 leading-relaxed">Earners receive 70% of all booking and blueprint fees (70/30 revenue split), transferred weekly directly to their bank account, Wise, or Mobile Money wallet. HIDI handles payment processing and scheduling.</p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
+              <h5 className="font-bold text-gray-900">Is HIDI a career mentor marketplace?</h5>
+              <p className="text-gray-500 leading-relaxed">Yes. You buy a specific blueprint or book 1-on-1 interview coaching with a verified earner — peer to peer career coaching, not a recorded cohort course.</p>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
               <h5 className="font-bold text-gray-900">Is lawyer monetization Bar-compliant?</h5>
               <p className="text-gray-500 leading-relaxed">Yes. In compliance with SRA (UK), Law Society (Canada), and international bar rules, HIDI charges flat listing fees ($149–$349/mo) and zero per-case referral commissions.</p>
             </div>

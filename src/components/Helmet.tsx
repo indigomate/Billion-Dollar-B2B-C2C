@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect } from "react";
+import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_ORIGIN } from "../seo/origin";
 
 export interface HelmetProps {
   title?: string;
@@ -8,7 +9,29 @@ export interface HelmetProps {
   ogImage?: string;
   canonicalUrl?: string;
   ogType?: string;
+  robots?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   children?: React.ReactNode;
+}
+
+function setMetaTag(attributeName: string, attributeValue: string, contentValue: string) {
+  let element = document.querySelector(`meta[${attributeName}="${attributeValue}"]`);
+  if (!element) {
+    element = document.createElement("meta");
+    element.setAttribute(attributeName, attributeValue);
+    document.head.appendChild(element);
+  }
+  element.setAttribute("content", contentValue);
+}
+
+function setLinkTag(relValue: string, hrefValue: string) {
+  let element = document.querySelector(`link[rel="${relValue}"]`);
+  if (!element) {
+    element = document.createElement("link");
+    element.setAttribute("rel", relValue);
+    document.head.appendChild(element);
+  }
+  element.setAttribute("href", hrefValue);
 }
 
 export function Helmet({
@@ -16,85 +39,88 @@ export function Helmet({
   description,
   ogTitle,
   ogDescription,
-  ogImage = 'https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/assets/images/hidi_hero_bg_new_png_1781875906673.jpg',
+  ogImage = DEFAULT_OG_IMAGE,
   canonicalUrl,
-  ogType = 'website',
-  children
+  ogType = "website",
+  robots,
+  jsonLd,
+  children,
 }: HelmetProps) {
-  
-  const currentUrl = canonicalUrl || typeof window !== 'undefined' ? window.location.href : '';
+  const resolvedCanonical =
+    canonicalUrl ||
+    (typeof window !== "undefined"
+      ? `${SITE_ORIGIN}${window.location.pathname.replace(/\/$/, "") || "/"}`.replace(
+          `${SITE_ORIGIN}//`,
+          `${SITE_ORIGIN}/`
+        )
+      : undefined);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
 
-    // 1. Dynamic Title fallback
-    if (title) {
-      document.title = title;
+    if (title) document.title = title;
+    if (description) setMetaTag("name", "description", description);
+    if (robots) setMetaTag("name", "robots", robots);
+
+    setMetaTag("property", "og:title", ogTitle || title || SITE_NAME);
+    setMetaTag("property", "og:description", ogDescription || description || "");
+    setMetaTag("property", "og:image", ogImage);
+    if (resolvedCanonical) setMetaTag("property", "og:url", resolvedCanonical);
+    setMetaTag("property", "og:type", ogType);
+
+    setMetaTag("property", "twitter:card", "summary_large_image");
+    setMetaTag("property", "twitter:title", ogTitle || title || SITE_NAME);
+    setMetaTag("property", "twitter:description", ogDescription || description || "");
+    setMetaTag("property", "twitter:image", ogImage);
+    if (resolvedCanonical) setMetaTag("property", "twitter:url", resolvedCanonical);
+
+    if (resolvedCanonical) setLinkTag("canonical", resolvedCanonical);
+
+    const existing = document.getElementById("hidi-jsonld");
+    if (jsonLd) {
+      const node = existing || document.createElement("script");
+      node.id = "hidi-jsonld";
+      node.setAttribute("type", "application/ld+json");
+      node.textContent = JSON.stringify(jsonLd);
+      if (!existing) document.head.appendChild(node);
     }
+  }, [
+    title,
+    description,
+    ogTitle,
+    ogDescription,
+    ogImage,
+    resolvedCanonical,
+    ogType,
+    robots,
+    jsonLd,
+  ]);
 
-    // Helper to find or create a meta tag
-    const setMetaTag = (attributeName: string, attributeValue: string, contentValue: string) => {
-      let element = document.querySelector(`meta[${attributeName}="${attributeValue}"]`);
-      if (!element) {
-        element = document.createElement('meta');
-        element.setAttribute(attributeName, attributeValue);
-        document.head.appendChild(element);
-      }
-      element.setAttribute('content', contentValue);
-    };
+  const jsonLdPayload = jsonLd ? JSON.stringify(jsonLd) : null;
 
-    // Helper to find or create link tag
-    const setLinkTag = (relValue: string, hrefValue: string) => {
-      let element = document.querySelector(`link[rel="${relValue}"]`);
-      if (!element) {
-        element = document.createElement('link');
-        element.setAttribute('rel', relValue);
-        document.head.appendChild(element);
-      }
-      element.setAttribute('href', hrefValue);
-    };
-
-    // 2. Set description meta
-    if (description) {
-      setMetaTag('name', 'description', description);
-    }
-
-    // 3. Set Open Graph tags
-    setMetaTag('property', 'og:title', ogTitle || title || 'HIDI Marketplace');
-    setMetaTag('property', 'og:description', ogDescription || description || '');
-    setMetaTag('property', 'og:image', ogImage);
-    setMetaTag('property', 'og:url', currentUrl);
-    setMetaTag('property', 'og:type', ogType);
-
-    // 4. Set Twitter Card tags
-    setMetaTag('property', 'twitter:title', ogTitle || title || 'HIDI Marketplace');
-    setMetaTag('property', 'twitter:description', ogDescription || description || '');
-    setMetaTag('property', 'twitter:image', ogImage);
-
-    // 5. Set Canonical URL
-    if (currentUrl) {
-      setLinkTag('canonical', currentUrl);
-    }
-  }, [title, description, ogTitle, ogDescription, ogImage, currentUrl, ogType]);
-
-  // Render React 19's native hoisted elements for server-side/build-time rendering support
   return (
     <>
       {title && <title>{title}</title>}
       {description && <meta name="description" content={description} />}
-      
-      <meta property="og:title" content={ogTitle || title || 'HIDI Marketplace'} />
-      <meta property="og:description" content={ogDescription || description || ''} />
+      {robots && <meta name="robots" content={robots} />}
+
+      <meta property="og:title" content={ogTitle || title || SITE_NAME} />
+      <meta property="og:description" content={ogDescription || description || ""} />
       <meta property="og:image" content={ogImage} />
-      {currentUrl && <meta property="og:url" content={currentUrl} />}
+      {resolvedCanonical && <meta property="og:url" content={resolvedCanonical} />}
       <meta property="og:type" content={ogType} />
 
       <meta property="twitter:card" content="summary_large_image" />
-      <meta property="twitter:title" content={ogTitle || title || 'HIDI Marketplace'} />
-      <meta property="twitter:description" content={ogDescription || description || ''} />
+      <meta property="twitter:title" content={ogTitle || title || SITE_NAME} />
+      <meta property="twitter:description" content={ogDescription || description || ""} />
       <meta property="twitter:image" content={ogImage} />
 
-      {currentUrl && <link rel="canonical" href={currentUrl} />}
+      {resolvedCanonical && <link rel="canonical" href={resolvedCanonical} />}
+      {jsonLdPayload && (
+        <script type="application/ld+json" id="hidi-jsonld">
+          {jsonLdPayload}
+        </script>
+      )}
       {children}
     </>
   );

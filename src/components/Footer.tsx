@@ -18,17 +18,31 @@ export function Footer() {
           <div>
             <HidiLogo tone="dark" size="lg" />
             <p className="mt-3 text-sm text-white/60 max-w-md font-sans leading-relaxed">
-              Verified placement blueprints from people who already got hired — paired with
-              bar-licensed visa partners.
+              A career mentor marketplace: verified placement blueprints and peer-to-peer interview
+              coaching from people who already got hired — paired with bar-licensed visa partners.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/waitlist")}
-            className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
-          >
-            Join waitlist
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href="/blueprints"
+              className="self-start px-5 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white text-xs font-bold uppercase tracking-wider"
+            >
+              Blueprints
+            </a>
+            <a
+              href="/blog"
+              className="self-start px-5 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white text-xs font-bold uppercase tracking-wider"
+            >
+              Blog
+            </a>
+            <a
+              href="/waitlist"
+              onClick={(e) => handleLinkClick(e, "/waitlist")}
+              className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold uppercase tracking-wider"
+            >
+              Join waitlist
+            </a>
+          </div>
         </div>
 
         <div

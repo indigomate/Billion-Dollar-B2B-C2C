@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { Header } from './Header';
 import { Footer } from './Footer';
-import { Helmet } from './Helmet';
 import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
 import { joinWaitlist } from '../lib/db-service';
 import { navigate } from '../App';
@@ -73,10 +72,6 @@ export function ForLawyers() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans text-[#0F2934]">
-      <Helmet 
-        title="Legal Partners Directory | HIDI Immigration Counsel Platform"
-        description="Connect with pre-qualified African professionals seeking visa filings and legal immigration counsel across UK, Canada, and Germany corridors."
-      />
       <Header />
 
       <main className="flex-1 pt-24 pb-20">

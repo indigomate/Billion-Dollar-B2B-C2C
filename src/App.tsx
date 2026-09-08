@@ -26,8 +26,12 @@ import { Waitlist } from "./components/Waitlist/Waitlist";
 import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
 import { AdminRoutes } from "./components/Dashboard/admin/AdminRoutes";
-import { Helmet } from "./components/Helmet";
 import { SmoothScroll } from "./components/ui/SmoothScroll";
+import { SeoManager } from "./components/SeoManager";
+import { BlueprintsHub } from "./components/seo/BlueprintsHub";
+import { BlueprintPublicPage } from "./components/seo/BlueprintPublicPage";
+import { BlogIndex } from "./components/seo/BlogIndex";
+import { BlogArticle } from "./components/seo/BlogArticle";
 import { AuthModal } from "./components/Auth/AuthModal";
 
 import { useAuth } from "./hooks/useAuth";
@@ -128,13 +132,6 @@ function LandingPage() {
   return (
     <SmoothScroll>
       <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
-        <Helmet 
-          title={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-          description={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations. Get hired by copying those who succeeded."}
-          ogTitle={path === '/pricing' ? "HIDI Pricing | Invest in Your Job Placement Outcome" : "HIDI | Copy the people who already got hired"}
-          ogDescription={path === '/pricing' ? "Unlock your global potential with our flexible lifetime token plans. Access verified CV blueprints and 1-on-1 interview screenings with absolute security." : "The premier peer-to-peer career marketplace for verified placement blueprints and insider screening simulations."}
-          canonicalUrl={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined}
-        />
         <Header />
         <main className="flex-1 flex flex-col pt-16">
           <Hero />
@@ -222,16 +219,30 @@ function NotFoundPage() {
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-center font-sans">
       <div className="max-w-md space-y-6">
         <div className="text-6xl font-black text-gray-900 tracking-tight">404</div>
-        <h2 className="text-2xl font-bold text-gray-800">Page Not Found</h2>
+        <h1 className="text-2xl font-bold text-gray-800">Page Not Found</h1>
         <p className="text-sm text-gray-600 leading-relaxed">
           The page or blueprint pathway you are looking for does not exist or has been moved.
         </p>
-        <button
-          onClick={() => navigate("/")}
-          className="px-6 py-3 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
-        >
-          Return to Home
-        </button>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <a
+            href="/"
+            className="px-6 py-3 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl text-sm transition-all shadow-md"
+          >
+            Return to Home
+          </a>
+          <a
+            href="/blueprints"
+            className="px-6 py-3 border border-gray-200 hover:border-[#107A65] text-[#0F2934] font-semibold rounded-xl text-sm"
+          >
+            Browse blueprints
+          </a>
+          <a
+            href="/blog"
+            className="px-6 py-3 border border-gray-200 hover:border-[#107A65] text-[#0F2934] font-semibold rounded-xl text-sm"
+          >
+            Read the journal
+          </a>
+        </div>
       </div>
     </div>
   );
@@ -296,6 +307,7 @@ export default function App() {
     <BrowserRouter>
       <NavigationSetter />
       <ScrollToTopAndSection />
+      <SeoManager />
       
       <Routes>
         {/* Public Landing & Auth Modal routes */}
@@ -304,6 +316,10 @@ export default function App() {
         <Route path="/login" element={<LandingPage />} />
         <Route path="/signup" element={<LandingPage />} />
         <Route path="/auth" element={<LandingPage />} />
+        <Route path="/blueprints" element={<BlueprintsHub />} />
+        <Route path="/blueprints/:slug" element={<BlueprintPublicPage />} />
+        <Route path="/blog" element={<BlogIndex />} />
+        <Route path="/blog/:slug" element={<BlogArticle />} />
 
         {/* Protected Onboarding routes */}
         <Route

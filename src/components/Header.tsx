@@ -19,6 +19,8 @@ export function Header() {
   const dashboardLabel = hasCompletedOnboarding ? 'Dashboard' : 'Setup Profile';
 
   const menuItems = user ? [
+    { label: 'Blueprints', link: '/blueprints' },
+    { label: 'Blog', link: '/blog' },
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
     { label: 'Legal Partners', link: '/for-lawyers' },
@@ -26,6 +28,8 @@ export function Header() {
     { label: dashboardLabel, link: dashboardLink },
     { label: 'Sign Out', link: 'sign_out' }
   ] : [
+    { label: 'Blueprints', link: '/blueprints' },
+    { label: 'Blog', link: '/blog' },
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
     { label: 'For Lawyers', link: '/for-lawyers' },
@@ -53,17 +57,43 @@ export function Header() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
-          <button 
+          <a
+            href={user ? dashboardLink : "/"}
             id="header-logo-btn"
-            onClick={() => navigate(user ? dashboardLink : "/")} 
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(user ? dashboardLink : "/");
+            }}
             className="flex items-center gap-2 group transition-transform hover:scale-105 cursor-pointer text-left z-50"
             aria-label="HIDI Homepage"
           >
             <HidiLogo size="md" className="group-hover:opacity-90 transition-opacity" />
-          </button>
+          </a>
 
           {/* Nav Desktop */}
           <nav className="hidden lg:flex items-center gap-8 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
+            <a
+              href="/blueprints"
+              id="nav-link-blueprints"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/blueprints");
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
+            >
+              Blueprints
+            </a>
+            <a
+              href="/blog"
+              id="nav-link-blog"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/blog");
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
+            >
+              Blog
+            </a>
             <button
               type="button"
               id="nav-link-how-it-works"
@@ -92,7 +122,17 @@ export function Header() {
             >
               Explore Paths
             </button>
-            <button id="nav-btn-for-lawyers" onClick={() => navigate('/for-lawyers')} className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer">For Lawyers</button>
+            <a
+              href="/for-lawyers"
+              id="nav-btn-for-lawyers"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/for-lawyers");
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
+            >
+              For Lawyers
+            </a>
             <button
               type="button"
               id="nav-link-pricing"

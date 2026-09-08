@@ -22,6 +22,10 @@ import { createApiRateLimiter } from "./src/server/lib/rate-limit";
 import adminRouter from "./src/server/routes/admin";
 import internalCronRouter from "./src/server/routes/internal-cron";
 import { ensureSchemaPatches } from "./src/server/lib/ensure-schema";
+import seoRouter from "./src/server/routes/seo";
+import { resolveSeoForPath, sitemapEntries } from "./src/seo/catalog";
+import { buildSitemapXml, injectSeoHtml } from "./src/seo/inject-html";
+import { canonicalPath } from "./src/seo/origin";
 
 dotenv.config();
 
@@ -171,6 +175,7 @@ app.get("/api/health", (req, res) => {
       "/api/verification/*",
       "/api/chat/*",
       "/api/email/session-confirmation",
+      "/api/seo/blueprints",
     ],
   });
 });
@@ -193,6 +198,7 @@ app.use("/api/internal", internalCronRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/email", authRouter);
 app.use("/api/webhooks", billingRouter);
+app.use("/api/seo", seoRouter);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("[API] Unhandled error:", err);
@@ -201,38 +207,39 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   }
 });
 
-app.get("/sitemap.xml", (req, res) => {
-  const host = req.headers.host || "hidijobs.com";
-  const isSecure = req.secure || req.headers["x-forwarded-proto"] === "https";
-  const protocol = isSecure ? "https" : "http";
-  const baseUrl = `${protocol}://${host}`;
-
-  const routes = [
-    { path: "/", changefreq: "daily", priority: "1.0" },
-    { path: "/pricing", changefreq: "weekly", priority: "0.9" },
-    { path: "/waitlist", changefreq: "weekly", priority: "0.8" },
-    { path: "/for-lawyers", changefreq: "weekly", priority: "0.8" },
-    { path: "/login", changefreq: "monthly", priority: "0.5" },
-    { path: "/signup", changefreq: "monthly", priority: "0.5" },
-  ];
-
-  const urlEntries = routes
-    .map(
-      (route) => `  <url>
-    <loc>${baseUrl}${route.path}</loc>
-    <lastmod>${new Date().toISOString().split("T")[0]}</lastmod>
-    <changefreq>${route.changefreq}</changefreq>
-    <priority>${route.priority}</priority>
-  </url>`
-    )
-    .join("\n");
-
+app.get("/sitemap.xml", (_req, res) => {
+  const lastmod = new Date().toISOString().split("T")[0];
   res.header("Content-Type", "application/xml");
-  res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urlEntries}
-</urlset>`);
+  res.send(buildSitemapXml(sitemapEntries(), lastmod));
 });
+
+app.get("/robots.txt", (_req, res) => {
+  const file = path.join(process.cwd(), "public", "robots.txt");
+  res.type("text/plain").send(fs.readFileSync(file, "utf-8"));
+});
+
+function requestPathname(url: string): string {
+  return canonicalPath(url.split("?")[0] || "/");
+}
+
+function isSpaDocumentRequest(url: string): boolean {
+  const pathname = requestPathname(url);
+  if (pathname.startsWith("/api") || pathname === "/sitemap.xml" || pathname === "/robots.txt") {
+    return false;
+  }
+  if (pathname.startsWith("/@") || pathname.startsWith("/node_modules") || pathname.startsWith("/src/")) {
+    return false;
+  }
+  const ext = path.extname(pathname);
+  return ext === "" || ext === ".html";
+}
+
+function sendInjectedHtml(res: express.Response, html: string, pathname: string) {
+  res
+    .status(200)
+    .set({ "Content-Type": "text/html; charset=utf-8" })
+    .send(injectSeoHtml(html, resolveSeoForPath(pathname)));
+}
 
 async function startServer() {
   try {
@@ -243,38 +250,54 @@ async function startServer() {
   startJobWorker();
 
   const distPath = path.join(process.cwd(), "dist");
-  const isProduction = process.env.NODE_ENV === "production" || fs.existsSync(path.join(distPath, "index.html"));
+  const isProduction = process.env.NODE_ENV === "production";
 
   if (API_ONLY) {
     console.log("[HIDI] API_ONLY mode — static SPA not served from this process");
   } else if (!isProduction) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
+      server: {
+        middlewareMode: true,
+        hmr: {
+          port: PORT + 20000,
+        },
+      },
+      appType: "custom",
     });
-    app.use(vite.middlewares);
 
-    app.use("*", async (req, res, next) => {
-      const url = req.originalUrl;
-      if (url.startsWith("/api") || url === "/sitemap.xml") {
+    // Stamp unique title/canonical/JSON-LD before Vite can serve the raw index.html shell.
+    app.use(async (req, res, next) => {
+      if (!isSpaDocumentRequest(req.originalUrl)) {
         return next();
       }
       try {
         const templatePath = path.resolve(process.cwd(), "index.html");
         let template = await fs.promises.readFile(templatePath, "utf-8");
-        template = await vite.transformIndexHtml(url, template);
-        res.status(200).set({ "Content-Type": "text/html" }).send(template);
+        template = await vite.transformIndexHtml(req.originalUrl, template);
+        sendInjectedHtml(res, template, requestPathname(req.originalUrl));
       } catch (e) {
         next(e);
       }
     });
+
+    app.use(vite.middlewares);
   } else {
-    app.use(express.static(distPath));
-    app.get("*", (req, res) => {
-      if (req.path.startsWith("/api")) {
+    app.use(
+      express.static(distPath, {
+        index: false,
+        redirect: false,
+      })
+    );
+    app.use((req, res, next) => {
+      const pathname = requestPathname(req.originalUrl);
+      if (pathname.startsWith("/api")) {
         return res.status(404).json({ error: "API route not found" });
       }
-      res.sendFile(path.join(distPath, "index.html"));
+      if (!isSpaDocumentRequest(req.originalUrl)) {
+        return next();
+      }
+      const template = fs.readFileSync(path.join(distPath, "index.html"), "utf-8");
+      sendInjectedHtml(res, template, pathname);
     });
   }
 
