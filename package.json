@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "build:web": "vite build",
+    "build": "vite build && tsx scripts/stamp-seo-html.ts && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build:web": "vite build && tsx scripts/stamp-seo-html.ts",
     "start": "npm run db:migrate && node scripts/start-api.cjs",
     "start:full": "npm run db:migrate && node dist/server.cjs",
     "start:api": "npm run db:migrate && node scripts/start-api.cjs",
@@ -18,7 +18,7 @@
     "db:studio": "drizzle-kit studio",
     "db:check": "drizzle-kit check",
     "ci:test": "npm run lint && npm run typecheck && npm run db:check && npm run test:unit && npm run build",
-    "test:unit": "tsx --test src/lib/workspace-progress.test.ts"
+    "test:unit": "tsx --test src/lib/workspace-progress.test.ts src/seo/catalog.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

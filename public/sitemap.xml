@@ -1,69 +1,219 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/pricing</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/pricing</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/waitlist</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/waitlist</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/for-lawyers</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blueprints</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blueprints/junior-software-engineer-poland</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/login</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/software-engineer-amazon</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/signup</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/software-engineer-google</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/privacy/anonymized-asset-protocol</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/registered-nurse-nhs-uk</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/privacy/enterprise-leak-guarantee</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/product-manager-stripe</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/privacy/data-retention-limits</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/data-analyst-meta</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/terms/token-non-expiration</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/accountant-deloitte-uk</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/terms/escrow-release-rules</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/backend-engineer-germany</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ais-pre-55hy3oyf5mq75hzukhkto3-5627450973.europe-west2.run.app/terms/marketplace-take-rate</loc>
-    <lastmod>2026-07-05</lastmod>
+    <loc>https://hidijobs.com/blueprints/registered-nurse-canada</loc>
+    <lastmod>2026-09-07</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blueprints/financial-analyst-uae</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/how-to-get-a-job-with-no-experience</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/career-change-resume-tips</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/how-to-get-a-job-referral-without-connections</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/insider-interview-tips-from-employees</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/real-interview-questions-asked-at-companies</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/how-to-stand-out-in-a-job-application</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/mock-interview-practice-online</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/blog/industry-interview-questions</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/privacy/anonymized-asset-protocol</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/privacy/enterprise-leak-guarantee</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/privacy/data-retention-limits</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/terms/token-non-expiration</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/terms/escrow-release-rules</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/terms/marketplace-take-rate</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/support/escrow-dispute-resolution</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/support/guide-match-assistance</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/support/knowledge-base</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/security/verified-insider-credentials</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/security/pci-compliance</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://hidijobs.com/security/accomplishment-loop-audit</loc>
+    <lastmod>2026-09-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
 </urlset>

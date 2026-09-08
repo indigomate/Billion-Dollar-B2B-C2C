@@ -95,6 +95,9 @@ export function Hero() {
           </motion.div>
 
           <div className="mb-6">
+            <h1 className="sr-only">
+              HIDI — career mentor marketplace for verified CV blueprints and 1-on-1 interview coaching
+            </h1>
             <BlurText
               text="Land your job abroad. Secure your visa with confidence."
               delay={50}

@@ -1,0 +1,23 @@
+User-agent: *
+Allow: /
+Allow: /blueprints
+Allow: /blog
+Allow: /pricing
+Allow: /waitlist
+Allow: /for-lawyers
+
+Disallow: /dashboard
+Disallow: /dashboard/
+Disallow: /onboarding
+Disallow: /onboarding/
+Disallow: /admin
+Disallow: /admin/
+Disallow: /seeker
+Disallow: /seeker/
+Disallow: /earner
+Disallow: /earner/
+Disallow: /login
+Disallow: /signup
+Disallow: /auth
+
+Sitemap: https://hidijobs.com/sitemap.xml
