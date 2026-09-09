@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, ExternalLink, ShieldCheck, Star } from "lucide-react";
+import { Calendar, ShieldCheck, Star } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
@@ -349,17 +349,6 @@ export function SeekerConsultations() {
                     >
                       Select
                     </button>
-                    {earner.scheduling_url ? (
-                      <a
-                        href={earner.scheduling_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 hover:text-[var(--hidi-teal)]"
-                      >
-                        Schedule
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : null}
                   </div>
                 </div>
               </li>
