@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /google963a8c6f6bd06049.html
+Allow: /google446198ea2a30b745.html
 Allow: /favicon.ico
 Allow: /favicon-48x48.png
 Allow: /favicon-96x96.png

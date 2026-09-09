@@ -227,6 +227,9 @@ function isSpaDocumentRequest(url: string): boolean {
   if (pathname.startsWith("/api") || pathname === "/sitemap.xml" || pathname === "/robots.txt") {
     return false;
   }
+  if (/^\/google[0-9a-f]+\.html$/i.test(pathname)) {
+    return false;
+  }
   if (pathname.startsWith("/@") || pathname.startsWith("/node_modules") || pathname.startsWith("/src/")) {
     return false;
   }
