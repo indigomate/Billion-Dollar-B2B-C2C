@@ -1,5 +1,9 @@
 User-agent: *
 Allow: /
+Allow: /favicon.ico
+Allow: /favicon-48x48.png
+Allow: /favicon-96x96.png
+Allow: /android-chrome-192x192.png
 Allow: /blueprints
 Allow: /blog
 Allow: /pricing
