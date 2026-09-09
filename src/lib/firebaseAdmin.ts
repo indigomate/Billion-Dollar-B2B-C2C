@@ -12,6 +12,7 @@ import {
   grantBlueprintEntitlementPg,
   setSubscriptionStatusPg,
 } from "../server/lib/data-plane";
+import type { SubscriptionPlanId } from "../config/pricing";
 
 let app: App | null = null;
 
@@ -60,7 +61,7 @@ export async function grantBlueprintEntitlement(opts: {
   blueprintTitle: string;
   amount: number;
   currency?: string;
-  provider: "paddle" | "stripe" | "sandbox" | "wallet";
+  provider: "paddle" | "stripe" | "sandbox" | "wallet" | "allotment";
   providerTransactionId: string;
 }): Promise<{ saleId: string }> {
   return grantBlueprintEntitlementPg(opts);
@@ -71,8 +72,11 @@ export async function setSubscriptionStatus(
   status: "free" | "plus_subscriber",
   opts?: {
     stripeCustomerId?: string;
-    stripeSubscriptionId?: string;
+    stripeSubscriptionId?: string | null;
     subscriptionPeriodEnd?: Date | null;
+    subscriptionPeriodStart?: Date | null;
+    subscriptionPlan?: SubscriptionPlanId;
+    cancelAtPeriodEnd?: boolean;
   }
 ): Promise<void> {
   await setSubscriptionStatusPg(uid, status, opts);

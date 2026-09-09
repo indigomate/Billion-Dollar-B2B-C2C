@@ -20,6 +20,7 @@ import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
 import { joinWaitlist } from '../lib/db-service';
 import { navigate } from '../App';
 import { CountryFlag } from './ui/CountryFlag';
+import { LEGAL_PLANS, formatUsdFromCents } from '../config/pricing';
 
 export function ForLawyers() {
   const [email, setEmail] = useState('');
@@ -196,7 +197,7 @@ export function ForLawyers() {
                   Basic Partner
                 </div>
                 <div>
-                  <span className="text-4xl font-extrabold text-[#0F2934] font-display">$149</span>
+                  <span className="text-4xl font-extrabold text-[#0F2934] font-display">{formatUsdFromCents(LEGAL_PLANS.legal_solo.priceCents)}</span>
                   <span className="text-gray-500 text-sm font-medium"> / month</span>
                 </div>
                 <p className="text-xs text-gray-600">
@@ -239,7 +240,7 @@ export function ForLawyers() {
                   Featured Firm
                 </div>
                 <div>
-                  <span className="text-4xl font-extrabold text-[#0F2934] font-display">$349</span>
+                  <span className="text-4xl font-extrabold text-[#0F2934] font-display">{formatUsdFromCents(LEGAL_PLANS.legal_featured.priceCents)}</span>
                   <span className="text-gray-500 text-sm font-medium"> / month</span>
                 </div>
                 <p className="text-xs text-gray-600">

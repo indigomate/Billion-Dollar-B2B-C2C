@@ -41,6 +41,12 @@ export const profiles = pgTable(
     stripeCustomerId: text('stripe_customer_id'),
     stripeSubscriptionId: text('stripe_subscription_id'),
     subscriptionPeriodEnd: timestamp('subscription_period_end', { withTimezone: true }),
+    subscriptionPeriodStart: timestamp('subscription_period_start', { withTimezone: true }),
+    /** seeker: free|starter|pro|premium; legal: legal_solo|legal_featured */
+    subscriptionPlan: text('subscription_plan').default('free'),
+    cancelAtPeriodEnd: boolean('cancel_at_period_end').default(false),
+    isCoreEarner: boolean('is_core_earner').default(false),
+    monthlyGuaranteeAmountCents: integer('monthly_guarantee_amount_cents'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [index('profiles_account_type_idx').on(t.accountType)]
@@ -411,6 +417,53 @@ export const adminAuditLog = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [index('admin_audit_log_created_at_idx').on(t.createdAt)]
+);
+
+export const subscriptionUsage = pgTable(
+  'subscription_usage',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: text('user_id')
+      .references(() => profiles.id)
+      .notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    blueprintUnlocksUsed: integer('blueprint_unlocks_used').notNull().default(0),
+    insiderSessionsUsed: integer('insider_sessions_used').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('subscription_usage_user_period_uidx').on(t.userId, t.periodStart),
+    index('subscription_usage_user_id_idx').on(t.userId),
+  ]
+);
+
+export const earnerPayoutLedger = pgTable(
+  'earner_payout_ledger',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    sourceType: text('source_type').notNull(), // blueprint | insider_session | consultation | guarantee_topup
+    sourceId: text('source_id'),
+    saleId: uuid('sale_id').references(() => sales.id),
+    chargedCents: integer('charged_cents').notNull().default(0),
+    earnerRateBps: integer('earner_rate_bps').notNull(),
+    earnerAmountCents: integer('earner_amount_cents').notNull(),
+    monthTransactionNumber: integer('month_transaction_number').notNull(),
+    calendarMonth: text('calendar_month').notNull(), // YYYY-MM
+    eligibleAt: timestamp('eligible_at', { withTimezone: true }).notNull(),
+    stripeTransferId: text('stripe_transfer_id'),
+    status: text('status').notNull().default('pending_hold'), // pending_hold | eligible | transferred | carried | void
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('earner_payout_ledger_earner_id_idx').on(t.earnerId),
+    index('earner_payout_ledger_month_idx').on(t.earnerId, t.calendarMonth),
+    index('earner_payout_ledger_status_idx').on(t.status),
+  ]
 );
 
 export const notifications = pgTable(

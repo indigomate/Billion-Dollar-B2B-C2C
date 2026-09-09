@@ -1407,7 +1407,7 @@ router.get("/earnings", authenticateToken, async (req: AuthenticatedRequest, res
       pending_payout_cents: summary.pendingPayoutCents,
       sales_count: summary.salesCount,
       take_rate: 0.3,
-      earner_share: 0.7,
+      earner_share: "volume_tiered",
     });
   } catch (err: any) {
     console.error("[MARKET] earnings failed:", err);

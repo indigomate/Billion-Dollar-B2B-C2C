@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, Lock, CreditCard, Check, AlertCircle, Info, Sparkles } from 'lucide-react';
-import pricingData from "../../pricing_tiers.json";
-import pricingTokens from "../../pricing_tokens.json";
+import { CATALOG_ITEMS, formatUsdFromCents } from "../../config/pricing";
 import { getApiUrl } from '../../lib/api-config';
-import { getBearerToken } from '../../lib/auth-token';
-import { purchaseWithWallet } from '../../lib/db-service';
+import { fetchBillingQuote, startProductCheckout } from '../../lib/db-service';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -42,7 +40,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [errorMessage, setErrorMessage] = useState('');
   const [billingLive, setBillingLive] = useState(false);
   const [stripeMode, setStripeMode] = useState<'test' | 'live' | 'unknown' | 'unconfigured'>('unconfigured');
-  const [payMode, setPayMode] = useState<'card' | 'wallet'>('wallet');
+  const [quoteLabel, setQuoteLabel] = useState(formatUsdFromCents(CATALOG_ITEMS.blueprint.listPriceCents));
+  const [quoteCovered, setQuoteCovered] = useState(false);
 
   // Refs for focusing next
   const cardHolderRef = useRef<HTMLInputElement>(null);
@@ -63,6 +62,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         }
       })
       .catch(() => setBillingLive(false));
+    fetchBillingQuote('blueprint')
+      .then((data) => {
+        setQuoteCovered(Boolean(data.quote.coveredByAllotment));
+        setQuoteLabel(
+          data.quote.coveredByAllotment
+            ? 'Included in plan'
+            : formatUsdFromCents(data.quote.chargeCents)
+        );
+      })
+      .catch(() => {
+        setQuoteCovered(false);
+        setQuoteLabel(formatUsdFromCents(CATALOG_ITEMS.blueprint.listPriceCents));
+      });
   }, [isOpen]);
 
   // Auto detect card type
@@ -76,14 +88,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const cardType = getCardType(cardNumber);
-  const tokenCost =
-    Number(blueprint?.tokensCost) > 0
-      ? Number(blueprint?.tokensCost)
-      : pricingTokens.token_actions.blueprint_unlock.tokens;
   const guideLabel =
     blueprint?.guideName ||
     (blueprint?.company ? `Expert at ${blueprint.company}` : "Verified earner");
-  const priceLabel = `${tokenCost.toLocaleString()} tokens`;
+  const priceLabel = quoteCovered ? "Included in plan" : quoteLabel;
 
   // Format credit card number with spaces (XXXX XXXX XXXX XXXX)
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -147,21 +155,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const run = async () => {
       try {
         setProcessStep(1);
-        const token = await getBearerToken();
         setProcessStep(2);
 
-        if (payMode === 'wallet') {
-          await purchaseWithWallet({
-            blueprintId: String(blueprint?.id || ''),
-            blueprintTitle: blueprint?.title,
-            earnerId: blueprint?.guide || 'marketplace',
-          });
-          setProcessStep(3);
-        } else {
-          setErrorMessage('Blueprint unlocks use HIDI tokens. Use wallet pay or buy tokens first.');
-          setIsProcessing(false);
+        const result = await startProductCheckout({
+          blueprintId: String(blueprint?.id || ''),
+          blueprintTitle: blueprint?.title,
+          earnerId: blueprint?.guide || 'marketplace',
+          productType: 'blueprint',
+        });
+        if (result.checkoutUrl || result.url) {
+          window.location.href = (result.checkoutUrl || result.url)!;
           return;
         }
+        setProcessStep(3);
 
         if (!cancelled) {
           setIsProcessing(false);
@@ -180,16 +186,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isProcessing, payMode]);
+  }, [isProcessing]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (payMode === 'wallet') {
-      setErrorMessage('');
-      setIsProcessing(true);
-      return;
-    }
-    if (!billingLive) {
+    if (!billingLive && !quoteCovered) {
       if (!cardNumber || cardNumber.replace(/\s/g, '').length < 15) {
         setErrorMessage('Please enter a valid credit card number.');
         return;
@@ -363,36 +364,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-gray-50 rounded-xl border border-gray-100">
-                    <button
-                      type="button"
-                      onClick={() => setPayMode('wallet')}
-                      className={`py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                        payMode === 'wallet'
-                          ? 'bg-white text-[var(--hidi-teal)] shadow-sm'
-                          : 'text-gray-500'
-                      }`}
-                    >
-                      Wallet
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayMode('card')}
-                      className={`py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer ${
-                        payMode === 'card'
-                          ? 'bg-white text-[var(--hidi-teal)] shadow-sm'
-                          : 'text-gray-500'
-                      }`}
-                    >
-                      {billingLive ? 'Card / Stripe' : 'Sandbox card'}
-                    </button>
+                  <div className="p-1 bg-gray-50 rounded-xl border border-gray-100">
+                    <p className="py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider text-center bg-white text-[var(--hidi-teal)] shadow-sm">
+                      {quoteCovered ? 'Redeem included unlock' : billingLive ? 'Card / Stripe' : 'Sandbox card'}
+                    </p>
                   </div>
 
-                  {payMode === 'wallet' ? (
+                  {quoteCovered ? (
                     <div className="space-y-4">
                       <p className="text-sm text-gray-600 leading-relaxed">
-                        Pay {priceLabel} from your HIDI wallet. Top up under Dashboard → Wallet if you need
-                        credits.
+                        This Corridor Blueprint is included in your current billing period. No Stripe charge.
                       </p>
                       <button
                         type="button"
@@ -402,14 +383,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         }}
                         className="w-full py-3.5 bg-[var(--hidi-teal)] hover:opacity-90 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
                       >
-                        Pay with wallet · {priceLabel}
+                        Unlock with plan allotment
                       </button>
-                      <a
-                        href="/dashboard/wallet"
-                        className="block text-center text-xs font-semibold text-[var(--hidi-teal)]"
-                      >
-                        Top up wallet first →
-                      </a>
                     </div>
                   ) : billingLive ? (
                     <div className="space-y-4">
@@ -646,7 +621,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
                 <div className="flex justify-between items-center text-xs text-gray-500 font-semibold">
                   <span>Local DB sync tax</span>
-                  <span>$0.00 USD</span>
+                  <span>{formatUsdFromCents(0)} USD</span>
                 </div>
                 <div className="border-t border-dashed border-gray-200 my-2 pt-2 flex justify-between items-center">
                   <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">Total Amount</span>

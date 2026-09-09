@@ -3,15 +3,17 @@ import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, CreditCard, Lock, ShieldCheck, Sparkles, X } from "lucide-react";
 import { getApiUrl } from "../../../lib/api-config";
 import { topUpWallet } from "../../../lib/db-service";
+import { formatUsdFromCents } from "../../../config/pricing";
+import pricingTokens from "../../../pricing_tokens.json";
 
 export type TopUpPackId = "starter" | "blueprint" | "standard" | "power";
 
-const PACK_META: Record<TopUpPackId, { label: string; amount: number; tokens: number }> = {
-  starter: { label: "Starter Pack", amount: 5, tokens: 200 },
-  blueprint: { label: "Blueprint Pack", amount: 15, tokens: 650 },
-  standard: { label: "Standard Pack", amount: 25, tokens: 1100 },
-  power: { label: "Power Pack", amount: 50, tokens: 2400 },
-};
+const PACK_META: Record<TopUpPackId, { label: string; amountCents: number; tokens: number }> =
+  Object.fromEntries(
+    (Object.entries(pricingTokens.token_packs) as [TopUpPackId, { name: string; priceCents: number; tokens: number }][]).map(
+      ([id, pack]) => [id, { label: pack.name, amountCents: pack.priceCents, tokens: pack.tokens }]
+    )
+  ) as Record<TopUpPackId, { label: string; amountCents: number; tokens: number }>;
 
 interface WalletTopUpModalProps {
   isOpen: boolean;
@@ -41,7 +43,9 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
   const cvcRef = useRef<HTMLInputElement>(null);
 
   const pack = packId ? PACK_META[packId] : null;
-  const priceLabel = pack ? `$${pack.amount.toFixed(2)} USD · ${pack.tokens} tokens` : "";
+  const priceLabel = pack
+    ? `${formatUsdFromCents(pack.amountCents)} USD · ${pack.tokens} tokens`
+    : "";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -447,7 +451,7 @@ export function WalletTopUpModal({ isOpen, packId, onClose, onSuccess }: WalletT
                   <span className="font-bold">{priceLabel}</span>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Tokens post to your HIDI wallet after checkout completes (40 tokens ≈ $1).
+                  Tokens post to your HIDI wallet after checkout completes ({pricingTokens.exchangeRate.tokensPerUsd} tokens = {formatUsdFromCents(100)}).
                 </p>
               </div>
             </div>

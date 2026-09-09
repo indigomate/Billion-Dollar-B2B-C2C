@@ -877,23 +877,27 @@ export async function startProductCheckout(opts: {
     body: JSON.stringify(opts),
   });
   const body = await res.json().catch(() => ({}));
+  if (body.mode === 'allotment') {
+    return body;
+  }
+  if (body.mode === 'sandbox' && !body.checkoutUrl && !body.url) {
+    const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+      method: 'POST',
+      headers: token,
+      body: JSON.stringify({
+        blueprintId: opts.blueprintId,
+        blueprintTitle: opts.blueprintTitle,
+        amount: opts.amount,
+        earnerId: opts.earnerId,
+        productType: opts.productType,
+        plan_id: opts.productType === 'subscription' ? opts.blueprintId : undefined,
+        transactionId: `sandbox_${Date.now()}`,
+      }),
+    });
+    if (!sandboxRes.ok) throw new Error('Sandbox checkout failed');
+    return { mode: 'sandbox', ...(await sandboxRes.json().catch(() => ({}))) };
+  }
   if (!res.ok) {
-    if (body.mode === 'sandbox') {
-      const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
-        method: 'POST',
-        headers: token,
-        body: JSON.stringify({
-          blueprintId: opts.blueprintId,
-          blueprintTitle: opts.blueprintTitle,
-          amount: opts.amount,
-          earnerId: opts.earnerId,
-          productType: opts.productType,
-          transactionId: `sandbox_${Date.now()}`,
-        }),
-      });
-      if (!sandboxRes.ok) throw new Error('Sandbox checkout failed');
-      return { mode: 'sandbox' };
-    }
     throw new Error(body.error || 'Checkout failed');
   }
   return body;
@@ -940,6 +944,24 @@ export async function submitVerification(payload: {
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Failed to submit verification');
+}
+
+export async function fetchBillingQuote(item: 'blueprint' | 'insider_session'): Promise<{
+  quote: {
+    chargeCents: number;
+    listPriceCents: number;
+    discountedPriceCents: number;
+    coveredByAllotment: boolean;
+    remainingIncluded: number;
+    includedAllotment: number;
+  };
+  plan_id: string;
+}> {
+  const res = await fetch(getApiUrl(`/api/billing/quote?item=${item}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load price quote');
+  return res.json();
 }
 
 export async function fetchBillingStatus(): Promise<{
@@ -1232,16 +1254,35 @@ export async function fetchAdminSubscriptions(): Promise<AdminSubscriptionRow[]>
 
 export async function adminUpdateSubscription(
   userId: string,
-  status: 'free' | 'plus_subscriber'
+  status: 'free' | 'plus_subscriber' | string,
+  plan?: string
 ): Promise<void> {
   const res = await fetch(getApiUrl(`/api/admin/subscriptions/${userId}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, plan }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'Failed to update subscription');
+  }
+}
+
+export async function adminSetCoreEarner(
+  userId: string,
+  opts: { isCoreEarner: boolean; monthlyGuaranteeAmountCents?: number | null }
+): Promise<void> {
+  const res = await fetch(getApiUrl(`/api/admin/earners/${userId}/core`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({
+      is_core_earner: opts.isCoreEarner,
+      monthly_guarantee_amount_cents: opts.monthlyGuaranteeAmountCents,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to update core earner');
   }
 }
 
@@ -1251,6 +1292,9 @@ export interface AdminUserRow {
   full_name: string;
   account_type: string;
   subscription_status: string;
+  subscription_plan?: string | null;
+  is_core_earner?: boolean;
+  monthly_guarantee_amount_cents?: number | null;
   unlocked_count: number;
   wallet_balance_cents: number;
   created_at?: string | Date | null;
@@ -1319,16 +1363,16 @@ export async function cancelPathwaySubscription(): Promise<void> {
   }
 }
 
-export async function startPathwaySubscriptionCheckout(): Promise<{ checkoutUrl: string | null; mode: string }> {
+export async function startPathwaySubscriptionCheckout(
+  planId: string = 'pro'
+): Promise<{ checkoutUrl: string | null; url?: string; mode: string }> {
   const res = await fetch(getApiUrl('/api/billing/checkout'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
-      plan_id: 'hidi_pro_subscription',
-      productType: 'plus',
-      blueprintId: 'hidi_plus',
-      blueprintTitle: 'HIDI Pro',
-      amount: 24.99,
+      plan_id: planId,
+      productType: 'subscription',
+      blueprintId: planId,
     }),
   });
   if (!res.ok) {

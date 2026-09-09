@@ -7,6 +7,8 @@ import {
   cancelPathwaySubscription,
   startPathwaySubscriptionCheckout,
 } from "../../../lib/db-service";
+import { LEGAL_PLANS, SEEKER_PLANS, formatMonthlyPrice, formatUsdFromCents, listLegalPlans, listPaidSeekerPlans } from "../../../config/pricing";
+import { resolveLegalPlan, resolveSeekerPlan } from "../../../lib/subscription-plan";
 
 const PREFS_KEY = "hidi_dashboard_prefs";
 
@@ -58,7 +60,8 @@ export function DashboardSettings() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [subBusy, setSubBusy] = useState(false);
-  const isPlus = profile?.subscription_status === "plus_subscriber";
+  const seekerPlan = resolveSeekerPlan(profile);
+  const legalPlan = resolveLegalPlan(profile);
 
   useEffect(() => {
     setPrefs(loadPrefs());
@@ -224,15 +227,41 @@ export function DashboardSettings() {
 
       {profile?.role === "seeker" ? (
         <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-6 max-w-xl space-y-3">
-          <h2 className="text-lg font-display">Pathway Subscription</h2>
+          <h2 className="text-lg font-display">HIDI subscription</h2>
           <p className="text-xs text-gray-500">
-            Unlimited blueprints, priority matching, legal directory, and pipeline milestone alerts ($79/mo).
+            Current plan: <strong>{SEEKER_PLANS[seekerPlan].name}</strong>
+            {seekerPlan !== "free" ? ` · ${formatMonthlyPrice(SEEKER_PLANS[seekerPlan].priceCents)}` : ""}.
+            Included allotments reset each billing period and do not roll over. Canceling stops renewals without clawing back unlocks you already redeemed.
           </p>
-          {isPlus ? (
+          {seekerPlan !== "free" ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                Active subscriber
+                {SEEKER_PLANS[seekerPlan].name} active
               </span>
+              {listPaidSeekerPlans()
+                .filter((p) => p.priceCents > SEEKER_PLANS[seekerPlan].priceCents)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={subBusy}
+                    onClick={async () => {
+                      setSubBusy(true);
+                      try {
+                        const result = await startPathwaySubscriptionCheckout(p.id);
+                        if (result.checkoutUrl) window.location.href = result.checkoutUrl;
+                        else setMessage(`${p.name} activated (sandbox).`);
+                      } catch {
+                        setMessage("Checkout could not start.");
+                      } finally {
+                        setSubBusy(false);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[var(--hidi-teal)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Upgrade to {p.name} · {formatMonthlyPrice(p.priceCents)}
+                  </button>
+                ))}
               <button
                 type="button"
                 disabled={subBusy}
@@ -241,7 +270,7 @@ export function DashboardSettings() {
                   setMessage(null);
                   try {
                     await cancelPathwaySubscription();
-                    setMessage("Subscription will cancel at period end (or immediately if no Stripe sub on file).");
+                    setMessage("Subscription will cancel at period end. Already-redeemed usage stays in your library.");
                   } catch {
                     setMessage("Could not cancel subscription.");
                   } finally {
@@ -254,26 +283,65 @@ export function DashboardSettings() {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              disabled={subBusy}
-              onClick={async () => {
-                setSubBusy(true);
-                try {
-                  const result = await startPathwaySubscriptionCheckout();
-                  if (result.checkoutUrl) window.location.href = result.checkoutUrl;
-                  else setMessage("Sandbox subscription activated.");
-                } catch {
-                  setMessage("Checkout could not start.");
-                } finally {
-                  setSubBusy(false);
-                }
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {subBusy ? "Starting checkout…" : "Subscribe — $79/mo"}
-            </button>
+            <div className="flex flex-col gap-2">
+              {listPaidSeekerPlans().map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={subBusy}
+                  onClick={async () => {
+                    setSubBusy(true);
+                    try {
+                      const result = await startPathwaySubscriptionCheckout(p.id);
+                      if (result.checkoutUrl) window.location.href = result.checkoutUrl;
+                      else setMessage(`${p.name} activated (sandbox).`);
+                    } catch {
+                      setMessage("Checkout could not start.");
+                    } finally {
+                      setSubBusy(false);
+                    }
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {subBusy ? "Starting checkout…" : `${p.name} — ${formatMonthlyPrice(p.priceCents)}`}
+                </button>
+              ))}
+            </div>
           )}
+        </section>
+      ) : null}
+
+      {profile?.role === "legal_partner" ? (
+        <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-6 max-w-xl space-y-3">
+          <h2 className="text-lg font-display">Legal partner listing</h2>
+          <p className="text-xs text-gray-500">
+            Flat monthly directory subscription with {formatUsdFromCents(LEGAL_PLANS.legal_solo.referralCommissionBps)} referral commission.
+            {legalPlan !== "free" ? ` Current: ${LEGAL_PLANS[legalPlan].name} · ${formatMonthlyPrice(LEGAL_PLANS[legalPlan].priceCents)}` : ""}
+          </p>
+          <div className="flex flex-col gap-2">
+            {listLegalPlans().map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={subBusy || legalPlan === p.id}
+                onClick={async () => {
+                  setSubBusy(true);
+                  try {
+                    const result = await startPathwaySubscriptionCheckout(p.id);
+                    if (result.checkoutUrl) window.location.href = result.checkoutUrl;
+                    else setMessage(`${p.name} activated (sandbox).`);
+                  } catch {
+                    setMessage("Checkout could not start.");
+                  } finally {
+                    setSubBusy(false);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {legalPlan === p.id ? `${p.name} active` : `Subscribe ${p.name} — ${formatMonthlyPrice(p.priceCents)}`}
+              </button>
+            ))}
+          </div>
         </section>
       ) : null}
 

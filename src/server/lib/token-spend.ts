@@ -1,12 +1,13 @@
 import {
   getWalletBalanceTokens,
   addWalletLedgerEntry,
-  seekerHasPlusSubscription,
+  seekerIsTokenExempt,
 } from "./data-plane";
 import { getActionCost, type TokenActionId } from "./token-actions";
+import { SEEKER_PLANS, formatMonthlyPrice } from "../../config/pricing";
 
 export async function isProExempt(seekerId: string): Promise<boolean> {
-  return seekerHasPlusSubscription(seekerId);
+  return seekerIsTokenExempt(seekerId);
 }
 
 export async function canAfford(seekerId: string, cost: number): Promise<boolean> {
@@ -74,8 +75,8 @@ export function buildUpgradePayload(actionId: TokenActionId) {
       actionId === "job_apply"
         ? "Applying through HIDI requires Pro or tokens."
         : "This action requires HIDI Pro or tokens.",
-    plan: "HIDI Pro",
-    price: "$24.99/month",
+    plan: SEEKER_PLANS.pro.name,
+    price: formatMonthlyPrice(SEEKER_PLANS.pro.priceCents),
     tokenCost: cost,
     unlockUrl: "/dashboard/wallet",
     disclaimer:

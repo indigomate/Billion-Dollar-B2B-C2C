@@ -6,8 +6,7 @@ import {
   listWalletLedger,
   addWalletLedgerEntry,
   listEntitlementBlueprintIds,
-  grantBlueprintEntitlementPg,
-  seekerHasPlusSubscription,
+  seekerIsTokenExempt,
 } from "../lib/data-plane";
 import { getTokenPack, listTokenPacks, getActionCost, getActionMeta } from "../lib/token-actions";
 import { debitTokens } from "../lib/token-spend";
@@ -70,7 +69,7 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
 
     const balanceTokens = await getWalletBalanceTokens(uid);
     const entitlements = await listEntitlementBlueprintIds(uid);
-    const isPro = await seekerHasPlusSubscription(uid);
+    const isPro = await seekerIsTokenExempt(uid);
 
     res.json({
       balance_tokens: balanceTokens,
@@ -242,26 +241,6 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
 
     const owned = await listEntitlementBlueprintIds(uid);
 
-    if (await seekerHasPlusSubscription(uid)) {
-      if (!owned.includes(blueprintId)) {
-        await grantBlueprintEntitlementPg({
-          seekerId: uid,
-          earnerId,
-          blueprintId,
-          blueprintTitle,
-          amount: 0,
-          provider: "wallet",
-          providerTransactionId: `pro_${uid}_${blueprintId}_${Date.now()}`,
-        });
-      }
-      return res.json({
-        ok: true,
-        pro_exempt: true,
-        blueprintId,
-        message: "Included with HIDI Pro",
-      });
-    }
-
     if (owned.includes(blueprintId)) {
       const balanceTokens = await getWalletBalanceTokens(uid);
       return res.json({
@@ -272,30 +251,36 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
       });
     }
 
-    const tokenCost = getActionCost("blueprint_unlock");
-    await debitTokens({
-      seekerId: uid,
-      actionId: "blueprint_unlock",
-      referenceId: blueprintId,
-      description: `Blueprint unlock · ${blueprintTitle}`,
-    });
+    const { quoteForUser } = await import("../lib/subscription-usage");
+    const { redeemCatalogItem } = await import("../lib/billing-events");
+    const quote = await quoteForUser(uid, "blueprint");
+    if (quote.coveredByAllotment) {
+      await redeemCatalogItem({
+        userId: uid,
+        item: "blueprint",
+        earnerId,
+        blueprintId,
+        blueprintTitle,
+        provider: "allotment",
+        providerTransactionId: `allotment_${uid}_${blueprintId}_${Date.now()}`,
+      });
+      return res.json({
+        ok: true,
+        allotment: true,
+        blueprintId,
+        charged_cents: 0,
+        message: "Included in your current plan — no charge.",
+      });
+    }
 
-    await grantBlueprintEntitlementPg({
-      seekerId: uid,
-      earnerId,
-      blueprintId,
-      blueprintTitle,
-      amount: tokenCost / pricingTokens.exchangeRate.tokensPerUsd,
-      provider: "wallet",
-      providerTransactionId: `tokens_${uid}_${blueprintId}_${Date.now()}`,
-    });
-
-    const nextBalance = await getWalletBalanceTokens(uid);
-    res.status(201).json({
-      ok: true,
-      blueprintId,
-      charged_tokens: tokenCost,
-      balance_tokens: nextBalance,
+    // Spec: unlocks beyond the included allotment are Stripe dollar charges at the
+    // tier discount — token packs remain for AI/CV tools, not catalog blueprints.
+    return res.status(402).json({
+      error: "Blueprint unlocks beyond your plan allotment use Stripe Checkout at the member price.",
+      checkout_required: true,
+      charged_cents: quote.chargeCents,
+      quote,
+      unlockUrl: "/dashboard/marketplace",
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Wallet purchase failed";

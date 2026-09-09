@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  adminSetCoreEarner,
   adminUpdateSubscription,
   fetchAdminUsers,
   AdminUserRow,
 } from '../../../lib/db-service';
+import { EARNER_PAYOUT, formatUsdFromCents } from '../../../config/pricing';
 import { DataState, EmptyState, PageHeader } from '../shell/ui';
 
 export function AdminUsersDashboard() {
@@ -61,7 +63,10 @@ export function AdminUsersDashboard() {
                 <p className="text-xs text-gray-500">{u.email} · {u.account_type}</p>
                 <p className="text-[10px] text-gray-400 mt-1">
                   {u.unlocked_count} blueprints · wallet ${(u.wallet_balance_cents / 100).toFixed(2)} ·{' '}
-                  {u.subscription_status}
+                  {u.subscription_plan || u.subscription_status}
+                  {u.account_type === 'earner' && u.is_core_earner
+                    ? ` · Core Earner ${formatUsdFromCents(u.monthly_guarantee_amount_cents || 0)}/mo guarantee`
+                    : ''}
                 </p>
               </div>
               {u.account_type === 'seeker' ? (
@@ -71,7 +76,32 @@ export function AdminUsersDashboard() {
                   onClick={() => togglePlus(u.id, u.subscription_status !== 'plus_subscriber')}
                   className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  {u.subscription_status === 'plus_subscriber' ? 'Revoke Plus' : 'Grant Plus'}
+                  {u.subscription_status === 'plus_subscriber' ? 'Revoke Pro' : 'Grant Pro'}
+                </button>
+              ) : null}
+              {u.account_type === 'earner' ? (
+                <button
+                  type="button"
+                  disabled={busyId === u.id}
+                  onClick={async () => {
+                    setBusyId(u.id);
+                    try {
+                      await adminSetCoreEarner(u.id, {
+                        isCoreEarner: !u.is_core_earner,
+                        monthlyGuaranteeAmountCents: u.is_core_earner
+                          ? null
+                          : EARNER_PAYOUT.coreGuaranteeMinCents,
+                      });
+                      await load();
+                    } catch (e: unknown) {
+                      setError(e instanceof Error ? e.message : 'Core earner update failed');
+                    } finally {
+                      setBusyId(null);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {u.is_core_earner ? 'Remove Core Earner' : `Mark Core (${formatUsdFromCents(EARNER_PAYOUT.coreGuaranteeMinCents)} guarantee)`}
                 </button>
               ) : null}
             </li>

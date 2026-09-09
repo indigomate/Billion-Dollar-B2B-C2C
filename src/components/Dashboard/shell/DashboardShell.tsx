@@ -45,7 +45,7 @@ export function DashboardShell() {
               `Top-up confirmed — $${(Number(data.credited_cents || 0) / 100).toFixed(2)} added to your wallet.`
             );
           } else if (res.ok && data?.productType === "subscription") {
-            setPurchaseNote("Pathway Subscription active — unlimited blueprints unlocked.");
+            setPurchaseNote("Subscription active.");
           } else if (res.ok && data?.productType === "insider_session") {
             setPurchaseNote("Insider Session booked — check Consultations for your pipeline.");
           } else {
@@ -73,19 +73,25 @@ export function DashboardShell() {
 
   useEffect(() => {
     const plan = searchParams.get("plan");
-    if (!plan || !isReady || !profile || profile.role !== "seeker") return;
+    if (!plan || !isReady || !profile) return;
+    if (profile.role !== "seeker" && profile.role !== "legal_partner") return;
 
     let cancelled = false;
     (async () => {
       try {
-        if (plan === "pathway_subscription" || plan === "hidi_pro_subscription") {
-          const result = await startPathwaySubscriptionCheckout();
+        if (plan === "pathway_subscription" || plan === "hidi_pro_subscription" || plan === "pro") {
+          const result = await startPathwaySubscriptionCheckout("pro");
+          if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
+        } else if (plan === "starter" || plan === "premium") {
+          const result = await startPathwaySubscriptionCheckout(plan);
+          if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
+        } else if (plan === "legal_solo" || plan === "legal_featured") {
+          const result = await startPathwaySubscriptionCheckout(plan);
           if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
         } else if (plan === "insider_session") {
           const result = await startProductCheckout({
             blueprintId: "insider_session",
             blueprintTitle: "Insider Session",
-            amount: 119,
             productType: "insider_session",
           });
           if (!cancelled && result.checkoutUrl) window.location.href = result.checkoutUrl;
