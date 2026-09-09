@@ -57,7 +57,7 @@
       "destination": "/earner/index.html"
     },
     {
-      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|blog(?:/|$)|blueprints(?:/|$)|pricing(?:/|$)|waitlist(?:/|$)|for-lawyers(?:/|$)|privacy(?:/|$)|terms(?:/|$)|support(?:/|$)|security(?:/|$)|login(?:/|$)|signup(?:/|$)|auth(?:/|$)|dashboard(?:/|$)|onboarding(?:/|$)|admin(?:/|$)|seeker(?:/|$)|earner(?:/|$)).*)",
+      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|google[^/]*\\.html|blog(?:/|$)|blueprints(?:/|$)|pricing(?:/|$)|waitlist(?:/|$)|for-lawyers(?:/|$)|privacy(?:/|$)|terms(?:/|$)|support(?:/|$)|security(?:/|$)|login(?:/|$)|signup(?:/|$)|auth(?:/|$)|dashboard(?:/|$)|onboarding(?:/|$)|admin(?:/|$)|seeker(?:/|$)|earner(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]
