@@ -8,6 +8,9 @@ import {
   formatMonthlyPrice,
   formatUsdFromCents,
   quoteCatalogItem,
+  resolveConsultationRateCents,
+  formatConsultationPriceLabel,
+  consultationDurationMinutes,
 } from "./pricing";
 
 describe("pricing display", () => {
@@ -65,5 +68,27 @@ describe("catalog quotes", () => {
     const quote = quoteCatalogItem({ item: "insider_session", planId: "pro", usedThisPeriod: 0 });
     assert.equal(quote.chargeCents, 10115);
     assert.equal(formatUsdFromCents(quote.chargeCents), "$101.15");
+  });
+});
+
+describe("paid consultations", () => {
+  it("never treats missing or $0 stored rates as free", () => {
+    assert.equal(resolveConsultationRateCents(null), CATALOG_ITEMS.insider_session.listPriceCents);
+    assert.equal(resolveConsultationRateCents(undefined), CATALOG_ITEMS.insider_session.listPriceCents);
+    assert.equal(resolveConsultationRateCents(0), CATALOG_ITEMS.insider_session.listPriceCents);
+    assert.equal(resolveConsultationRateCents(-10), CATALOG_ITEMS.insider_session.listPriceCents);
+    assert.ok(resolveConsultationRateCents(null) > 0);
+  });
+
+  it("keeps a custom earner rate when it is actually paid", () => {
+    assert.equal(resolveConsultationRateCents(14900), 14900);
+  });
+
+  it("surfaces catalog price and duration, never Free copy", () => {
+    const label = formatConsultationPriceLabel(0);
+    assert.equal(label, `${formatUsdFromCents(CATALOG_ITEMS.insider_session.listPriceCents)} · 45-min consultation`);
+    assert.equal(label.toLowerCase().includes("free"), false);
+    assert.equal(consultationDurationMinutes(), 45);
+    assert.equal(CATALOG_ITEMS.insider_session.listPriceCents, 11900);
   });
 });

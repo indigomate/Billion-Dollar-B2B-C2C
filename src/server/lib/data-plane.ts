@@ -7,7 +7,13 @@ import { resolveLegalChecklist } from "../../lib/legal-pathways";
 import { db } from "../../db/index";
 import { resolveSeekerPlan, isTokenExemptProfile, legacyStatusForPlan } from "../../lib/subscription-plan";
 import type { SubscriptionPlanId } from "../../config/pricing";
-import { CATALOG_ITEMS } from "../../config/pricing";
+import { CATALOG_ITEMS, resolveConsultationRateCents } from "../../config/pricing";
+import {
+  evaluateMessagingAccess,
+  MESSAGING_BLOCKED_COPY,
+  type MessagingAccessResult,
+} from "../../lib/messaging-access";
+import { introStatusAllowsMessaging } from "../../lib/intro-request";
 import {
   earnerAmountCents,
   earnerShareBpsForTransactionNumber,
@@ -19,6 +25,7 @@ import {
   intakeBlueprints,
   blueprintWorkspaces,
   lawyerInquiries,
+  earnerIntroRequests,
   payoutRequests,
   processedWebhookEvents,
   profiles,
@@ -1849,6 +1856,110 @@ export async function getInquiryById(inquiryId: string) {
   return rows[0] || null;
 }
 
+// ─── Earner intro requests (consent-based, not chat) ──────────────────────────
+
+function mapIntroRequestRow(row: typeof earnerIntroRequests.$inferSelect, extras?: {
+  seekerName?: string | null;
+  seekerEmail?: string | null;
+  earnerName?: string | null;
+  earnerCompany?: string | null;
+}) {
+  return {
+    ...row,
+    seekerName: extras?.seekerName ?? null,
+    seekerEmail: extras?.seekerEmail ?? null,
+    earnerName: extras?.earnerName ?? null,
+    earnerCompany: extras?.earnerCompany ?? null,
+  };
+}
+
+export async function listIntroRequestsForUser(userId: string, role: "seeker" | "earner") {
+  const seekerProfile = alias(profiles, "intro_seeker_profile");
+  const earnerProfile = alias(profiles, "intro_earner_profile");
+  const roleCond =
+    role === "earner" ? eq(earnerIntroRequests.earnerId, userId) : eq(earnerIntroRequests.seekerId, userId);
+  const rows = await db
+    .select({
+      request: earnerIntroRequests,
+      seekerName: seekerProfile.fullName,
+      seekerEmail: seekerProfile.email,
+      earnerName: earnerProfile.fullName,
+      earnerCompany: earnerProfile.currentCompany,
+    })
+    .from(earnerIntroRequests)
+    .leftJoin(seekerProfile, eq(earnerIntroRequests.seekerId, seekerProfile.id))
+    .leftJoin(earnerProfile, eq(earnerIntroRequests.earnerId, earnerProfile.id))
+    .where(roleCond)
+    .orderBy(desc(earnerIntroRequests.createdAt));
+  return rows.map((r) =>
+    mapIntroRequestRow(r.request, {
+      seekerName: r.seekerName,
+      seekerEmail: r.seekerEmail,
+      earnerName: r.earnerName,
+      earnerCompany: r.earnerCompany,
+    })
+  );
+}
+
+export async function getIntroRequestById(id: string) {
+  const rows = await db.select().from(earnerIntroRequests).where(eq(earnerIntroRequests.id, id)).limit(1);
+  return rows[0] || null;
+}
+
+export async function getOpenIntroRequest(seekerId: string, earnerId: string) {
+  const rows = await db
+    .select()
+    .from(earnerIntroRequests)
+    .where(
+      and(
+        eq(earnerIntroRequests.seekerId, seekerId),
+        eq(earnerIntroRequests.earnerId, earnerId),
+        eq(earnerIntroRequests.status, "open")
+      )
+    )
+    .limit(1);
+  return rows[0] || null;
+}
+
+export async function createIntroRequest(opts: {
+  seekerId: string;
+  earnerId: string;
+  corridor?: string | null;
+  goal: string;
+  brief: string;
+}) {
+  const existing = await getOpenIntroRequest(opts.seekerId, opts.earnerId);
+  if (existing) return existing;
+  const [row] = await db
+    .insert(earnerIntroRequests)
+    .values({
+      seekerId: opts.seekerId,
+      earnerId: opts.earnerId,
+      corridor: opts.corridor || null,
+      goal: opts.goal,
+      brief: opts.brief,
+      status: "open",
+    })
+    .returning();
+  return row;
+}
+
+export async function updateIntroRequestStatus(
+  id: string,
+  opts: { status: "accepted" | "declined" | "closed"; conversationId?: string | null }
+) {
+  const [row] = await db
+    .update(earnerIntroRequests)
+    .set({
+      status: opts.status,
+      ...(opts.conversationId !== undefined ? { conversationId: opts.conversationId } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(earnerIntroRequests.id, id))
+    .returning();
+  return row || null;
+}
+
 // ─── Verification ─────────────────────────────────────────────────────────────
 
 export async function getLatestVerification(earnerId: string) {
@@ -1974,7 +2085,10 @@ export async function listPublicEarners(limit = 50) {
     .where(eq(profiles.accountType, "earner"))
     .orderBy(desc(profiles.successScore))
     .limit(Math.min(limit, 100));
-  return rows;
+  return rows.map((r) => ({
+    ...r,
+    consultationRateCents: resolveConsultationRateCents(r.consultationRateCents),
+  }));
 }
 
 export async function updatePayoutRequestStatus(
@@ -2124,6 +2238,112 @@ export async function sendChatMessage(opts: {
 export async function getConversationById(id: string) {
   const rows = await db.select().from(conversations).where(eq(conversations.id, id)).limit(1);
   return rows[0] || null;
+}
+
+export async function findConversationBetween(userId: string, otherUserId: string) {
+  const [a, b] = conversationPair(userId, otherUserId);
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.participantA, a), eq(conversations.participantB, b)))
+    .limit(1);
+  return rows[0] || null;
+}
+
+async function pairHasBookedConsultation(userId: string, otherUserId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: engagements.id })
+    .from(engagements)
+    .where(
+      or(
+        and(eq(engagements.seekerId, userId), eq(engagements.earnerId, otherUserId)),
+        and(eq(engagements.seekerId, otherUserId), eq(engagements.earnerId, userId))
+      )
+    )
+    .limit(1);
+  return Boolean(rows[0]);
+}
+
+async function pairHasAcceptedIntro(userId: string, otherUserId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: earnerIntroRequests.id, status: earnerIntroRequests.status })
+    .from(earnerIntroRequests)
+    .where(
+      or(
+        and(eq(earnerIntroRequests.seekerId, userId), eq(earnerIntroRequests.earnerId, otherUserId)),
+        and(eq(earnerIntroRequests.seekerId, otherUserId), eq(earnerIntroRequests.earnerId, userId))
+      )
+    )
+    .limit(20);
+  return rows.some((r) => introStatusAllowsMessaging(r.status));
+}
+
+async function pairHasBlueprintEntitlement(userId: string, otherUserId: string): Promise<boolean> {
+  const asSeeker = await db
+    .select({ id: entitlements.id })
+    .from(entitlements)
+    .innerJoin(intakeBlueprints, sql`${entitlements.blueprintId}::uuid = ${intakeBlueprints.id}`)
+    .where(and(eq(entitlements.seekerId, userId), eq(intakeBlueprints.earnerId, otherUserId)))
+    .limit(1);
+  if (asSeeker[0]) return true;
+  const swapped = await db
+    .select({ id: entitlements.id })
+    .from(entitlements)
+    .innerJoin(intakeBlueprints, sql`${entitlements.blueprintId}::uuid = ${intakeBlueprints.id}`)
+    .where(and(eq(entitlements.seekerId, otherUserId), eq(intakeBlueprints.earnerId, userId)))
+    .limit(1);
+  return Boolean(swapped[0]);
+}
+
+async function pairHasLegalInquiry(userId: string, otherUserId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: lawyerInquiries.id })
+    .from(lawyerInquiries)
+    .where(
+      or(
+        and(eq(lawyerInquiries.seekerId, userId), eq(lawyerInquiries.lawyerId, otherUserId)),
+        and(eq(lawyerInquiries.seekerId, otherUserId), eq(lawyerInquiries.lawyerId, userId))
+      )
+    )
+    .limit(1);
+  return Boolean(rows[0]);
+}
+
+export async function evaluatePairMessagingAccess(
+  userId: string,
+  otherUserId: string
+): Promise<MessagingAccessResult> {
+  const existing = await findConversationBetween(userId, otherUserId);
+  const [hasBookedConsultation, hasAcceptedIntro, hasBlueprintEntitlement, hasLegalInquiryRelationship] =
+    await Promise.all([
+      pairHasBookedConsultation(userId, otherUserId),
+      pairHasAcceptedIntro(userId, otherUserId),
+      pairHasBlueprintEntitlement(userId, otherUserId),
+      pairHasLegalInquiry(userId, otherUserId),
+    ]);
+  return evaluateMessagingAccess({
+    existingConversation: Boolean(existing),
+    hasBookedConsultation,
+    hasAcceptedIntro,
+    hasBlueprintEntitlement,
+    hasLegalInquiryRelationship,
+  });
+}
+
+export { MESSAGING_BLOCKED_COPY };
+
+export class MessagingLockedError extends Error {
+  status = 403;
+  constructor(message = MESSAGING_BLOCKED_COPY) {
+    super(message);
+    this.name = "MessagingLockedError";
+  }
+}
+
+export async function assertCanCreateConversation(userId: string, otherUserId: string) {
+  const access = await evaluatePairMessagingAccess(userId, otherUserId);
+  if (!access.allowed) throw new MessagingLockedError();
+  return access;
 }
 
 export async function logAdminAction(opts: {

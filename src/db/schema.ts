@@ -34,7 +34,7 @@ export const profiles = pgTable(
     onboardingData: jsonb('onboarding_data'),
     /** Stripe Connect Express account id for earner payouts */
     stripeConnectAccountId: text('stripe_connect_account_id'),
-    /** Optional consultation fee in cents (null = free booking) */
+    /** Optional custom consultation fee in cents (null/0 = catalog Insider Session list price) */
     consultationRateCents: integer('consultation_rate_cents'),
     /** Earner scheduling link (Calendly, Google Meet, etc.) */
     schedulingUrl: text('scheduling_url'),
@@ -209,6 +209,30 @@ export const payoutRequests = pgTable(
     processedAt: timestamp('processed_at', { withTimezone: true }),
   },
   (t) => [index('payout_requests_earner_id_idx').on(t.earnerId)]
+);
+
+export const earnerIntroRequests = pgTable(
+  'earner_intro_requests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    earnerId: text('earner_id')
+      .references(() => profiles.id)
+      .notNull(),
+    corridor: text('corridor'),
+    goal: text('goal').notNull(),
+    brief: text('brief').notNull(),
+    status: text('status').notNull().default('open'), // open | accepted | declined | closed
+    conversationId: uuid('conversation_id').references(() => conversations.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index('earner_intro_requests_earner_id_idx').on(t.earnerId),
+    index('earner_intro_requests_seeker_id_idx').on(t.seekerId),
+  ]
 );
 
 export const lawyerInquiries = pgTable(

@@ -21,6 +21,8 @@ export type CatalogItemConfig = {
   name: string;
   listPriceCents: number;
   description: string;
+  /** Session length for timed catalog products (Insider Session / paid consult). */
+  durationMinutes?: number;
 };
 
 export type SeekerPlanConfig = {
@@ -72,9 +74,33 @@ export const CATALOG_ITEMS: Record<CatalogItemId, CatalogItemConfig> = {
     id: "insider_session",
     name: "Insider Session",
     listPriceCents: 11900,
+    durationMinutes: 45,
     description: "45-minute 1-on-1 strategy call with a placed Earner in your target corridor.",
   },
 };
+
+/** Catalog list price used whenever an earner has no paid custom rate (null/0 is a bug, not free). */
+export function defaultConsultationRateCents(): number {
+  return CATALOG_ITEMS.insider_session.listPriceCents;
+}
+
+export function consultationDurationMinutes(): number {
+  const minutes = CATALOG_ITEMS.insider_session.durationMinutes;
+  if (!minutes || minutes <= 0) {
+    throw new Error("Insider Session durationMinutes is missing from catalog pricing");
+  }
+  return minutes;
+}
+
+/**
+ * Paid consultation price for cards, booking, and checkout.
+ * Missing or $0 stored rates fall back to the Insider Session catalog price.
+ */
+export function resolveConsultationRateCents(storedRateCents?: number | null): number {
+  const n = Number(storedRateCents);
+  if (Number.isFinite(n) && n > 0) return Math.round(n);
+  return defaultConsultationRateCents();
+}
 
 export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
   free: {
@@ -288,6 +314,11 @@ export function formatMonthlyPrice(cents: number): string {
   return `${formatUsdFromCents(cents)}/mo`;
 }
 
+export function formatConsultationPriceLabel(storedRateCents?: number | null): string {
+  const cents = resolveConsultationRateCents(storedRateCents);
+  return `${formatUsdFromCents(cents)} · ${consultationDurationMinutes()}-min consultation`;
+}
+
 export function isSeekerPlanId(value: string | null | undefined): value is SeekerPlanId {
   return value === "free" || value === "starter" || value === "pro" || value === "premium";
 }
@@ -380,7 +411,13 @@ export function quoteCatalogItem(opts: {
 export function publicPricingPayload() {
   return {
     currency: PRICING_CURRENCY,
-    catalog: CATALOG_ITEMS,
+    catalog: {
+      blueprint: CATALOG_ITEMS.blueprint,
+      insider_session: {
+        ...CATALOG_ITEMS.insider_session,
+        duration_minutes: consultationDurationMinutes(),
+      },
+    },
     seeker_plans: listSeekerPlans().map((plan) => ({
       id: plan.id,
       name: plan.name,

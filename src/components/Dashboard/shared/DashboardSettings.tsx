@@ -7,7 +7,7 @@ import {
   cancelPathwaySubscription,
   startPathwaySubscriptionCheckout,
 } from "../../../lib/db-service";
-import { LEGAL_PLANS, SEEKER_PLANS, formatMonthlyPrice, formatUsdFromCents, listLegalPlans, listPaidSeekerPlans } from "../../../config/pricing";
+import { LEGAL_PLANS, SEEKER_PLANS, formatMonthlyPrice, formatUsdFromCents, listLegalPlans, listPaidSeekerPlans, resolveConsultationRateCents } from "../../../config/pricing";
 import { resolveLegalPlan, resolveSeekerPlan } from "../../../lib/subscription-plan";
 
 const PREFS_KEY = "hidi_dashboard_prefs";
@@ -196,14 +196,16 @@ export function DashboardSettings() {
           <div className="pt-3 border-t border-gray-100 space-y-3">
             <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">Consultation settings</h3>
             <p className="text-xs text-gray-500">
-              Set an optional session rate (leave blank for free bookings) and your scheduling link.
+              Consultations are paid. Leave blank to use the catalog Insider Session list price (
+              {formatUsdFromCents(resolveConsultationRateCents(null))}). A $0 rate is treated as
+              missing, not free.
             </p>
             <input
               value={consultationRate}
               onChange={(e) => setConsultationRate(e.target.value)}
-              placeholder="Session rate USD (optional, e.g. 49)"
+              placeholder={`Session rate USD (catalog default ${formatUsdFromCents(resolveConsultationRateCents(null))})`}
               type="number"
-              min={0}
+              min={1}
               step={1}
               className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
             />

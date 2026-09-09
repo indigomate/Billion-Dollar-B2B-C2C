@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, ExternalLink, MessageSquare, ShieldCheck, Star } from "lucide-react";
+import { Calendar, ExternalLink, ShieldCheck, Star } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
+  IntroRequest,
   createInquiry,
+  createIntroRequest,
   fetchBillingQuote,
   fetchBillingStatus,
   fetchEarners,
   fetchEngagementsByRole,
+  fetchIntroRequests,
   fetchLegalPartners,
   fetchWallet,
   recordEngagement,
@@ -16,7 +19,15 @@ import {
   startProductCheckout,
   startConversation,
 } from "../../../lib/db-service";
-import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
+import {
+  CATALOG_ITEMS,
+  consultationDurationMinutes,
+  formatConsultationPriceLabel,
+  formatUsdFromCents,
+  resolveConsultationRateCents,
+} from "../../../config/pricing";
+import { MESSAGING_BLOCKED_COPY } from "../../../lib/messaging-access";
+import { INTRO_BRIEF_MAX_CHARS, INTRO_BRIEF_MIN_CHARS } from "../../../lib/intro-request";
 import { navigate } from "../../../App";
 import { getApiUrl } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
@@ -31,13 +42,15 @@ type Earner = {
   profile_verified?: boolean;
   badge_visible?: boolean;
   consultation_rate_cents?: number | null;
+  duration_minutes?: number | null;
   scheduling_url?: string | null;
 };
 
 function escrowLabel(status?: string | null, amountCents?: number): string {
-  if (!status || status === "free" || !amountCents) return "Free booking";
+  if (!amountCents) return "Consultation";
   if (status === "held_in_escrow") return "Held in escrow";
   if (status === "released") return "Released";
+  if (!status || status === "free" || status === "none") return "Paid";
   return status.replace(/_/g, " ");
 }
 
@@ -67,29 +80,38 @@ export function SeekerConsultations() {
   const [insiderChargeCents, setInsiderChargeCents] = useState(
     CATALOG_ITEMS.insider_session.listPriceCents
   );
+  const [introRequests, setIntroRequests] = useState<IntroRequest[]>([]);
+  const [introGoal, setIntroGoal] = useState("");
+  const [introCorridor, setIntroCorridor] = useState("");
+  const [introBrief, setIntroBrief] = useState("");
+  const [introSaving, setIntroSaving] = useState(false);
+  const [introOk, setIntroOk] = useState<string | null>(null);
 
   const hasPlus = profile?.subscription_status === "plus_subscriber";
   const insiderPrice = insiderChargeCents / 100;
 
   const selectedEarner = earners.find((e) => e.id === selectedEarnerId);
-  const sessionRateCents = selectedEarner?.consultation_rate_cents ?? 0;
-  const isPaidSession = sessionRateCents > 0;
+  const sessionRateCents = resolveConsultationRateCents(selectedEarner?.consultation_rate_cents);
+  const sessionDuration = selectedEarner?.duration_minutes || consultationDurationMinutes();
+  const sessionPriceLabel = formatConsultationPriceLabel(sessionRateCents);
 
   const load = useCallback(async () => {
     if (!profile?.uid) return;
     setLoading(true);
     setError(null);
     try {
-      const [engs, guides, wallet, billing, legalRows, sessionQuote] = await Promise.all([
+      const [engs, guides, wallet, billing, legalRows, sessionQuote, intros] = await Promise.all([
         fetchEngagementsByRole(profile.uid, "seeker"),
         fetchEarners(),
         fetchWallet().catch(() => ({ balance: 0 })),
         fetchBillingStatus(),
         fetchLegalPartners().catch(() => []),
         fetchBillingQuote("insider_session").catch(() => null),
+        fetchIntroRequests().catch(() => ({ intro_requests: [] as IntroRequest[], open_count: 0 })),
       ]);
       setEngagements(engs);
       setEarners(guides);
+      setIntroRequests(intros.intro_requests || []);
       setLawyers(legalRows);
       if (legalRows[0]) setSelectedLawyerId(legalRows[0].id);
       setWalletBalance(wallet.balance || 0);
@@ -147,7 +169,7 @@ export function SeekerConsultations() {
     setSubmitting(true);
     setError(null);
     try {
-      if (isPaidSession && paymentMethod === "card") {
+      if (paymentMethod === "card") {
         const checkout = await startConsultationCheckout({
           earner_id: selectedEarnerId,
           booking_type: "1-on-1 consultation",
@@ -167,8 +189,8 @@ export function SeekerConsultations() {
       const result = await recordEngagement({
         earner_id: selectedEarnerId,
         booking_type: "1-on-1 consultation",
-        payment_method: isPaidSession ? "wallet" : "none",
-        amount_cents: isPaidSession ? sessionRateCents : 0,
+        payment_method: "wallet",
+        amount_cents: sessionRateCents,
       });
 
       await load();
@@ -191,7 +213,31 @@ export function SeekerConsultations() {
       const convo = await startConversation(earnerId, "Consultation chat");
       navigate(`/dashboard/messages?c=${convo.id}`);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not open chat");
+      setError(err instanceof Error ? err.message : MESSAGING_BLOCKED_COPY);
+    }
+  };
+
+  const submitIntro = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEarnerId) return;
+    setIntroSaving(true);
+    setError(null);
+    setIntroOk(null);
+    try {
+      await createIntroRequest({
+        earner_id: selectedEarnerId,
+        goal: introGoal,
+        corridor: introCorridor || undefined,
+        brief: introBrief,
+      });
+      setIntroGoal("");
+      setIntroBrief("");
+      setIntroOk("Intro request sent. Messaging stays locked until the earner accepts.");
+      await load();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send intro request");
+    } finally {
+      setIntroSaving(false);
     }
   };
 
@@ -260,7 +306,7 @@ export function SeekerConsultations() {
     <div>
       <PageHeader
         title="Corridor earners"
-        description="Pick a verified guide, book a consultation (free or paid), or message them in-app."
+        description="Book a paid consultation with a verified guide, or request an intro they can accept or decline. In-app messaging unlocks after a paid booking or an accepted intro — not as a cold DM."
       />
 
       <section className="mb-8">
@@ -292,9 +338,7 @@ export function SeekerConsultations() {
                       {earner.current_company ? ` · ${earner.current_company}` : ""}
                     </p>
                     <p className="text-xs font-semibold text-[var(--hidi-teal)] mt-2">
-                      {earner.consultation_rate_cents
-                        ? `$${(earner.consultation_rate_cents / 100).toFixed(2)} / session`
-                        : "Free consultation"}
+                      {formatConsultationPriceLabel(earner.consultation_rate_cents)}
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 shrink-0">
@@ -318,14 +362,6 @@ export function SeekerConsultations() {
                     ) : null}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => messageEarner(earner.id)}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  Message
-                </button>
               </li>
             ))}
           </ul>
@@ -334,7 +370,7 @@ export function SeekerConsultations() {
             onSubmit={book}
             className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 max-w-xl space-y-4"
           >
-            <h3 className="text-lg font-display">Book consultation</h3>
+            <h3 className="text-lg font-display">Book a paid consultation</h3>
             <select
               value={selectedEarnerId}
               onChange={(e) => setSelectedEarnerId(e.target.value)}
@@ -342,58 +378,51 @@ export function SeekerConsultations() {
             >
               {earners.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.full_name}
-                  {e.consultation_rate_cents
-                    ? ` — $${(e.consultation_rate_cents / 100).toFixed(2)}`
-                    : " — Free"}
+                  {e.full_name} — {formatUsdFromCents(resolveConsultationRateCents(e.consultation_rate_cents))}
                 </option>
               ))}
             </select>
 
-            {isPaidSession ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
-                <p className="text-xs text-amber-900">
-                  Session fee ${(sessionRateCents / 100).toFixed(2)} held in escrow until your
-                  earner completes the engagement.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="radio"
-                      name="pay"
-                      checked={paymentMethod === "wallet"}
-                      onChange={() => setPaymentMethod("wallet")}
-                    />
-                    Wallet (${walletBalance.toFixed(2)} available)
-                  </label>
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="radio"
-                      name="pay"
-                      checked={paymentMethod === "card"}
-                      onChange={() => setPaymentMethod("card")}
-                    />
-                    Card checkout
-                  </label>
-                </div>
-                {paymentMethod === "wallet" && walletBalance < sessionRateCents / 100 ? (
-                  <Link to="/dashboard/wallet" className="text-xs font-semibold text-amber-800 underline">
-                    Top up wallet first →
-                  </Link>
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-xs text-gray-500">
-                This earner offers free consultations — no payment required.
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+              <p className="text-xs text-amber-900">
+                {sessionPriceLabel} held in escrow until your earner completes the engagement.
+                Consultations are paid — missing rates use the catalog Insider Session price.
               </p>
-            )}
+              <div className="flex flex-wrap gap-3">
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="pay"
+                    checked={paymentMethod === "wallet"}
+                    onChange={() => setPaymentMethod("wallet")}
+                  />
+                  Wallet (${walletBalance.toFixed(2)} available)
+                </label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="pay"
+                    checked={paymentMethod === "card"}
+                    onChange={() => setPaymentMethod("card")}
+                  />
+                  Card checkout
+                </label>
+              </div>
+              {paymentMethod === "wallet" && walletBalance < sessionRateCents / 100 ? (
+                <Link to="/dashboard/wallet" className="text-xs font-semibold text-amber-800 underline">
+                  Top up wallet first →
+                </Link>
+              ) : null}
+            </div>
 
             <button
               type="submit"
-              disabled={submitting || (isPaidSession && paymentMethod === "wallet" && walletBalance < sessionRateCents / 100)}
+              disabled={submitting || (paymentMethod === "wallet" && walletBalance < sessionRateCents / 100)}
               className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
-              {submitting ? "Booking…" : isPaidSession ? "Book & hold in escrow" : "Book consultation"}
+              {submitting
+                ? "Booking…"
+                : `Book a paid consultation (${formatUsdFromCents(sessionRateCents)} · ${sessionDuration} min)`}
             </button>
             <div className="pt-2 border-t border-[var(--hidi-border)]">
               <p className="text-xs text-gray-500 mb-2">
@@ -413,7 +442,93 @@ export function SeekerConsultations() {
               </button>
             </div>
           </form>
+
+          <form
+            onSubmit={submitIntro}
+            className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 max-w-xl space-y-4 mt-4"
+          >
+            <h3 className="text-lg font-display">Request intro</h3>
+            <p className="text-xs text-gray-500">
+              This is not a chat. Send a short brief — the earner accepts or declines. Messaging
+              unlocks only after they accept (or after you book a paid consultation).
+            </p>
+            <p className="text-xs font-semibold text-[var(--hidi-slate)]">
+              To: {selectedEarner?.full_name || "Select an earner above"}
+            </p>
+            <input
+              value={introGoal}
+              onChange={(e) => setIntroGoal(e.target.value)}
+              placeholder="Goal (e.g. UK Skilled Worker sponsorship timing)"
+              maxLength={200}
+              className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            />
+            <input
+              value={introCorridor}
+              onChange={(e) => setIntroCorridor(e.target.value)}
+              placeholder="Corridor (e.g. NG → UK)"
+              className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
+            />
+            <textarea
+              value={introBrief}
+              onChange={(e) => setIntroBrief(e.target.value)}
+              placeholder="2–3 sentences: who you are, the role/corridor, and what you need from this earner."
+              rows={4}
+              maxLength={INTRO_BRIEF_MAX_CHARS}
+              className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm resize-y"
+            />
+            <p className="text-[11px] text-gray-400">
+              {introBrief.trim().length}/{INTRO_BRIEF_MAX_CHARS} · at least {INTRO_BRIEF_MIN_CHARS}{" "}
+              characters
+            </p>
+            {introOk ? <p className="text-sm text-[var(--hidi-teal)]">{introOk}</p> : null}
+            <button
+              type="submit"
+              disabled={introSaving || !selectedEarnerId}
+              className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-[var(--hidi-slate)] text-sm font-semibold disabled:opacity-50 cursor-pointer"
+            >
+              {introSaving ? "Sending…" : "Request intro"}
+            </button>
+          </form>
         </DataState>
+      </section>
+
+      <section className="mb-8">
+        <h2 className="text-xl font-display mb-4">Your intro requests</h2>
+        {introRequests.length === 0 ? (
+          <EmptyState
+            title="No intro requests yet"
+            description="Requesting an intro is not a DM. Earners accept or decline so you get a real response instead of spam."
+          />
+        ) : (
+          <ul className="space-y-3 mb-2">
+            {introRequests.map((req) => (
+              <li
+                key={req.id}
+                className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-wrap items-start justify-between gap-4"
+              >
+                <div>
+                  <p className="text-sm font-semibold">{req.earner_name || "Corridor earner"}</p>
+                  <p className="text-xs text-gray-500 mt-1">{req.goal}</p>
+                  <p className="text-xs text-gray-600 mt-2 whitespace-pre-wrap">{req.brief}</p>
+                  <span className="inline-block mt-2 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                    {req.status}
+                  </span>
+                </div>
+                {req.status === "accepted" ? (
+                  <button
+                    type="button"
+                    onClick={() => messageEarner(req.earner_id)}
+                    className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Open chat
+                  </button>
+                ) : (
+                  <p className="text-xs text-gray-500 max-w-xs">{MESSAGING_BLOCKED_COPY}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="mb-8">
@@ -421,7 +536,7 @@ export function SeekerConsultations() {
         {engagements.length === 0 ? (
           <EmptyState
             title="No consultations yet"
-            description="Select an earner above to start your pipeline."
+            description="Book a paid consultation above. Chat unlocks after payment — earners are not open to cold DMs."
           />
         ) : (
           <ul className="space-y-3">

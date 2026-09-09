@@ -3,14 +3,15 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   fetchConversations,
-  fetchEarners,
   fetchEngagementsByRole,
   fetchInquiries,
+  fetchIntroRequests,
   fetchMessages,
   sendMessage,
   startConversation,
 } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
+import { MESSAGING_BLOCKED_COPY } from "../../../lib/messaging-access";
 
 type DirectoryPerson = { id: string; full_name: string; subtitle?: string };
 
@@ -64,27 +65,61 @@ export function MessagesPage() {
     const loadDirectory = async () => {
       try {
         if (isSeeker) {
-          const earners = await fetchEarners();
-          setDirectory(
-            earners.map((e) => ({
-              id: e.id,
-              full_name: e.full_name,
-              subtitle: e.current_company || undefined,
-            }))
-          );
+          if (!profile?.uid) return;
+          const [engs, intros] = await Promise.all([
+            fetchEngagementsByRole(profile.uid, "seeker"),
+            fetchIntroRequests().catch(() => ({ intro_requests: [] })),
+          ]);
+          const byId = new Map<string, DirectoryPerson>();
+          engs.forEach((e) => {
+            if (!byId.has(e.earner_id)) {
+              byId.set(e.earner_id, {
+                id: e.earner_id,
+                full_name: e.earner_name || "Corridor earner",
+                subtitle: e.earner_company || "Booked consultation",
+              });
+            }
+          });
+          (intros.intro_requests || [])
+            .filter((req) => req.status === "accepted")
+            .forEach((req) => {
+              if (!byId.has(req.earner_id)) {
+                byId.set(req.earner_id, {
+                  id: req.earner_id,
+                  full_name: req.earner_name || "Corridor earner",
+                  subtitle: "Accepted intro",
+                });
+              }
+            });
+          setDirectory(Array.from(byId.values()));
           return;
         }
         if (role === "earner" && profile?.uid) {
-          const engs = await fetchEngagementsByRole(profile.uid, "earner");
+          const [engs, intros] = await Promise.all([
+            fetchEngagementsByRole(profile.uid, "earner"),
+            fetchIntroRequests().catch(() => ({ intro_requests: [] })),
+          ]);
           const byId = new Map<string, DirectoryPerson>();
           engs.forEach((e) => {
             if (!byId.has(e.seeker_id)) {
               byId.set(e.seeker_id, {
                 id: e.seeker_id,
                 full_name: e.seeker_name || "Seeker",
+                subtitle: "Booked consultation",
               });
             }
           });
+          (intros.intro_requests || [])
+            .filter((req) => req.status === "accepted")
+            .forEach((req) => {
+              if (!byId.has(req.seeker_id)) {
+                byId.set(req.seeker_id, {
+                  id: req.seeker_id,
+                  full_name: req.seeker_name || "Seeker",
+                  subtitle: "Accepted intro",
+                });
+              }
+            });
           setDirectory(Array.from(byId.values()));
           return;
         }
@@ -155,7 +190,7 @@ export function MessagesPage() {
 
   const active = conversations.find((c) => c.id === activeId);
   const pickerLabel = isSeeker
-    ? "Message an earner…"
+    ? "Message a booked or accepted earner…"
     : role === "legal_partner"
       ? "Message a seeker from inquiries…"
       : "Message a booked seeker…";
@@ -166,8 +201,8 @@ export function MessagesPage() {
         title="Messages"
         description={
           isSeeker
-            ? "Chat with earners from the directory, or continue an existing thread."
-            : "Continue threads with seekers from your consultations or inquiries."
+            ? "Chat is the workspace for a booked consultation or an accepted intro — not a cold DM."
+            : "Continue threads with seekers from your consultations, accepted intros, or inquiries."
         }
       />
 
@@ -189,17 +224,23 @@ export function MessagesPage() {
                 ))}
               </select>
               <div className="flex gap-2">
-                <details className="flex-1 group">
-                  <summary className="text-[10px] text-gray-400 cursor-pointer list-none py-1">
-                    Advanced: paste user ID
-                  </summary>
-                  <input
-                    value={otherIdInput}
-                    onChange={(e) => setOtherIdInput(e.target.value)}
-                    placeholder="User ID"
-                    className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
-                  />
-                </details>
+                {!isSeeker ? (
+                  <details className="flex-1 group">
+                    <summary className="text-[10px] text-gray-400 cursor-pointer list-none py-1">
+                      Advanced: paste user ID
+                    </summary>
+                    <input
+                      value={otherIdInput}
+                      onChange={(e) => setOtherIdInput(e.target.value)}
+                      placeholder="User ID"
+                      className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--hidi-border)] text-xs"
+                    />
+                  </details>
+                ) : (
+                  <p className="flex-1 text-[10px] text-gray-400 py-1">
+                    Directory lists booked consultations and accepted intros only.
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-xs font-semibold cursor-pointer self-end"
@@ -213,8 +254,9 @@ export function MessagesPage() {
                 title="No conversations"
                 description={
                   isSeeker
-                    ? "Pick an earner above to start."
-                    : "Accept an inquiry or open Message from your queue."
+                    ? "Book a paid consultation or wait for an accepted intro. " +
+                      MESSAGING_BLOCKED_COPY
+                    : "Accept an intro or open Message from a booked consultation."
                 }
               />
             ) : (

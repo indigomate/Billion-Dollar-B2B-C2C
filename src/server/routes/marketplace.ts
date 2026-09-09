@@ -42,6 +42,13 @@ import {
   updateBlueprintWorkspace,
   updateBlueprintPlaybookSections,
   updateEngagementMilestone,
+  createIntroRequest,
+  listIntroRequestsForUser,
+  getIntroRequestById,
+  updateIntroRequestStatus,
+  getOrCreateConversation,
+  sendChatMessage,
+  createNotification,
   PIPELINE_STAGES,
   type AiChatMessage,
   type ApplicationStatus,
@@ -53,6 +60,8 @@ import { getBlueprintDocumentText, findRelevantExcerpts, ingestBlueprintDocument
 import { parseBlueprintMarkdown } from "../lib/blueprint-content-parser";
 import { exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
 import { matchCandidateToBlueprints } from "../lib/matching";
+import { resolveConsultationRateCents, consultationDurationMinutes } from "../../config/pricing";
+import { validateIntroRequestInput } from "../../lib/intro-request";
 
 const router = Router();
 
@@ -108,7 +117,7 @@ async function mapEngagementResponse(e: {
     review_stars: e.reviewStars,
     review_text_feedback: e.reviewTextFeedback,
     created_at: e.createdAt,
-    escrow_status: escrowRow?.status || "free",
+    escrow_status: escrowRow?.status || "none",
     escrow_amount_cents: escrowRow?.amountCents ?? 0,
     escrow_public_id: escrowRow?.publicId || `eng_${e.id}`,
   };
@@ -1047,35 +1056,33 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
     });
 
     const earnerProfile = await getProfileById(earner_id);
-    const earnerRate = earnerProfile?.consultationRateCents ?? null;
-    const bodyAmount = req.body?.amount_cents;
-    const amountCents =
-      bodyAmount !== undefined && bodyAmount !== null
-        ? Math.max(0, Math.round(Number(bodyAmount)))
-        : Math.max(0, earnerRate ?? 0);
+    const amountCents = resolveConsultationRateCents(earnerProfile?.consultationRateCents);
+    if (amountCents <= 0) {
+      return res.status(400).json({
+        error: "Consultation pricing is unavailable. Consultations are paid — never free.",
+      });
+    }
 
-    if (amountCents > 0) {
-      const method = String(payment_method || "wallet");
-      if (method === "stripe") {
-        return res.status(400).json({
-          error: "Use POST /api/marketplace/engagements/checkout for card payments",
-        });
-      }
-      if (method !== "wallet") {
-        return res.status(400).json({ error: "payment_method must be wallet for paid bookings" });
-      }
-      const holdRef = `consult_${seekerId}_${earner_id}_${Date.now()}`;
-      try {
-        await debitWalletForConsultation({
-          seekerId,
-          amountCents,
-          earnerId: earner_id,
-          referenceId: holdRef,
-          description: `Consultation hold · ${earnerProfile?.fullName || "Corridor earner"}`,
-        });
-      } catch (walletErr: any) {
-        return res.status(402).json({ error: walletErr?.message || "Insufficient wallet balance" });
-      }
+    const method = String(payment_method || "wallet");
+    if (method === "stripe") {
+      return res.status(400).json({
+        error: "Use POST /api/marketplace/engagements/checkout for card payments",
+      });
+    }
+    if (method !== "wallet") {
+      return res.status(400).json({ error: "payment_method must be wallet for paid bookings" });
+    }
+    const holdRef = `consult_${seekerId}_${earner_id}_${Date.now()}`;
+    try {
+      await debitWalletForConsultation({
+        seekerId,
+        amountCents,
+        earnerId: earner_id,
+        referenceId: holdRef,
+        description: `Consultation hold · ${earnerProfile?.fullName || "Corridor earner"}`,
+      });
+    } catch (walletErr: any) {
+      return res.status(402).json({ error: walletErr?.message || "Insufficient wallet balance" });
     }
 
     const { row, schedulingUrl } = await finalizeConsultationBooking({
@@ -1107,9 +1114,11 @@ router.post("/engagements/checkout", authenticateToken, async (req: Authenticate
 
     const earnerProfile = await getProfileById(earner_id);
     if (!earnerProfile) return res.status(404).json({ error: "Earner not found" });
-    const amountCents = Math.max(0, earnerProfile.consultationRateCents ?? 0);
+    const amountCents = resolveConsultationRateCents(earnerProfile.consultationRateCents);
     if (amountCents <= 0) {
-      return res.status(400).json({ error: "This earner offers free consultations — book directly" });
+      return res.status(400).json({
+        error: "Consultation pricing is unavailable. Consultations are paid — never free.",
+      });
     }
 
     const stripe = getStripe();
@@ -1432,7 +1441,8 @@ router.get("/earners", authenticateToken, async (req: AuthenticatedRequest, res:
           role_title: od.roleTitle || od.role_title || null,
           current_country: od.currentCountry || od.current_country || null,
           visa_route: od.visaRouteUsed || od.visa_route || null,
-          consultation_rate_cents: e.consultationRateCents ?? null,
+          consultation_rate_cents: resolveConsultationRateCents(e.consultationRateCents),
+          duration_minutes: consultationDurationMinutes(),
           scheduling_url: e.schedulingUrl || null,
         };
       }),
@@ -1509,5 +1519,195 @@ router.post("/earner/guidance", authenticateToken, async (req: AuthenticatedRequ
     res.status(500).json({ error: err?.message || "Failed to send guidance" });
   }
 });
+
+function mapIntroRequest(row: {
+  id: string;
+  seekerId: string;
+  earnerId: string;
+  corridor: string | null;
+  goal: string;
+  brief: string;
+  status: string;
+  conversationId: string | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+  seekerName?: string | null;
+  seekerEmail?: string | null;
+  earnerName?: string | null;
+  earnerCompany?: string | null;
+}) {
+  return {
+    id: row.id,
+    seeker_id: row.seekerId,
+    earner_id: row.earnerId,
+    corridor: row.corridor,
+    goal: row.goal,
+    brief: row.brief,
+    status: row.status,
+    conversation_id: row.conversationId,
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+    seeker_name: row.seekerName || null,
+    seeker_email: row.seekerEmail || null,
+    earner_name: row.earnerName || null,
+    earner_company: row.earnerCompany || null,
+    messaging_unlocked: row.status === "accepted",
+  };
+}
+
+router.get("/intro-requests", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const profile = await getProfileById(uid);
+    if (!profile) return res.status(404).json({ error: "Profile not found" });
+    const role = profile.accountType === "earner" ? "earner" : "seeker";
+    if (profile.accountType !== "seeker" && profile.accountType !== "earner") {
+      return res.status(403).json({ error: "Intro requests are for seekers and earners" });
+    }
+    const rows = await listIntroRequestsForUser(uid, role);
+    res.json({
+      intro_requests: rows.map(mapIntroRequest),
+      open_count: rows.filter((r) => r.status === "open").length,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] list intro requests failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to list intro requests" });
+  }
+});
+
+router.post("/intro-requests", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const profile = await getProfileById(uid);
+    if (!profile || profile.accountType !== "seeker") {
+      return res.status(403).json({ error: "Only seekers can request intros" });
+    }
+    const { earner_id } = req.body || {};
+    if (!earner_id) return res.status(400).json({ error: "earner_id is required" });
+    if (earner_id === uid) return res.status(400).json({ error: "Cannot request an intro with yourself" });
+
+    const parsed = validateIntroRequestInput({
+      goal: req.body?.goal,
+      corridor: req.body?.corridor,
+      brief: req.body?.brief || req.body?.message,
+    });
+    if (parsed.ok === false) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const earner = await getProfileById(String(earner_id));
+    if (!earner || earner.accountType !== "earner") {
+      return res.status(404).json({ error: "Earner not found" });
+    }
+
+    await ensureProfileStub({
+      id: uid,
+      email: req.user?.email || `${uid}@hidijobs.local`,
+    });
+
+    const row = await createIntroRequest({
+      seekerId: uid,
+      earnerId: String(earner_id),
+      corridor: parsed.corridor,
+      goal: parsed.goal,
+      brief: parsed.brief,
+    });
+
+    await createNotification({
+      userId: String(earner_id),
+      type: "intro_request",
+      title: "New intro request",
+      body: `${profile.fullName || "A seeker"} requested an intro: ${parsed.goal}`,
+      metadata: { intro_request_id: row.id, seeker_id: uid },
+    }).catch(() => null);
+
+    res.status(201).json(mapIntroRequest(row));
+  } catch (err: any) {
+    console.error("[MARKET] create intro request failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to create intro request" });
+  }
+});
+
+router.patch(
+  "/intro-requests/:id",
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = (req.user as any)?.uid || req.user?.sub;
+      if (!uid) return res.status(401).json({ error: "Missing user id" });
+      const existing = await getIntroRequestById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Intro request not found" });
+
+      const { status } = req.body || {};
+      const allowed = ["accepted", "declined", "closed"];
+      if (!status || !allowed.includes(status)) {
+        return res.status(400).json({ error: `status must be one of: ${allowed.join(", ")}` });
+      }
+
+      const isEarner = existing.earnerId === uid;
+      const isSeeker = existing.seekerId === uid;
+      if (status === "closed" && !isSeeker && !isEarner) {
+        return res.status(403).json({ error: "Not a participant on this intro request" });
+      }
+      if ((status === "accepted" || status === "declined") && !isEarner) {
+        return res.status(403).json({ error: "Only the earner can accept or decline an intro" });
+      }
+      if (existing.status !== "open" && status !== "closed") {
+        return res.status(400).json({ error: "This intro request is no longer open" });
+      }
+
+      let conversationId = existing.conversationId;
+      if (status === "accepted") {
+        const convo = await getOrCreateConversation({
+          userId: existing.seekerId,
+          otherUserId: existing.earnerId,
+          subject: `Intro: ${existing.goal}`,
+          contextLabel: "accepted_intro",
+        });
+        conversationId = convo.id;
+        const seeded = [
+          `Intro request (accepted)`,
+          `Goal: ${existing.goal}`,
+          existing.corridor ? `Corridor: ${existing.corridor}` : null,
+          "",
+          existing.brief,
+        ]
+          .filter((line) => line !== null)
+          .join("\n");
+        await sendChatMessage({
+          conversationId: convo.id,
+          senderId: existing.seekerId,
+          body: seeded.slice(0, 4000),
+        }).catch(() => null);
+        await createNotification({
+          userId: existing.seekerId,
+          type: "intro_accepted",
+          title: "Intro accepted",
+          body: "Your earner accepted the intro. Messaging is unlocked for this engagement.",
+          metadata: { intro_request_id: existing.id, conversation_id: convo.id },
+        }).catch(() => null);
+      } else if (status === "declined") {
+        await createNotification({
+          userId: existing.seekerId,
+          type: "intro_declined",
+          title: "Intro declined",
+          body: "The earner declined this intro. You can book a paid consultation or request another earner.",
+          metadata: { intro_request_id: existing.id },
+        }).catch(() => null);
+      }
+
+      const row = await updateIntroRequestStatus(existing.id, {
+        status,
+        conversationId,
+      });
+      res.json(mapIntroRequest({ ...existing, ...row! }));
+    } catch (err: any) {
+      console.error("[MARKET] update intro request failed:", err);
+      res.status(500).json({ error: err?.message || "Failed to update intro request" });
+    }
+  }
+);
 
 export default router;

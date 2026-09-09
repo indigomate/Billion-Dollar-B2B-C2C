@@ -8,6 +8,8 @@ import {
   listConversationsForUser,
   listMessages,
   sendChatMessage,
+  assertCanCreateConversation,
+  MessagingLockedError,
 } from "../lib/data-plane";
 
 const router = Router();
@@ -61,6 +63,15 @@ router.post("/conversations", authenticateToken, async (req: AuthenticatedReques
       other = await getProfileById(String(other_user_id));
     }
     if (!other) return res.status(404).json({ error: "User not found" });
+
+    try {
+      await assertCanCreateConversation(uid, String(other_user_id));
+    } catch (gateErr) {
+      if (gateErr instanceof MessagingLockedError) {
+        return res.status(403).json({ error: gateErr.message, code: "messaging_locked" });
+      }
+      throw gateErr;
+    }
 
     const row = await getOrCreateConversation({
       userId: uid,

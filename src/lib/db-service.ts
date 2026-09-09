@@ -841,6 +841,64 @@ export async function createInquiry(payload: {
   return res.json();
 }
 
+export type IntroRequest = {
+  id: string;
+  seeker_id: string;
+  earner_id: string;
+  corridor?: string | null;
+  goal: string;
+  brief: string;
+  status: "open" | "accepted" | "declined" | "closed" | string;
+  conversation_id?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  seeker_name?: string | null;
+  earner_name?: string | null;
+  earner_company?: string | null;
+  messaging_unlocked?: boolean;
+};
+
+export async function fetchIntroRequests(): Promise<{
+  intro_requests: IntroRequest[];
+  open_count: number;
+}> {
+  const res = await fetch(getApiUrl("/api/marketplace/intro-requests"), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error("Failed to load intro requests");
+  return res.json();
+}
+
+export async function createIntroRequest(payload: {
+  earner_id: string;
+  goal: string;
+  corridor?: string;
+  brief: string;
+}): Promise<IntroRequest> {
+  const res = await fetch(getApiUrl("/api/marketplace/intro-requests"), {
+    method: "POST",
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Failed to send intro request");
+  return body;
+}
+
+export async function updateIntroRequest(
+  id: string,
+  status: "accepted" | "declined" | "closed"
+): Promise<IntroRequest> {
+  const res = await fetch(getApiUrl(`/api/marketplace/intro-requests/${id}`), {
+    method: "PATCH",
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ status }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Failed to update intro request");
+  return body;
+}
+
 export async function fetchLegalPartners(corridor?: string): Promise<
   {
     id: string;
@@ -999,6 +1057,7 @@ export async function fetchEarners(): Promise<
     success_score?: number;
     role_title?: string | null;
     consultation_rate_cents?: number | null;
+    duration_minutes?: number | null;
     scheduling_url?: string | null;
   }[]
 > {
@@ -1075,7 +1134,10 @@ export async function startConversation(
       context_label: opts?.contextLabel,
     }),
   });
-  if (!res.ok) throw new Error('Failed to start conversation');
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || "Failed to start conversation");
+  }
   return res.json();
 }
 

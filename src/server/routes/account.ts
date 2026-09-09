@@ -151,11 +151,11 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       cleaned.consultation_rate_cents !== undefined
         ? cleaned.consultation_rate_cents === null
           ? null
-          : Math.max(0, Math.round(Number(cleaned.consultation_rate_cents)))
+          : Math.max(0, Math.round(Number(cleaned.consultation_rate_cents))) || null
         : cleaned.consultationRateCents !== undefined
           ? cleaned.consultationRateCents === null
             ? null
-            : Math.max(0, Math.round(Number(cleaned.consultationRateCents)))
+            : Math.max(0, Math.round(Number(cleaned.consultationRateCents))) || null
           : undefined;
     const schedulingUrl =
       cleaned.scheduling_url !== undefined
