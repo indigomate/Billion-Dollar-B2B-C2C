@@ -4,7 +4,7 @@ type HidiLogoProps = {
   className?: string;
   /** Show wordmark next to bars */
   withWordmark?: boolean;
-  /** light = dark bars on light bg; dark = white/teal bars on dark bg */
+  /** light = official green/black mark; dark = green/white mark on dark bg */
   tone?: "light" | "dark";
   size?: "sm" | "md" | "lg";
 };
@@ -23,9 +23,9 @@ export function HidiLogo({
   size = "md",
 }: HidiLogoProps) {
   const s = SIZE[size];
-  const top = tone === "light" ? "bg-[var(--hidi-slate)]" : "bg-white";
-  const mid = "bg-[var(--hidi-teal)]";
-  const bot = tone === "light" ? "bg-[var(--hidi-slate)]" : "bg-white";
+  const top = "bg-[#007A3F]";
+  const mid = tone === "light" ? "bg-black" : "bg-white";
+  const bot = "bg-[#007A3F]";
   const word = tone === "light" ? "text-[var(--hidi-slate)]" : "text-white";
 
   return (
