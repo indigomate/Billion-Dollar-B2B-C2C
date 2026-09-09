@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#0F2934"/>
-  <g transform="translate(146, 150)">
-    <rect x="0" y="0" width="220" height="32" rx="16" fill="#ffffff"/>
-    <rect x="0" y="56" width="176" height="32" rx="16" fill="#107A65"/>
-    <rect x="0" y="112" width="132" height="32" rx="16" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="HIDI">
+  <rect width="512" height="512" rx="96" fill="#ffffff"/>
+  <g transform="translate(178.67 197.33)">
+    <rect width="154.67" height="32" rx="16" fill="#007A3F"/>
+    <rect y="45.33" width="117.33" height="26.67" rx="13.33" fill="#000000"/>
+    <rect y="85.33" width="93.33" height="32" rx="16" fill="#007A3F"/>
   </g>
-  <text x="256" y="420" font-family="Georgia, serif" font-size="64" font-weight="700" fill="#ffffff" letter-spacing="8" text-anchor="middle">HIDI</text>
 </svg>

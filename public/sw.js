@@ -1,10 +1,15 @@
 /* HIDI offline shell — cache static assets; network-first for navigations */
-const CACHE = "hidi-shell-v4";
+const CACHE = "hidi-shell-v5";
 const PRECACHE = [
   "/",
   "/index.html",
+  "/favicon.ico",
   "/favicon.svg",
+  "/favicon-16x16.png",
+  "/favicon-32x32.png",
   "/apple-touch-icon.png",
+  "/android-chrome-192x192.png",
+  "/android-chrome-512x512.png",
   "/site.webmanifest",
 ];
 

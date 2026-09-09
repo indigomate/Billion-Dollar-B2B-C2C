@@ -13,7 +13,9 @@ export function organizationNode() {
     url: `${SITE_ORIGIN}/`,
     logo: {
       "@type": "ImageObject",
-      url: `${SITE_ORIGIN}/logo.svg`,
+      url: `${SITE_ORIGIN}/android-chrome-512x512.png`,
+      width: 512,
+      height: 512,
       caption: "HIDI Marketplace",
     },
     sameAs: [
