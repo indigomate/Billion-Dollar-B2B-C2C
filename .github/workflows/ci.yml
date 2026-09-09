@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hidi_db
       ADMIN_EMAILS: admin@hidi.marketplace
       GEMINI_API_KEY: mock_key_for_ci_build
@@ -27,8 +26,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
+      # Job-level NODE_ENV=production made npm ci omit typescript, drizzle-kit,
+      # and @types/*, so lint never saw the app's real typecheck.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Stage 1 - Static Analysis & Type Safety
         run: |
@@ -38,5 +39,10 @@ jobs:
       - name: Stage 2 - Database Schema Audit
         run: npm run db:check
 
-      - name: Stage 3 - Build Verification
+      - name: Stage 3 - Unit tests
+        run: npm run test:unit
+
+      - name: Stage 4 - Build Verification
+        env:
+          NODE_ENV: production
         run: npm run build
