@@ -16,6 +16,9 @@ import {
 import { db } from "../../db/index";
 import { walletLedger } from "../../db/schema";
 import { eq, desc, sql } from "drizzle-orm";
+import { legacyStatusForPlan, parseCheckoutPlanId } from "../../lib/subscription-plan";
+import { setCoreEarnerFlags } from "../lib/payout-ledger";
+import { EARNER_PAYOUT } from "../../config/pricing";
 
 const router = Router();
 
@@ -57,12 +60,14 @@ router.get("/subscriptions", requireAdmin, async (_req: AuthenticatedRequest, re
 router.patch("/subscriptions/:userId", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const status = req.body?.status;
-    if (status !== "plus_subscriber" && status !== "free") {
-      return res.status(400).json({ error: "status must be plus_subscriber or free" });
+    if (status !== "plus_subscriber" && status !== "free" && !parseCheckoutPlanId(status)) {
+      return res.status(400).json({ error: "status must be a known plan or free/plus_subscriber" });
     }
-    await setSubscriptionStatusPg(req.params.userId, status, {
-      stripeSubscriptionId: status === "free" ? null : undefined,
-      subscriptionPeriodEnd: status === "free" ? null : undefined,
+    const planId = parseCheckoutPlanId(req.body?.plan) || parseCheckoutPlanId(status) || (status === "plus_subscriber" ? "pro" : "free");
+    await setSubscriptionStatusPg(req.params.userId, legacyStatusForPlan(planId), {
+      stripeSubscriptionId: planId === "free" ? null : undefined,
+      subscriptionPeriodEnd: planId === "free" ? null : undefined,
+      subscriptionPlan: planId,
     });
     await logAdminAction({
       actorEmail: adminEmail(req),
@@ -93,6 +98,9 @@ router.get("/users", requireAdmin, async (req: AuthenticatedRequest, res: Respon
           full_name: p.fullName,
           account_type: p.accountType,
           subscription_status: p.subscriptionStatus,
+          subscription_plan: p.subscriptionPlan,
+          is_core_earner: Boolean(p.isCoreEarner),
+          monthly_guarantee_amount_cents: p.monthlyGuaranteeAmountCents ?? null,
           unlocked_count: entitlements.length,
           wallet_balance_cents: Number(wallet?.balance || 0),
           created_at: p.createdAt,
@@ -156,6 +164,45 @@ router.get("/payouts/history", requireAdmin, async (req: AuthenticatedRequest, r
     });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to list payout history" });
+  }
+});
+
+router.patch("/earners/:userId/core", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const isCore = Boolean(req.body?.is_core_earner ?? req.body?.isCoreEarner);
+    const guarantee = req.body?.monthly_guarantee_amount_cents ?? req.body?.monthlyGuaranteeAmountCents;
+    const cents =
+      guarantee == null || guarantee === ""
+        ? null
+        : Math.round(Number(guarantee));
+    if (isCore && cents != null) {
+      if (cents < EARNER_PAYOUT.coreGuaranteeMinCents || cents > EARNER_PAYOUT.coreGuaranteeMaxCents) {
+        return res.status(400).json({
+          error: `Guarantee must be between ${EARNER_PAYOUT.coreGuaranteeMinCents} and ${EARNER_PAYOUT.coreGuaranteeMaxCents} cents`,
+        });
+      }
+    }
+    const row = await setCoreEarnerFlags({
+      earnerId: req.params.userId,
+      isCoreEarner: isCore,
+      monthlyGuaranteeAmountCents: cents,
+    });
+    if (!row) return res.status(404).json({ error: "Earner not found" });
+    await logAdminAction({
+      actorEmail: adminEmail(req),
+      action: "set_core_earner",
+      targetType: "user",
+      targetId: req.params.userId,
+      metadata: { is_core_earner: isCore, monthly_guarantee_amount_cents: cents },
+    });
+    res.json({
+      ok: true,
+      user_id: row.id,
+      is_core_earner: row.isCoreEarner,
+      monthly_guarantee_amount_cents: row.monthlyGuaranteeAmountCents,
+    });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update core earner" });
   }
 });
 

@@ -26,6 +26,8 @@ const CLIENT_FORBIDDEN_PROFILE_KEYS = new Set([
   "unlocked_blueprints",
   "subscription_status",
   "subscriptionStatus",
+  "subscription_plan",
+  "subscriptionPlan",
 ]);
 
 interface AuthContextType {
@@ -59,6 +61,8 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
     onboardingData: data.onboardingData,
     unlocked_blueprints: data.unlocked_blueprints || [],
     subscription_status: data.subscription_status || "free",
+    subscription_plan: data.subscription_plan || "free",
+    cancel_at_period_end: Boolean(data.cancel_at_period_end),
     current_company: data.current_company,
     profile_verified: data.profile_verified,
     success_score: data.success_score,
@@ -89,6 +93,8 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
     onboardingData: data.onboardingData,
     unlocked_blueprints: data.unlocked_blueprints || [],
     subscription_status: data.subscription_status || "free",
+    subscription_plan: data.subscription_plan || "free",
+    cancel_at_period_end: Boolean(data.cancel_at_period_end),
     current_company: data.current_company,
     consultation_rate_cents: data.consultation_rate_cents ?? null,
     scheduling_url: data.scheduling_url ?? null,

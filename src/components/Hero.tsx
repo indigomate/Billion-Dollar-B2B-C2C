@@ -7,6 +7,7 @@ import DotField from "./ui/DotField";
 import { useAuth } from "../hooks/useAuth";
 import { CountryFlag } from "./ui/CountryFlag";
 import { HidiLogo } from "./ui/HidiLogo";
+import { EARNER_PAYOUT } from "../config/pricing";
 
 export function Hero() {
   const { user, profile } = useAuth();
@@ -184,7 +185,7 @@ export function Hero() {
                   {user ? "Enter Earner Workspace" : "Join Earner Waitlist"}
                 </h3>
                 <p className="text-xs text-gray-500 font-normal mt-1 mb-4 leading-relaxed">
-                  {user ? "Manage your contributor badge, review application blueprints, and process referrals." : "Monetize your career success with 70% revenue share on calls & blueprint unlocks."}
+                  {user ? "Manage your contributor badge, review application blueprints, and process referrals." : `Monetize your career success — keep ${EARNER_PAYOUT.tier1Bps / 100}% of your first ${EARNER_PAYOUT.tier1Through} transactions each month.`}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-[#107A65] group-hover:translate-x-1 transition-transform duration-300">

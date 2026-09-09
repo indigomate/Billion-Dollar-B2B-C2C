@@ -5,6 +5,13 @@ import { calcWeightedProgress } from "../../lib/workspace-progress";
 import type { ProgressBreakdown } from "../../lib/workspace-types";
 import { resolveLegalChecklist } from "../../lib/legal-pathways";
 import { db } from "../../db/index";
+import { resolveSeekerPlan, isTokenExemptProfile, legacyStatusForPlan } from "../../lib/subscription-plan";
+import type { SubscriptionPlanId } from "../../config/pricing";
+import { CATALOG_ITEMS } from "../../config/pricing";
+import {
+  earnerAmountCents,
+  earnerShareBpsForTransactionNumber,
+} from "../../lib/earner-payouts";
 import {
   entitlements,
   escrow,
@@ -60,10 +67,19 @@ function eqIntakeBlueprintId(blueprintId: string) {
 }
 
 const SERVER_PROTECTED_PROFILE_KEYS = new Set([
-  "unlocked_blueprints",
   "subscription_status",
   "subscriptionStatus",
-  "subscription_status",
+  "subscription_plan",
+  "subscriptionPlan",
+  "unlocked_blueprints",
+  "is_core_earner",
+  "isCoreEarner",
+  "monthly_guarantee_amount_cents",
+  "monthlyGuaranteeAmountCents",
+  "stripe_customer_id",
+  "stripeCustomerId",
+  "stripe_subscription_id",
+  "stripeSubscriptionId",
 ]);
 
 export function stripClientEntitlementFields<T extends Record<string, unknown>>(updates: T): Partial<T> {
@@ -168,15 +184,22 @@ export async function setSubscriptionStatusPg(
   status: "free" | "plus_subscriber",
   opts?: {
     stripeCustomerId?: string;
-    stripeSubscriptionId?: string;
+    stripeSubscriptionId?: string | null;
     subscriptionPeriodEnd?: Date | null;
+    subscriptionPeriodStart?: Date | null;
+    subscriptionPlan?: SubscriptionPlanId;
+    cancelAtPeriodEnd?: boolean;
   }
 ): Promise<void> {
   await ensureProfileStub({ id: uid, email: `${uid}@hidijobs.local`, fullName: "HIDI User" });
+  const plan: SubscriptionPlanId =
+    opts?.subscriptionPlan || (status === "plus_subscriber" ? "pro" : "free");
+  const legacy = legacyStatusForPlan(plan);
   await db
     .update(profiles)
     .set({
-      subscriptionStatus: status,
+      subscriptionStatus: legacy,
+      subscriptionPlan: plan,
       ...(opts?.stripeCustomerId !== undefined ? { stripeCustomerId: opts.stripeCustomerId } : {}),
       ...(opts?.stripeSubscriptionId !== undefined
         ? { stripeSubscriptionId: opts.stripeSubscriptionId }
@@ -184,6 +207,10 @@ export async function setSubscriptionStatusPg(
       ...(opts?.subscriptionPeriodEnd !== undefined
         ? { subscriptionPeriodEnd: opts.subscriptionPeriodEnd }
         : {}),
+      ...(opts?.subscriptionPeriodStart !== undefined
+        ? { subscriptionPeriodStart: opts.subscriptionPeriodStart }
+        : {}),
+      ...(opts?.cancelAtPeriodEnd !== undefined ? { cancelAtPeriodEnd: opts.cancelAtPeriodEnd } : {}),
       updatedAt: new Date(),
     })
     .where(eq(profiles.id, uid));
@@ -196,7 +223,7 @@ export async function grantBlueprintEntitlementPg(opts: {
   blueprintTitle: string;
   amount: number;
   currency?: string;
-  provider: "paddle" | "stripe" | "sandbox" | "wallet";
+  provider: "paddle" | "stripe" | "sandbox" | "wallet" | "allotment";
   providerTransactionId: string;
 }): Promise<{ saleId: string }> {
   await ensureProfileStub({
@@ -303,6 +330,21 @@ export async function grantBlueprintEntitlementPg(opts: {
 
   if (opts.earnerId && opts.earnerId !== "marketplace") {
     try {
+      const { recordEarnerTransaction } = await import("./payout-ledger");
+      await recordEarnerTransaction({
+        earnerId: opts.earnerId,
+        sourceType: opts.blueprintId === "insider_session" ? "insider_session" : "blueprint",
+        sourceId: opts.blueprintId,
+        saleId: sale.id,
+        chargedCents: amountCents,
+      });
+    } catch (err) {
+      console.warn("[ENTITLEMENT] payout ledger skipped:", err);
+    }
+  }
+
+  if (opts.earnerId && opts.earnerId !== "marketplace") {
+    try {
       const engagement = await ensureEngagementForBlueprint({
         seekerId: opts.seekerId,
         earnerId: opts.earnerId,
@@ -348,8 +390,8 @@ export async function seekerHasBlueprintEntitlement(
   seekerId: string,
   blueprintId: string
 ): Promise<boolean> {
-  if (await seekerHasPlusSubscription(seekerId)) return true;
-
+  // Spec conflict: Pro used to unlock every blueprint. Allotments now grant
+  // specific entitlements; paid plans no longer imply global access.
   const [row] = await db
     .select({ id: entitlements.id })
     .from(entitlements)
@@ -360,9 +402,18 @@ export async function seekerHasBlueprintEntitlement(
 
 export async function seekerHasPlusSubscription(seekerId: string): Promise<boolean> {
   const profile = await getProfileById(seekerId);
-  if (!profile || profile.subscriptionStatus !== "plus_subscriber") return false;
+  if (!profile) return false;
+  const plan = resolveSeekerPlan(profile);
+  if (plan === "free") return false;
   if (profile.subscriptionPeriodEnd && profile.subscriptionPeriodEnd < new Date()) return false;
   return true;
+}
+
+export async function seekerIsTokenExempt(seekerId: string): Promise<boolean> {
+  const profile = await getProfileById(seekerId);
+  if (!profile) return false;
+  if (profile.subscriptionPeriodEnd && profile.subscriptionPeriodEnd < new Date()) return false;
+  return isTokenExemptProfile(profile);
 }
 
 export async function getBlueprintById(blueprintId: string) {
@@ -1241,7 +1292,16 @@ export async function createConsultationEngagementWithEscrow(opts: {
   });
 
   if (opts.amountCents > 0) {
-    const earnerPayout = Math.round(opts.amountCents * 0.7);
+    const { recordEarnerTransaction } = await import("./payout-ledger");
+    const ledger = await recordEarnerTransaction({
+      earnerId: opts.earnerId,
+      sourceType: "consultation",
+      sourceId: row.id,
+      chargedCents: opts.amountCents,
+    });
+    const earnerPayout =
+      ledger?.earnerAmountCents ??
+      earnerAmountCents(opts.amountCents, earnerShareBpsForTransactionNumber(1));
     const platformFee = opts.amountCents - earnerPayout;
     await createEscrowRecord({
       publicId: `eng_${row.id}`,
@@ -2234,6 +2294,8 @@ export async function listAdminSubscriptions() {
         stripe_customer_id: profile.stripeCustomerId,
         stripe_subscription_id: profile.stripeSubscriptionId,
         subscription_period_end: profile.subscriptionPeriodEnd,
+        subscription_plan: profile.subscriptionPlan,
+        cancel_at_period_end: profile.cancelAtPeriodEnd,
         entitlements_count: Number(countRow?.count ?? 0),
         updated_at: profile.updatedAt,
       };
@@ -2358,16 +2420,19 @@ export async function createPendingInsiderEngagement(opts: {
 
 export async function activateInsiderEngagement(opts: {
   engagementId: string;
-  saleId: string;
+  saleId?: string;
   seekerId: string;
+  grossBooking?: number;
 }) {
   const [row] = await db
     .update(engagements)
     .set({
       status: "active",
-      saleId: opts.saleId,
+      ...(opts.saleId ? { saleId: opts.saleId } : {}),
       pipelineStage: "one_on_one_call",
-      grossBooking: "119.00",
+      grossBooking: String(
+        (opts.grossBooking ?? CATALOG_ITEMS.insider_session.listPriceCents / 100).toFixed(2)
+      ),
     })
     .where(and(eq(engagements.id, opts.engagementId), eq(engagements.seekerId, opts.seekerId)))
     .returning();

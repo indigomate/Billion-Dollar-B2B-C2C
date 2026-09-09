@@ -1,23 +1,30 @@
 import React, { useState } from "react";
-import { Check, Sparkles, ShieldCheck, HelpCircle, ArrowRight, DollarSign, Award, Scale, Clock, RefreshCw } from "lucide-react";
+import { Check, Sparkles, ShieldCheck, HelpCircle, ArrowRight, Award, Scale, Clock, RefreshCw } from "lucide-react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
-import pricingData from "../pricing_tiers.json";
+import {
+  CATALOG_ITEMS,
+  EARNER_PAYOUT,
+  formatMonthlyPrice,
+  formatUsdFromCents,
+  listLegalPlans,
+  listSeekerPlans,
+} from "../config/pricing";
 
 export function Pricing() {
   const [activeTab, setActiveTab] = useState<"seeker" | "earner" | "lawyer">("seeker");
 
-  const seekerTiers = Object.entries(pricingData.pricing_tiers).map(([key, value]) => ({
-    id: key,
-    ...value
-  }));
+  const seekerTiers = listSeekerPlans();
+  const lawyerTiers = listLegalPlans();
+  const blueprintList = formatUsdFromCents(CATALOG_ITEMS.blueprint.listPriceCents);
+  const sessionList = formatUsdFromCents(CATALOG_ITEMS.insider_session.listPriceCents);
 
   const earnerBreakdown = [
     {
       title: "1-on-1 Consultation Call",
-      rate: "$30 – $80 / session",
-      payout: "70% Net Payout (70/30 Split)",
-      cadence: "Weekly Payouts via Wise or Bank Transfer",
+      rate: `${sessionList} list · volume-tiered share`,
+      payout: `Keep ${EARNER_PAYOUT.tier1Bps / 100}%–${EARNER_PAYOUT.tier3Bps / 100}%`,
+      cadence: "Monthly Stripe Connect payouts after hold-back",
       description: "Provide 45-minute corridor guidance, interview walkthroughs, and resume feedback for professionals from your home country.",
       features: [
         "Set your own hourly availability & custom rate",
@@ -28,47 +35,15 @@ export function Pricing() {
     },
     {
       title: "Blueprint Monetization",
-      rate: "$15 – $35 / download",
-      payout: "70% Net Royalty (70/30 Split)",
-      cadence: "Passive Income Stream",
-      description: "Upload your anonymized successful CV, cover letter, and visa route timeline to earn passive revenue whenever seekers unlock it.",
+      rate: `${blueprintList} list · volume-tiered share`,
+      payout: `Keep ${EARNER_PAYOUT.tier1Bps / 100}%–${EARNER_PAYOUT.tier3Bps / 100}%`,
+      cadence: "Passive income after the hold-back window",
+      description: "Upload your anonymized successful CV, cover letter, and visa route timeline to earn whenever seekers unlock it.",
       features: [
         "1-click anonymization & document protection",
-        "Earn 70% royalties on every verified download",
+        `Earn ${EARNER_PAYOUT.tier1Bps / 100}% on your first ${EARNER_PAYOUT.tier1Through} transactions each month`,
         "Automatic updates & corridor tagging",
         "Full copyright & personal data safety"
-      ]
-    }
-  ];
-
-  const lawyerTiers = [
-    {
-      id: "solo_lawyer",
-      name: "Solo Practitioner",
-      price: "$149",
-      billing: "per month",
-      description: "Ideal for solo licensed immigration attorneys targeting a single corridor route.",
-      features: [
-        "Single Corridor Directory Listing (UK, Canada, or Germany)",
-        "Verified Legal Partner Badge (upon Bar check)",
-        "Direct Client Inquiry Routing (No middleman)",
-        "Lawyer Workspace & Consultation Scheduler",
-        "$0 Referral Commission ($100% Bar Ethics Compliant)"
-      ]
-    },
-    {
-      id: "featured_firm",
-      name: "Featured Law Firm",
-      price: "$349",
-      billing: "per month",
-      isPopular: true,
-      description: "Built for boutique and full-service immigration law firms covering multiple visa corridors.",
-      features: [
-        "Multi-Corridor Priority Directory Placement",
-        "Featured Partner Spotlight on Seeker Dashboards",
-        "Priority Client Inquiry Routing & Stage Tracking",
-        "Dedicated Partner Success Manager",
-        "$0 Referral Commission ($100% Bar Ethics Compliant)"
       ]
     }
   ];
@@ -126,20 +101,11 @@ export function Pricing() {
         {/* TAB 1: SEEKER PRICING */}
         {activeTab === "seeker" && (
           <div>
-            <div className="grid md:grid-cols-3 gap-8 lg:gap-8 max-w-7xl mx-auto lg:px-2 items-stretch">
+            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6 lg:gap-6 max-w-7xl mx-auto lg:px-2 items-stretch">
               {seekerTiers.map((tier, index) => {
-                const isFeatured = tier.id === "hidi_pro_subscription";
-                const isSubscription = tier.id === "hidi_pro_subscription";
-                const formattedPrice = (tier.price / 100).toLocaleString('en-US', {
-                  style: 'currency',
-                  currency: tier.currency,
-                  minimumFractionDigits: 0,
-                  maximumFractionDigits: 0
-                });
-
-                const billingBadge = tier.id === "insider_session"
-                  ? "Per 45-Min Call"
-                  : "Monthly Subscription";
+                const isFeatured = Boolean(tier.featured);
+                const formattedPrice = formatUsdFromCents(tier.priceCents);
+                const billingBadge = "Monthly";
 
                 return (
                   <motion.div 
@@ -181,7 +147,7 @@ export function Pricing() {
                         <span className={`text-xs font-bold uppercase tracking-wider ${
                           isFeatured ? "text-gray-300" : "text-gray-400"
                         }`}>
-                          {tier.currency} {isSubscription ? "/ month" : ""}
+                          {tier.priceCents === 0 ? "" : "/ month"}
                         </span>
                       </div>
 
@@ -258,7 +224,7 @@ export function Pricing() {
                   Earners Join 100% Free ($0 Upfront)
                 </span>
                 <h3 className="text-2xl sm:text-4xl font-semibold font-display">
-                  Monetize your transition experience and keep <span className="text-emerald-400">70%</span> of every booking (70/30 platform split).
+                  Monetize your transition experience. Keep <span className="text-emerald-400">{EARNER_PAYOUT.tier1Bps / 100}%</span> of your first {EARNER_PAYOUT.tier1Through} transactions each month, then {EARNER_PAYOUT.tier2Bps / 100}% / {EARNER_PAYOUT.tier3Bps / 100}% as volume grows.
                 </h3>
                 <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-2xl font-normal">
                   You’ve already navigated the relocation journey to the UK, Canada, or Germany. Help peers from your home country follow in your footsteps while earning fair compensation for your time.
@@ -318,10 +284,10 @@ export function Pricing() {
                 <div 
                   key={tier.id}
                   className={`bg-white rounded-3xl p-8 border ${
-                    tier.isPopular ? "border-[#107A65] shadow-xl relative" : "border-gray-200 shadow-xs"
+                    tier.featured ? "border-[#107A65] shadow-xl relative" : "border-gray-200 shadow-xs"
                   } flex flex-col justify-between space-y-6`}
                 >
-                  {tier.isPopular && (
+                  {tier.featured && (
                     <div className="absolute top-0 right-0 bg-[#107A65] text-white text-[10px] font-extrabold uppercase px-4 py-1 rounded-bl-xl tracking-wider">
                       Recommended
                     </div>
@@ -334,8 +300,8 @@ export function Pricing() {
                     </div>
 
                     <div className="flex items-baseline gap-2">
-                      <span className="text-4xl font-semibold text-[#0F2934] font-display">{tier.price}</span>
-                      <span className="text-xs text-gray-500 font-bold uppercase">{tier.billing}</span>
+                      <span className="text-4xl font-semibold text-[#0F2934] font-display">{formatUsdFromCents(tier.priceCents)}</span>
+                      <span className="text-xs text-gray-500 font-bold uppercase">per month</span>
                     </div>
 
                     <p className="text-xs text-gray-600 leading-relaxed">{tier.description}</p>
@@ -394,15 +360,15 @@ export function Pricing() {
           <div className="grid md:grid-cols-2 gap-6 text-xs text-gray-600">
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
               <h5 className="font-bold text-gray-900">Are there any recurring charges on single items?</h5>
-              <p className="text-gray-500 leading-relaxed">No. Blueprint Unlocks ($49) and Insider Sessions ($119) are strictly one-time payments. You will never be enrolled in a hidden subscription without your consent.</p>
+              <p className="text-gray-500 leading-relaxed">No. Blueprint unlocks ({blueprintList}) and Insider Sessions ({sessionList}) are one-time payments unless covered by your plan’s included allotment. Allotments reset each billing period and do not roll over.</p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
-              <h5 className="font-bold text-gray-900">Can I cancel my Pathway Subscription?</h5>
-              <p className="text-gray-500 leading-relaxed">Yes, you can cancel your $79/mo subscription anytime with a single click in your Seeker dashboard settings. Access remains active until the end of your billing cycle.</p>
+              <h5 className="font-bold text-gray-900">Can I cancel my subscription?</h5>
+              <p className="text-gray-500 leading-relaxed">Yes. Cancel anytime in dashboard settings. Access continues until the end of the paid period, and already-redeemed blueprints or sessions stay in your library.</p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
               <h5 className="font-bold text-gray-900">How do Earners get paid?</h5>
-              <p className="text-gray-500 leading-relaxed">Earners receive 70% of all booking and blueprint fees (70/30 revenue split), transferred weekly directly to their bank account, Wise, or Mobile Money wallet. HIDI handles payment processing and scheduling.</p>
+              <p className="text-gray-500 leading-relaxed">Earners keep {EARNER_PAYOUT.tier1Bps / 100}% of the first {EARNER_PAYOUT.tier1Through} transactions each calendar month, {EARNER_PAYOUT.tier2Bps / 100}% for transactions {EARNER_PAYOUT.tier1Through + 1}–{EARNER_PAYOUT.tier2Through}, and {EARNER_PAYOUT.tier3Bps / 100}% after that. Payouts run through Stripe Connect after a {EARNER_PAYOUT.holdbackDays}-day hold-back, with a {formatUsdFromCents(EARNER_PAYOUT.minimumPayoutCents)} minimum.</p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
               <h5 className="font-bold text-gray-900">Is HIDI a career mentor marketplace?</h5>
@@ -410,7 +376,7 @@ export function Pricing() {
             </div>
             <div className="bg-white p-5 rounded-xl border border-gray-200/80 space-y-1.5">
               <h5 className="font-bold text-gray-900">Is lawyer monetization Bar-compliant?</h5>
-              <p className="text-gray-500 leading-relaxed">Yes. In compliance with SRA (UK), Law Society (Canada), and international bar rules, HIDI charges flat listing fees ($149–$349/mo) and zero per-case referral commissions.</p>
+              <p className="text-gray-500 leading-relaxed">Yes. HIDI charges flat listing fees ({formatMonthlyPrice(lawyerTiers[0].priceCents)}–{formatMonthlyPrice(lawyerTiers[1].priceCents)}) and zero per-case referral commissions.</p>
             </div>
           </div>
         </div>

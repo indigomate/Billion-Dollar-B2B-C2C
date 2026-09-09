@@ -415,11 +415,14 @@ router.post("/escrow", authenticateToken, async (req: AuthenticatedRequest, res:
     }
 
     const amount = amount_cents || 50000;
-    const earnerPayout = Math.round(amount * 0.7);
-    const platformFee = Math.round(amount * 0.3);
+    const { earnerShareBpsForTransactionNumber, earnerAmountCents } = await import("../../lib/earner-payouts");
+    const { countEarnerTransactionsInMonth } = await import("../lib/payout-ledger");
+    const guide = guide_id || "G-DEFAULT";
+    const prior = guide === "G-DEFAULT" ? 0 : await countEarnerTransactionsInMonth(guide);
+    const earnerPayout = earnerAmountCents(amount, earnerShareBpsForTransactionNumber(prior + 1));
+    const platformFee = amount - earnerPayout;
     const newEscrowId = `ESC-${Date.now()}`;
     const seeker = seeker_id || (req.user as any)?.uid || req.user?.sub || "S-DEFAULT";
-    const guide = guide_id || "G-DEFAULT";
 
     const row = await createEscrowRecord({
       publicId: newEscrowId,

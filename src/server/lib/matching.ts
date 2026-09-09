@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/index";
 import { getProfileById, listEntitlementBlueprintIds } from "./data-plane";
 import { intakeBlueprints, profiles } from "../../db/schema";
+import { matchingPriorityBoost, resolveSeekerPlan } from "../../lib/subscription-plan";
 
 type OnboardingBlob = Record<string, unknown> | null | undefined;
 
@@ -162,7 +163,8 @@ export async function matchCandidateToBlueprints(opts: {
   }
   const signals = seekerSignals(seeker);
   const unlocked = new Set(await listEntitlementBlueprintIds(opts.candidateId));
-  const seekerIsPlus = seeker.subscriptionStatus === "plus_subscriber";
+  const seekerPlan = resolveSeekerPlan(seeker);
+  const seekerBoost = matchingPriorityBoost(seekerPlan);
 
   let blueprints: (typeof intakeBlueprints.$inferSelect)[] = [];
   if (opts.blueprintId) {
@@ -195,9 +197,11 @@ export async function matchCandidateToBlueprints(opts: {
   const scored = blueprints
     .map((bp) => {
       const result = scoreBlueprint(signals, bp, earnerMap.get(bp.earnerId) || null);
-      if (seekerIsPlus) {
-        result.match_score = Math.min(99.5, Math.round((result.match_score + 5) * 10) / 10);
-        result.reasons.unshift("Pathway subscriber priority boost");
+      if (seekerBoost > 0) {
+        result.match_score = Math.min(99.5, Math.round((result.match_score + seekerBoost) * 10) / 10);
+        result.reasons.unshift(
+          seekerPlan === "premium" ? "Premium matching priority" : "Pro matching priority"
+        );
       }
       return result;
     })

@@ -30,4 +30,20 @@ router.post("/cron/sync-jobs", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/cron/earner-payouts", async (req: Request, res: Response) => {
+  if (!authorizeCron(req, res)) return;
+  try {
+    const { runMonthlyEarnerPayouts } = await import("../lib/payout-ledger");
+    const result = await runMonthlyEarnerPayouts({ month: req.body?.month });
+    console.log("[CRON] earner-payouts complete", {
+      month: result.month,
+      earners: result.results.length,
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    console.error("[CRON] earner-payouts failed:", err);
+    res.status(500).json({ error: String(err) });
+  }
+});
+
 export default router;

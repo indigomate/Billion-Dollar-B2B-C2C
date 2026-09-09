@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Sparkles, ShieldCheck } from "lucide-react";
+import { EARNER_PAYOUT } from "../config/pricing";
 
 export function Stats() {
   return (
@@ -8,10 +8,10 @@ export function Stats() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12 text-left">
           
           <div className="space-y-2">
-            <p className="text-4xl sm:text-5xl font-semibold text-[#0F2934] font-display">70%</p>
-            <h3 className="text-sm font-semibold text-gray-900">Earner Mentor Split</h3>
+            <p className="text-4xl sm:text-5xl font-semibold text-[#0F2934] font-display">{EARNER_PAYOUT.tier1Bps / 100}%</p>
+            <h3 className="text-sm font-semibold text-gray-900">Starting earner share</h3>
             <p className="text-xs text-gray-500 font-normal leading-relaxed">
-              Verified mentors receive 70% net revenue on consultation calls and CV blueprint downloads.
+              Mentors keep {EARNER_PAYOUT.tier1Bps / 100}% of their first {EARNER_PAYOUT.tier1Through} transactions each month, then {EARNER_PAYOUT.tier2Bps / 100}% / {EARNER_PAYOUT.tier3Bps / 100}% as volume grows.
             </p>
           </div>
 

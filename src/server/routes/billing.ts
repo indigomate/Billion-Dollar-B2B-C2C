@@ -16,16 +16,42 @@ import {
   claimWebhookEvent,
   createEngagement,
   createConsultationEngagementWithEscrow,
+  getProfileById,
 } from "../lib/data-plane";
+import {
+  CATALOG_ITEMS,
+  EARNER_PAYOUT,
+  LEGAL_PLANS,
+  SEEKER_PLANS,
+  formatMonthlyPrice,
+  getPaidPlan,
+  publicPricingPayload,
+  type CatalogItemId,
+} from "../../config/pricing";
+import { payoutTiers } from "../../lib/earner-payouts";
+import {
+  legacyStatusForPlan,
+  parseCheckoutPlanId,
+  resolveSubscriptionPlan,
+} from "../../lib/subscription-plan";
+import {
+  applyInvoicePaid,
+  applyStripeCheckoutCompleted,
+  applySubscriptionDeleted,
+  applySubscriptionUpdated,
+  redeemCatalogItem,
+  WALLET_TOPUP_PACKS,
+} from "../lib/billing-events";
+import {
+  appBaseUrl,
+  getStripe,
+  getStripePriceIdForPlan,
+  stripeCatalogStatus,
+  withSessionId,
+} from "../lib/stripe";
+import { getUsageSnapshot, quoteForUser } from "../lib/subscription-usage";
 
 const router = Router();
-
-const WALLET_TOPUP_PACKS: Record<string, { cents: number; tokens: number; label: string }> = {
-  starter: { cents: 500, tokens: 200, label: "Starter · 200 tokens" },
-  blueprint: { cents: 1500, tokens: 650, label: "Blueprint · 650 tokens" },
-  standard: { cents: 2500, tokens: 1100, label: "Standard · 1,100 tokens" },
-  power: { cents: 5000, tokens: 2400, label: "Power · 2,400 tokens" },
-};
 
 let paddleClient: Paddle | null = null;
 function getPaddle(): Paddle {
@@ -35,123 +61,6 @@ function getPaddle(): Paddle {
     });
   }
   return paddleClient;
-}
-
-let stripeClient: Stripe | null = null;
-async function getStripe(): Promise<Stripe | null> {
-  if (stripeClient) return stripeClient;
-  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
-  if (!key || key === "dummy_key") return null;
-  stripeClient = new Stripe(key);
-  return stripeClient;
-}
-
-/** Stripe v22+ moved period bounds onto subscription items. */
-function subscriptionPeriodEnd(sub: Stripe.Subscription): Date | null {
-  const items = sub.items?.data ?? [];
-  const ends = items
-    .map((item) => item.current_period_end)
-    .filter((value): value is number => typeof value === "number");
-  if (ends.length === 0) return null;
-  return new Date(Math.max(...ends) * 1000);
-}
-
-function appBaseUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.FRONTEND_URL ||
-    process.env.VITE_APP_URL ||
-    "https://hidijobs.com"
-  );
-}
-
-function withSessionId(successBase: string): string {
-  return successBase.includes("{CHECKOUT_SESSION_ID}")
-    ? successBase
-    : `${successBase}${successBase.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`;
-}
-
-async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
-  const meta = session.metadata || {};
-  const seekerId = meta.seekerId || session.client_reference_id || "";
-  if (!seekerId) {
-    console.warn("[BILLING] Stripe session missing seekerId", session.id);
-    return;
-  }
-
-  if (meta.productType === "wallet_topup") {
-    const tokens =
-      Number(meta.topupTokens || 0) ||
-      WALLET_TOPUP_PACKS[String(meta.packId || "")]?.tokens ||
-      0;
-    if (tokens > 0) {
-      await addWalletLedgerEntry({
-        seekerId,
-        entryType: "credit",
-        amountCents: tokens,
-        ledgerUnit: "tokens",
-        description: `Stripe token pack · ${meta.packLabel || "HIDI tokens"}`,
-        referenceType: "topup",
-        referenceId: session.id,
-      });
-    }
-    return;
-  }
-
-  if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
-    await setSubscriptionStatus(seekerId, "plus_subscriber", {
-      stripeCustomerId: typeof session.customer === "string" ? session.customer : undefined,
-      stripeSubscriptionId:
-        typeof session.subscription === "string" ? session.subscription : undefined,
-    });
-    return;
-  }
-
-  if (meta.blueprintId === "insider_session" || meta.productType === "insider_session") {
-    const sale = await grantBlueprintEntitlement({
-      seekerId,
-      earnerId: meta.earnerId || "marketplace",
-      blueprintId: "insider_session",
-      blueprintTitle: "Insider Session",
-      amount: Number(session.amount_total || 0) / 100 || 119,
-      provider: "stripe",
-      providerTransactionId: session.id,
-    });
-    if (meta.engagementId) {
-      const { activateInsiderEngagement } = await import("../lib/data-plane");
-      await activateInsiderEngagement({
-        engagementId: meta.engagementId,
-        saleId: sale.saleId,
-        seekerId,
-      });
-    } else {
-      await createEngagement({
-        seekerId,
-        earnerId: meta.earnerId || "marketplace",
-        blueprintId: meta.contextBlueprintId || undefined,
-        bookingType: "Insider Session",
-        milestoneStatus: "application_submitted",
-        pipelineStage: "one_on_one_call",
-        schedulingUrl: meta.schedulingUrl || "",
-      });
-    }
-    return;
-  }
-
-  if (!meta.blueprintId) {
-    console.warn("[BILLING] Stripe session missing blueprintId", session.id);
-    return;
-  }
-
-  await grantBlueprintEntitlement({
-    seekerId,
-    earnerId: meta.earnerId || "marketplace",
-    blueprintId: meta.blueprintId,
-    blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
-    amount: Number(session.amount_total || 0) / 100 || 49,
-    provider: "stripe",
-    providerTransactionId: session.id,
-  });
 }
 
 function rawWebhookBody(req: Request): Buffer {
@@ -205,33 +114,22 @@ async function handleStripeWebhook(req: Request, res: Response) {
   }
 
   try {
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object as Stripe.Checkout.Session;
-      await applyStripeCheckoutCompleted(session);
-    } else if (
-      event.type === "customer.subscription.updated" ||
-      event.type === "customer.subscription.created"
-    ) {
-      const sub = event.data.object as Stripe.Subscription;
-      const seekerId = sub.metadata?.seekerId || "";
-      if (seekerId) {
-        const periodEnd = subscriptionPeriodEnd(sub);
-        const active = sub.status === "active" || sub.status === "trialing";
-        await setSubscriptionStatus(seekerId, active ? "plus_subscriber" : "free", {
-          stripeCustomerId: typeof sub.customer === "string" ? sub.customer : undefined,
-          stripeSubscriptionId: sub.id,
-          subscriptionPeriodEnd: periodEnd,
-        });
-      }
-    } else if (event.type === "customer.subscription.deleted") {
-      const sub = event.data.object as Stripe.Subscription;
-      const seekerId = sub.metadata?.seekerId || "";
-      if (seekerId) {
-        await setSubscriptionStatus(seekerId, "free", {
-          stripeSubscriptionId: null,
-          subscriptionPeriodEnd: null,
-        });
-      }
+    switch (event.type) {
+      case "checkout.session.completed":
+        await applyStripeCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
+        break;
+      case "invoice.paid":
+        await applyInvoicePaid(event.data.object as Stripe.Invoice);
+        break;
+      case "customer.subscription.updated":
+      case "customer.subscription.created":
+        await applySubscriptionUpdated(event.data.object as Stripe.Subscription);
+        break;
+      case "customer.subscription.deleted":
+        await applySubscriptionDeleted(event.data.object as Stripe.Subscription);
+        break;
+      default:
+        break;
     }
   } catch (grantErr) {
     console.error("[BILLING] Stripe entitlement grant failed:", grantErr);
@@ -295,7 +193,8 @@ async function handlePaddleWebhook(req: Request, res: Response) {
           earnerId: custom.earnerId || "marketplace",
           blueprintId,
           blueprintTitle: custom.blueprintTitle || "HIDI Blueprint",
-          amount: Number(data.details?.totals?.total || data.amount || 49) / 100 || 49,
+          amount: Number(data.details?.totals?.total || data.amount || CATALOG_ITEMS.blueprint.listPriceCents) / 100 ||
+            CATALOG_ITEMS.blueprint.listPriceCents / 100,
           provider: "paddle",
           providerTransactionId: String(data.id || eventId),
         });
@@ -340,38 +239,54 @@ router.post("/checkout", async (req: Request, res: Response) => {
       pack,
     } = req.body || {};
 
+    const requestedPlan =
+      parseCheckoutPlanId(plan_id) ||
+      parseCheckoutPlanId(blueprintId) ||
+      parseCheckoutPlanId(productType);
     const isWalletTopup = productType === "wallet_topup";
     const topupPack = isWalletTopup
       ? WALLET_TOPUP_PACKS[String(pack || "standard")] || WALLET_TOPUP_PACKS.standard
       : null;
 
-    const resolvedAmount = isWalletTopup
-      ? (topupPack!.cents / 100)
-      : amount ?? amount_usd;
+    const isInsiderProduct =
+      blueprintId === "insider_session" || productType === "insider_session" || item_type === "insider_session";
+    const isBlueprintProduct = productType === "blueprint" && !isInsiderProduct && !requestedPlan;
+    const isSubscriptionProduct = Boolean(
+      requestedPlan && requestedPlan !== "free"
+    ) ||
+      productType === "subscription" ||
+      productType === "plus";
+
+    const resolvedPlanId =
+      requestedPlan && requestedPlan !== "free"
+        ? requestedPlan
+        : isSubscriptionProduct
+          ? "pro"
+          : null;
+
     const resolvedBlueprintId = isWalletTopup
       ? `wallet_topup_${pack || "standard"}`
-      : blueprintId || plan_id || "hidi_plus";
+      : resolvedPlanId || blueprintId || plan_id || "pro";
+    const paidPlan = resolvedPlanId ? getPaidPlan(resolvedPlanId) : null;
     const resolvedTitle = isWalletTopup
       ? topupPack!.label
-      : blueprintTitle || item_type || "HIDI Pro";
+      : paidPlan?.name || blueprintTitle || item_type || SEEKER_PLANS.pro.name;
+
+    const catalogQuote = isInsiderProduct
+      ? await quoteForUser(seekerId, "insider_session")
+      : isBlueprintProduct
+        ? await quoteForUser(seekerId, "blueprint")
+        : null;
 
     const appUrl = appBaseUrl();
-    const isSubscriptionProduct =
-      productType === "subscription" ||
-      productType === "plus" ||
-      resolvedBlueprintId === "hidi_pro_subscription" ||
-      resolvedBlueprintId === "pathway_subscription" ||
-      resolvedBlueprintId === "hidi_plus";
-    const isInsiderProduct =
-      resolvedBlueprintId === "insider_session" || productType === "insider_session";
     const defaultSuccess = isWalletTopup
       ? `${appUrl}/dashboard/wallet?purchase=success`
       : isSubscriptionProduct
-        ? `${appUrl}/dashboard/settings?purchase=success&plan=hidi_pro_subscription`
+        ? `${appUrl}/dashboard/settings?purchase=success&plan=${resolvedPlanId || "pro"}`
         : isInsiderProduct
           ? `${appUrl}/dashboard/consultations?purchase=success`
           : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
-              String(resolvedBlueprintId || "")
+              String(blueprintId || "")
             )}`;
     const successBase = successUrl || defaultSuccess;
     const success = withSessionId(successBase);
@@ -381,22 +296,46 @@ router.post("/checkout", async (req: Request, res: Response) => {
         ? `${appUrl}/dashboard/wallet?purchase=cancelled`
         : `${appUrl}/dashboard/marketplace?purchase=cancelled`);
 
-    const basePrice = resolvedAmount
-      ? parseFloat(String(resolvedAmount))
-      : isInsiderProduct
-        ? 119
-        : isSubscriptionProduct
-          ? 24.99
-          : 24.99;
+    if (isBlueprintProduct || isInsiderProduct) {
+      const item: CatalogItemId = isInsiderProduct ? "insider_session" : "blueprint";
+      if (catalogQuote?.coveredByAllotment) {
+        const redeemed = await redeemCatalogItem({
+          userId: seekerId,
+          item,
+          earnerId,
+          blueprintId: isInsiderProduct ? undefined : String(blueprintId),
+          blueprintTitle: resolvedTitle,
+          provider: "allotment",
+          providerTransactionId: `allotment_${seekerId}_${item}_${Date.now()}`,
+        });
+        return res.json({
+          mode: "allotment",
+          charged_cents: 0,
+          quote: redeemed.quote,
+          message: "Included in your current plan — no Stripe charge.",
+        });
+      }
+    }
 
-    if (!isWalletTopup && !isSubscriptionProduct && !isInsiderProduct) {
+    const resolvedAmount = isWalletTopup
+      ? topupPack!.cents / 100
+      : catalogQuote
+        ? catalogQuote.chargeCents / 100
+        : paidPlan
+          ? paidPlan.priceCents / 100
+          : amount ?? amount_usd;
+
+    if (!isWalletTopup && !isSubscriptionProduct && !isInsiderProduct && !isBlueprintProduct) {
       return res.status(400).json({
-        error: "Blueprint unlocks use HIDI tokens or HIDI Pro. Open the marketplace or wallet to continue.",
-        mode: "tokens_required",
+        error: "Unknown checkout item. Use a subscription plan, blueprint, or Insider Session.",
+        mode: "unavailable",
       });
     }
-    const earnerShare = Math.round(basePrice * 0.7 * 100) / 100;
-    const platformShare = Math.round(basePrice * 0.3 * 100) / 100;
+    const basePrice = parseFloat(String(resolvedAmount));
+    const earnerShare = catalogQuote ? catalogQuote.payoutBasisCents * 0.01 : 0;
+    const platformShare = catalogQuote
+      ? (catalogQuote.chargeCents - Math.round(catalogQuote.payoutBasisCents * (catalogQuote.chargeCents === 0 ? 0 : 1))) / 100
+      : basePrice;
 
     if (provider === "stripe" || !provider) {
       const stripe = await getStripe();
@@ -414,7 +353,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
             plan_id: resolvedBlueprintId,
             amount_usd: basePrice,
             revenue_split: {
-              ratio: "70/30",
+              ratio: "volume_tiered",
               earner_payout_usd: earnerShare,
               platform_take_usd: platformShare,
             },
@@ -423,29 +362,25 @@ router.post("/checkout", async (req: Request, res: Response) => {
         });
       }
 
+      const configuredPriceId =
+        priceId || (resolvedPlanId ? getStripePriceIdForPlan(resolvedPlanId) : null);
       const unitAmount = Math.round(Number(basePrice || 0) * 100);
-      if (!priceId && (!Number.isFinite(unitAmount) || unitAmount < 50)) {
+      if (!configuredPriceId && (!Number.isFinite(unitAmount) || unitAmount < 50)) {
         return res.status(400).json({
           error: "Invalid checkout amount (minimum $0.50 USD).",
           mode: "unavailable",
         });
       }
 
-      const isPlus =
-        resolvedBlueprintId === "hidi_plus" ||
-        resolvedBlueprintId === "pathway_subscription" ||
-        productType === "plus" ||
-        productType === "subscription";
-      const isInsider = resolvedBlueprintId === "insider_session" || productType === "insider_session";
-      const checkoutMode = isPlus ? "subscription" : "payment";
+      const checkoutMode = isSubscriptionProduct ? "subscription" : "payment";
       const sessionParams: Stripe.Checkout.SessionCreateParams = {
         mode: checkoutMode,
         success_url: success,
         cancel_url: cancel,
         customer_email: decoded.email || undefined,
         client_reference_id: seekerId,
-        line_items: priceId
-          ? [{ price: priceId, quantity: 1 }]
+        line_items: configuredPriceId
+          ? [{ price: configuredPriceId, quantity: 1 }]
           : [
               {
                 quantity: 1,
@@ -456,9 +391,9 @@ router.post("/checkout", async (req: Request, res: Response) => {
                         unit_amount: unitAmount,
                         recurring: { interval: "month" },
                         product_data: {
-                          name: resolvedTitle,
+                          name: paidPlan?.stripeProductName || resolvedTitle,
                           metadata: {
-                            blueprintId: resolvedBlueprintId || "",
+                            planId: resolvedPlanId || "",
                             productType: "subscription",
                           },
                         },
@@ -471,15 +406,13 @@ router.post("/checkout", async (req: Request, res: Response) => {
                         product_data: {
                           name: resolvedTitle,
                           metadata: {
-                            blueprintId: isWalletTopup ? "" : resolvedBlueprintId || "",
+                            blueprintId: isWalletTopup ? "" : String(blueprintId || resolvedBlueprintId || ""),
                             earnerId: earnerId || "",
                             productType: isWalletTopup
                               ? "wallet_topup"
-                              : isPlus
-                                ? "plus"
-                                : isInsider
-                                  ? "insider_session"
-                                  : "blueprint",
+                              : isInsiderProduct
+                                ? "insider_session"
+                                : "blueprint",
                           },
                         },
                       },
@@ -500,17 +433,28 @@ router.post("/checkout", async (req: Request, res: Response) => {
             }
           : {
               seekerId,
-              blueprintId: resolvedBlueprintId || "",
+              planId: resolvedPlanId || "",
+              blueprintId: isSubscriptionProduct
+                ? resolvedPlanId || ""
+                : String(blueprintId || resolvedBlueprintId || ""),
               earnerId: earnerId || "",
               blueprintTitle: resolvedTitle || "",
-              productType: isPlus ? "subscription" : isInsider ? "insider_session" : "blueprint",
+              productType: isSubscriptionProduct
+                ? "subscription"
+                : isInsiderProduct
+                  ? "insider_session"
+                  : isBlueprintProduct
+                    ? "blueprint"
+                    : "subscription",
               contextBlueprintId: req.body?.contextBlueprintId || "",
               schedulingUrl: req.body?.schedulingUrl || "",
               engagementId: req.body?.engagementId || "",
             },
       };
       if (checkoutMode === "subscription") {
-        sessionParams.subscription_data = { metadata: { seekerId } };
+        sessionParams.subscription_data = {
+          metadata: { seekerId, planId: resolvedPlanId || "pro" },
+        };
       }
       const session = await stripe.checkout.sessions.create(sessionParams);
 
@@ -524,7 +468,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
           plan_id: resolvedBlueprintId,
           amount_usd: basePrice,
           revenue_split: {
-            ratio: "70/30",
+              ratio: "volume_tiered",
             earner_payout_usd: isWalletTopup ? 0 : earnerShare,
             platform_take_usd: isWalletTopup ? basePrice : platformShare,
           },
@@ -549,7 +493,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
           plan_id: resolvedBlueprintId,
           amount_usd: basePrice,
           revenue_split: {
-            ratio: "70/30",
+              ratio: "volume_tiered",
             earner_payout_usd: earnerShare,
             platform_take_usd: platformShare,
           },
@@ -695,8 +639,9 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
     }
 
     if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
-      await setSubscriptionStatus(uid, "plus_subscriber");
-      return res.json({ ok: true, productType: "subscription", blueprintId: "pathway_subscription" });
+      const planId = parseCheckoutPlanId(meta.planId || meta.blueprintId) || "pro";
+      await setSubscriptionStatus(uid, legacyStatusForPlan(planId), { subscriptionPlan: planId });
+      return res.json({ ok: true, productType: "subscription", plan_id: planId });
     }
 
     if (meta.blueprintId === "insider_session" || meta.productType === "insider_session") {
@@ -721,7 +666,7 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       earnerId: meta.earnerId || "marketplace",
       blueprintId: meta.blueprintId,
       blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
-      amount: Number(session.amount_total || 0) / 100 || 49,
+      amount: Number(session.amount_total || 0) / 100 || CATALOG_ITEMS.blueprint.listPriceCents / 100,
       provider: "stripe",
       providerTransactionId: session.id,
     });
@@ -748,7 +693,6 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
     const {
       blueprintId,
       blueprintTitle,
-      amount,
       earnerId,
       transactionId,
       productType,
@@ -762,35 +706,51 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
     if (
       productType === "plus" ||
       productType === "subscription" ||
-      blueprintId === "hidi_plus" ||
-      blueprintId === "pathway_subscription"
+      parseCheckoutPlanId(blueprintId) ||
+      parseCheckoutPlanId(req.body?.plan_id)
     ) {
-      await setSubscriptionStatus(seekerId, "plus_subscriber");
-      return res.json({ success: true, type: "plus", ok: true });
+      const planId = parseCheckoutPlanId(req.body?.plan_id) || parseCheckoutPlanId(blueprintId) || "pro";
+      await setSubscriptionStatus(seekerId, legacyStatusForPlan(planId), { subscriptionPlan: planId });
+      return res.json({ success: true, type: "plus", ok: true, plan_id: planId });
     }
 
     if (productType === "insider_session" || blueprintId === "insider_session") {
-      await createEngagement({
-        seekerId,
+      const redeemed = await redeemCatalogItem({
+        userId: seekerId,
+        item: "insider_session",
         earnerId: earnerId || "marketplace",
-        blueprintId: req.body?.contextBlueprintId || undefined,
-        bookingType: "Insider Session",
-        milestoneStatus: "application_submitted",
-        pipelineStage: "one_on_one_call",
         schedulingUrl: req.body?.schedulingUrl || "",
+        contextBlueprintId: req.body?.contextBlueprintId,
+        provider: "sandbox",
+        providerTransactionId: transactionId || `sandbox_${Date.now()}`,
       });
-      return res.json({ success: true, type: "insider_session", ok: true });
+      return res.json({
+        success: true,
+        type: "insider_session",
+        ok: true,
+        charged_cents: redeemed.quote.chargeCents,
+        covered_by_allotment: redeemed.coveredByAllotment,
+      });
     }
 
     if (blueprintId) {
-      await grantBlueprintEntitlement({
-        seekerId,
+      const redeemed = await redeemCatalogItem({
+        userId: seekerId,
+        item: "blueprint",
         earnerId: earnerId || "marketplace",
         blueprintId,
-        blueprintTitle: blueprintTitle || "HIDI Blueprint",
-        amount: Number(amount || 49),
+        blueprintTitle: blueprintTitle || CATALOG_ITEMS.blueprint.name,
         provider: "sandbox",
         providerTransactionId: transactionId || `sandbox_${Date.now()}`,
+      });
+      return res.json({
+        success: true,
+        ok: true,
+        type: "blueprint",
+        blueprintId,
+        mode: "entitlement_granted",
+        charged_cents: redeemed.quote.chargeCents,
+        covered_by_allotment: redeemed.coveredByAllotment,
       });
     }
 
@@ -813,12 +773,16 @@ router.post("/cancel-subscription", authenticateToken, async (req: Authenticated
     if (!uid) return res.status(401).json({ error: "Missing user id" });
 
     const stripe = await getStripe();
-    const { getProfileById } = await import("../lib/data-plane");
     const profile = await getProfileById(uid);
     const subId = profile?.stripeSubscriptionId;
 
     if (stripe && subId) {
       await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
+      await setSubscriptionStatus(uid, legacyStatusForPlan(resolveSubscriptionPlan(profile)), {
+        subscriptionPlan: resolveSubscriptionPlan(profile),
+        cancelAtPeriodEnd: true,
+        stripeSubscriptionId: subId,
+      });
       return res.json({ ok: true, mode: "stripe", cancel_at_period_end: true });
     }
 
@@ -848,6 +812,26 @@ router.post("/insider-session", authenticateToken, async (req: AuthenticatedRequ
       schedulingUrl: schedulingUrl ? String(schedulingUrl) : "",
     });
 
+    const quote = await quoteForUser(uid, "insider_session");
+    if (quote.coveredByAllotment) {
+      const redeemed = await redeemCatalogItem({
+        userId: uid,
+        item: "insider_session",
+        earnerId: String(earnerId),
+        schedulingUrl: schedulingUrl ? String(schedulingUrl) : "",
+        engagementId: engagement.id,
+        provider: "allotment",
+        providerTransactionId: `allotment_session_${uid}_${Date.now()}`,
+      });
+      return res.json({
+        mode: "allotment",
+        checkoutUrl: null,
+        engagementId: engagement.id,
+        charged_cents: 0,
+        quote: redeemed.quote,
+      });
+    }
+
     const stripe = await getStripe();
     if (!stripe) {
       if (process.env.NODE_ENV === "production" && process.env.ALLOW_SANDBOX_CHECKOUT !== "true") {
@@ -857,6 +841,7 @@ router.post("/insider-session", authenticateToken, async (req: AuthenticatedRequ
         mode: "sandbox",
         checkoutUrl: null,
         engagementId: engagement.id,
+        quote,
         message: "Call /api/billing/confirm-sandbox with productType insider_session",
       });
     }
@@ -873,8 +858,8 @@ router.post("/insider-session", authenticateToken, async (req: AuthenticatedRequ
           quantity: 1,
           price_data: {
             currency: "usd",
-            unit_amount: 11900,
-            product_data: { name: "Insider Session (45 min)" },
+            unit_amount: quote.chargeCents,
+            product_data: { name: CATALOG_ITEMS.insider_session.name },
           },
         },
       ],
@@ -901,14 +886,49 @@ router.post("/insider-session", authenticateToken, async (req: AuthenticatedRequ
 });
 
 router.get("/revenue-model", (_req: Request, res: Response) => {
+  const tiers = payoutTiers();
   res.json({
-    model: "70/30 Marketplace Split",
-    earner_share_percentage: 70,
-    platform_fee_percentage: 30,
+    model: "volume_tiered",
+    earner_share_tiers: tiers.map((t) => ({
+      from: t.from,
+      through: t.through,
+      earner_share_percentage: t.earnerBps / 100,
+    })),
     description:
-      "Earner Mentors receive 70% net revenue on consultation calls and blueprint downloads. HIDI retains 30% for platform operations, compliance checks, escrow protection, and payment processing.",
-    lawyer_model: "Flat Subscription ($149–$349/month) with 0% Referral Commission",
+      `Earner Mentors keep a volume-tiered share of each Blueprint unlock or completed Insider Session. Transactions 1–${EARNER_PAYOUT.tier1Through} in a calendar month pay ${EARNER_PAYOUT.tier1Bps / 100}%, ${EARNER_PAYOUT.tier1Through + 1}–${EARNER_PAYOUT.tier2Through} pay ${EARNER_PAYOUT.tier2Bps / 100}%, and ${EARNER_PAYOUT.tier2Through + 1}+ pay ${EARNER_PAYOUT.tier3Bps / 100}%. The rate is running, not retroactive. Core Earners receive MAX(monthly guarantee, tiered earnings).`,
+    lawyer_model: `Flat subscription (${formatMonthlyPrice(LEGAL_PLANS.legal_solo.priceCents)}–${formatMonthlyPrice(LEGAL_PLANS.legal_featured.priceCents)}) with 0% referral commission`,
   });
+});
+
+router.get("/pricing", (_req: Request, res: Response) => {
+  res.json(publicPricingPayload());
+});
+
+router.get("/quote", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const item = String(req.query.item || "blueprint") as CatalogItemId;
+    if (item !== "blueprint" && item !== "insider_session") {
+      return res.status(400).json({ error: "item must be blueprint or insider_session" });
+    }
+    const quote = await quoteForUser(uid, item);
+    const usage = await getUsageSnapshot(uid);
+    res.json({ quote, usage, plan_id: usage.planId });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Quote failed" });
+  }
+});
+
+router.get("/usage", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const usage = await getUsageSnapshot(uid);
+    res.json(usage);
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Usage failed" });
+  }
 });
 
 router.get("/status", (_req: Request, res: Response) => {
@@ -932,7 +952,9 @@ router.get("/status", (_req: Request, res: Response) => {
 
   res.json({
     status: "active",
-    revenue_split: "70/30",
+    revenue_split: "volume_tiered",
+    catalog: publicPricingPayload(),
+    stripe_prices: stripeCatalogStatus(),
     providers: {
       paddle: { configured: paddleConfigured, env: process.env.PADDLE_ENVIRONMENT || "sandbox" },
       stripe: { configured: stripeConfigured, webhookConfigured, mode: stripeMode },

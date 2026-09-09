@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { fetchEarningsSummary, fetchMyBlueprints, fetchEngagementsByRole, fetchEarnerBuyers } from "../../../lib/db-service";
 import { useAuth } from "../../../hooks/useAuth";
 import { DataState, PageHeader, StatCard } from "../shell/ui";
+import { EARNER_PAYOUT } from "../../../config/pricing";
 
 export function EarnerOverview() {
   const { profile } = useAuth();
@@ -48,7 +49,7 @@ export function EarnerOverview() {
     <div>
       <PageHeader
         title="Earnings overview"
-        description="70/30 split — your share from sales and released escrow."
+        description="Volume-tiered share of charged amount, after hold-back."
         actions={
           <Link
             to="/dashboard/payouts"
@@ -71,7 +72,7 @@ export function EarnerOverview() {
           <StatCard
             label="Platform fees"
             value={`$${(summary.platform_fee_cents / 100).toFixed(2)}`}
-            hint="30% take rate"
+            hint={`Volume-tiered · earners keep ${EARNER_PAYOUT.tier1Bps / 100}–${EARNER_PAYOUT.tier3Bps / 100}%`}
           />
         </div>
 

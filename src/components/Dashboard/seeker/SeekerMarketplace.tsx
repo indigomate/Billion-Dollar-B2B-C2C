@@ -2,15 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
+import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
 import {
   fetchAllActiveBlueprints,
+  fetchBillingQuote,
   fetchSavedBlueprints,
+  fetchBillingStatus,
   saveBlueprintBookmark,
   unsaveBlueprintBookmark,
   IntakeBlueprint,
-  fetchBillingStatus,
 } from "../../../lib/db-service";
-import pricingTokens from '../../../pricing_tokens.json';
 import { CheckoutModal } from "../CheckoutModal";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 import { navigate } from "../../../App";
@@ -25,15 +26,18 @@ export function SeekerMarketplace() {
   const [country, setCountry] = useState("all");
   const [checkoutBp, setCheckoutBp] = useState<IntakeBlueprint | null>(null);
   const [billingMode, setBillingMode] = useState("sandbox");
+  const [quoteLabel, setQuoteLabel] = useState(formatUsdFromCents(CATALOG_ITEMS.blueprint.listPriceCents));
+  const [quoteCovered, setQuoteCovered] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [bps, saved, status] = await Promise.all([
+      const [bps, saved, status, quote] = await Promise.all([
         fetchAllActiveBlueprints(),
         fetchSavedBlueprints(),
         fetchBillingStatus(),
+        fetchBillingQuote("blueprint").catch(() => null),
       ]);
       setBlueprints(bps);
       setSavedIds(new Set(saved.map((s) => s.blueprint_id)));
@@ -44,6 +48,14 @@ export function SeekerMarketplace() {
             ? "sandbox"
             : "sandbox";
       setBillingMode(mode);
+      if (quote?.quote) {
+        setQuoteCovered(Boolean(quote.quote.coveredByAllotment));
+        setQuoteLabel(
+          quote.quote.coveredByAllotment
+            ? "Included in plan"
+            : formatUsdFromCents(quote.quote.chargeCents)
+        );
+      }
     } catch (e: any) {
       setError(e?.message || "Failed to load marketplace");
     } finally {
@@ -71,7 +83,6 @@ export function SeekerMarketplace() {
   });
 
   const unlocked = new Set(profile?.unlocked_blueprints || []);
-  const isPlus = profile?.subscription_status === "plus_subscriber";
 
   const toggleSave = async (id: string) => {
     try {
@@ -136,8 +147,7 @@ export function SeekerMarketplace() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((b) => {
-            const owned = unlocked.has(b.blueprint_id) || isPlus;
-            const price = Number(b.token_price || 0);
+            const owned = unlocked.has(b.blueprint_id);
             return (
               <article
                 key={b.blueprint_id}
@@ -173,7 +183,7 @@ export function SeekerMarketplace() {
                 ) : null}
                 <div className="mt-auto pt-5 flex items-center justify-between gap-3">
                   <span className="text-sm font-semibold tabular-nums">
-                    {owned ? (isPlus && !unlocked.has(b.blueprint_id) ? "Included in plan" : "Unlocked") : price > 0 ? `$${price.toFixed(2)}` : "Included"}
+                    {owned ? "Unlocked" : quoteCovered ? "Included in plan" : quoteLabel}
                   </span>
                   {owned ? (
                     <Link
@@ -209,7 +219,7 @@ export function SeekerMarketplace() {
                 title: checkoutBp.title || checkoutBp.role_title,
                 guide: checkoutBp.guide_id,
                 guideName: checkoutBp.guide_name || checkoutBp.company_name || undefined,
-                tokensCost: pricingTokens.token_actions.blueprint_unlock.tokens,
+                tokensCost: 0,
                 company: checkoutBp.company_name || "",
               }
             : null

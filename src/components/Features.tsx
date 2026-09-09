@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
+import { EARNER_PAYOUT } from "../config/pricing";
 
 export function Features() {
   const pipelineStages = [
@@ -50,7 +51,7 @@ export function Features() {
             <div className="space-y-6">
               <div className="flex items-center justify-between border-b border-gray-200/60 pb-4">
                 <span className="text-xs font-semibold text-gray-900 font-display">Career & Peer Marketplace</span>
-                <span className="text-xs text-[#107A65] font-semibold">70/30 Net Payout Split</span>
+                <span className="text-xs text-[#107A65] font-semibold">Volume-tiered earner payouts</span>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-6">
@@ -70,7 +71,7 @@ export function Features() {
                   </div>
                   <h3 className="font-semibold text-base text-[#0F2934] mb-1.5">For Earner Mentors</h3>
                   <p className="text-xs text-gray-500 leading-relaxed font-normal">
-                    Monetize your relocation experience. Earn 70% net royalties on CV blueprint unlocks and 1-on-1 consultation calls.
+                    Monetize your relocation experience. Keep {EARNER_PAYOUT.tier1Bps / 100}% of your first {EARNER_PAYOUT.tier1Through} transactions each month, then {EARNER_PAYOUT.tier2Bps / 100}% / {EARNER_PAYOUT.tier3Bps / 100}% as volume grows.
                   </p>
                 </div>
               </div>

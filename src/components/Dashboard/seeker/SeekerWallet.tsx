@@ -3,13 +3,20 @@ import { Link } from "react-router-dom";
 import { fetchSpendingSummary, fetchWallet, fetchWalletLedger } from "../../../lib/db-service";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 import { TopUpPackId, WalletTopUpModal } from "./WalletTopUpModal";
+import pricingTokens from "../../../pricing_tokens.json";
+import { formatUsdFromCents } from "../../../config/pricing";
 
-const PACKS: { id: TopUpPackId; label: string; amount: string; tokens: number }[] = [
-  { id: "starter", label: "Starter", amount: "$5", tokens: 200 },
-  { id: "blueprint", label: "Blueprint", amount: "$15", tokens: 650 },
-  { id: "standard", label: "Standard", amount: "$25", tokens: 1100 },
-  { id: "power", label: "Power", amount: "$50", tokens: 2400 },
-];
+const PACKS: { id: TopUpPackId; label: string; amount: string; tokens: number }[] = (
+  Object.entries(pricingTokens.token_packs) as [
+    TopUpPackId,
+    (typeof pricingTokens.token_packs)[TopUpPackId],
+  ][]
+).map(([id, pack]) => ({
+  id,
+  label: pack.name.replace(/ Pack$/, ""),
+  amount: formatUsdFromCents(pack.priceCents),
+  tokens: pack.tokens,
+}));
 
 type LedgerRow = {
   id: string;
@@ -99,7 +106,7 @@ export function SeekerWallet() {
     <div>
       <PageHeader
         title="Wallet & tokens"
-        description="Buy token packs, unlock blueprints (600 tokens), or upgrade to HIDI Pro for unlimited access."
+        description="Token packs power AI match reports and CV tools. Corridor Blueprints unlock from your plan allotment or Stripe Checkout at the member price."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>

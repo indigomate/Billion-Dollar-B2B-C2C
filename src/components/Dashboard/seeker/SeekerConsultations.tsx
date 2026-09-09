@@ -5,6 +5,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
   createInquiry,
+  fetchBillingQuote,
   fetchBillingStatus,
   fetchEarners,
   fetchEngagementsByRole,
@@ -15,7 +16,7 @@ import {
   startProductCheckout,
   startConversation,
 } from "../../../lib/db-service";
-import pricingData from "../../../pricing_tiers.json";
+import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
 import { navigate } from "../../../App";
 import { getApiUrl } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
@@ -59,9 +60,16 @@ export function SeekerConsultations() {
   const [lawyers, setLawyers] = useState<Awaited<ReturnType<typeof fetchLegalPartners>>>([]);
   const [selectedLawyerId, setSelectedLawyerId] = useState("");
   const [insiderLoading, setInsiderLoading] = useState(false);
+  const [insiderQuoteCovered, setInsiderQuoteCovered] = useState(false);
+  const [insiderPriceLabel, setInsiderPriceLabel] = useState(
+    formatUsdFromCents(CATALOG_ITEMS.insider_session.listPriceCents)
+  );
+  const [insiderChargeCents, setInsiderChargeCents] = useState(
+    CATALOG_ITEMS.insider_session.listPriceCents
+  );
 
   const hasPlus = profile?.subscription_status === "plus_subscriber";
-  const insiderPrice = pricingData.pricing_tiers.insider_session.price / 100;
+  const insiderPrice = insiderChargeCents / 100;
 
   const selectedEarner = earners.find((e) => e.id === selectedEarnerId);
   const sessionRateCents = selectedEarner?.consultation_rate_cents ?? 0;
@@ -72,12 +80,13 @@ export function SeekerConsultations() {
     setLoading(true);
     setError(null);
     try {
-      const [engs, guides, wallet, billing, legalRows] = await Promise.all([
+      const [engs, guides, wallet, billing, legalRows, sessionQuote] = await Promise.all([
         fetchEngagementsByRole(profile.uid, "seeker"),
         fetchEarners(),
         fetchWallet().catch(() => ({ balance: 0 })),
         fetchBillingStatus(),
         fetchLegalPartners().catch(() => []),
+        fetchBillingQuote("insider_session").catch(() => null),
       ]);
       setEngagements(engs);
       setEarners(guides);
@@ -85,6 +94,15 @@ export function SeekerConsultations() {
       if (legalRows[0]) setSelectedLawyerId(legalRows[0].id);
       setWalletBalance(wallet.balance || 0);
       setBillingLive(Boolean(billing.stripe || billing.paddle));
+      if (sessionQuote?.quote) {
+        setInsiderQuoteCovered(Boolean(sessionQuote.quote.coveredByAllotment));
+        setInsiderChargeCents(sessionQuote.quote.chargeCents);
+        setInsiderPriceLabel(
+          sessionQuote.quote.coveredByAllotment
+            ? "Included in plan"
+            : formatUsdFromCents(sessionQuote.quote.chargeCents)
+        );
+      }
       if (!selectedEarnerId && guides[0]) setSelectedEarnerId(guides[0].id);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load consultations");
@@ -379,7 +397,7 @@ export function SeekerConsultations() {
             </button>
             <div className="pt-2 border-t border-[var(--hidi-border)]">
               <p className="text-xs text-gray-500 mb-2">
-                Insider Session — ${insiderPrice.toFixed(2)} · 45-min strategy call with your selected earner
+                Insider Session — {insiderPriceLabel} · 45-min strategy call with your selected earner
               </p>
               <button
                 type="button"
@@ -387,7 +405,11 @@ export function SeekerConsultations() {
                 disabled={insiderLoading || !selectedEarnerId}
                 className="px-4 py-2.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-900 text-sm font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {insiderLoading ? "Processing…" : "Book Insider Session ($119)"}
+                {insiderLoading
+                  ? "Processing…"
+                  : insiderQuoteCovered
+                    ? "Redeem included Insider Session"
+                    : `Book Insider Session (${insiderPriceLabel})`}
               </button>
             </div>
           </form>

@@ -1,41 +1,30 @@
 {
+  "_deprecated": "Use src/config/pricing.ts as the single source of truth. This file is a static dump of catalog cents for non-TypeScript consumers.",
   "pricing_tiers": {
+    "hidi_starter_subscription": {
+      "name": "Starter",
+      "price": 1499,
+      "currency": "USD"
+    },
     "hidi_pro_subscription": {
       "name": "HIDI Pro",
       "price": 2499,
-      "currency": "USD",
-      "description": "Unlimited access to HIDI's matching, application workflow, and job-readiness tools.",
-      "features": [
-        "Unlimited corridor blueprint access",
-        "Unlimited job apply workflow & pipeline tracking",
-        "AI-assisted CV and application tools — no token spend",
-        "Advanced matching and opportunity recommendations",
-        "Priority access to eligible HIDI features",
-        "Document-readiness checklists"
-      ],
-      "disclaimer": "Employment outcomes are not guaranteed."
+      "currency": "USD"
+    },
+    "hidi_premium_subscription": {
+      "name": "Premium",
+      "price": 7999,
+      "currency": "USD"
     },
     "insider_session": {
       "name": "Insider Session",
       "price": 11900,
-      "currency": "USD",
-      "description": "45-minute 1-on-1 strategy call with a placed Earner in your target corridor.",
-      "features": [
-        "45-Min Video Consultation & Narrative Audit",
-        "Mock Technical/HR Interview Walkthrough",
-        "Google Calendar & Meet Instant Integration",
-        "Post-Call Strategic Action Plan & Referral Check"
-      ]
+      "currency": "USD"
+    },
+    "blueprint": {
+      "name": "Corridor Blueprint",
+      "price": 5000,
+      "currency": "USD"
     }
-  },
-  "free_tier": {
-    "name": "Free",
-    "price": 0,
-    "features": [
-      "Browse live job opportunities",
-      "Basic match scores",
-      "Save and track opportunities",
-      "Buy tokens for blueprints, CV prep, and apply workflow"
-    ]
   }
 }
