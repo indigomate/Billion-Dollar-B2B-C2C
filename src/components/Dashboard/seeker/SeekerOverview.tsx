@@ -1,13 +1,32 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Bookmark,
+  Briefcase,
+  Compass,
+  Users,
+} from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
+  PIPELINE_STAGES,
   fetchBlueprintMatches,
   fetchEngagementsByRole,
   fetchSpendingSummary,
 } from "../../../lib/db-service";
-import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
+import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
+import {
+  asPipelineStage,
+  firstName,
+  pipelineStageShortLabel,
+  readCorridorFromOnboarding,
+} from "../../../lib/corridor-profile";
+import { computeSeekerNextStep } from "../../../lib/seeker-next-step";
+import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
+import { resolveSeekerPlan } from "../../../lib/subscription-plan";
+import { CountryFlag } from "../../ui/CountryFlag";
+import { DataState, EmptyState } from "../shell/ui";
 
 export function SeekerOverview() {
   const { profile } = useAuth();
@@ -33,109 +52,227 @@ export function SeekerOverview() {
       reasons?: string[];
     }[]
   >([]);
-  const [recommendations, setRecommendations] = useState<string[]>([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
-  const [topMatchScore, setTopMatchScore] = useState<number | null>(null);
+  const [jobs, setJobs] = useState<LiveJob[]>([]);
+
+  const corridor = readCorridorFromOnboarding(profile?.onboardingData);
+  const unlocked = profile?.unlocked_blueprints || [];
+  const planId = resolveSeekerPlan(profile);
+  const plan = SEEKER_PLANS[planId];
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [spending, matchRes, engs] = await Promise.all([
+      const [spending, matchRes, engs, jobRes] = await Promise.all([
         fetchSpendingSummary(),
         fetchBlueprintMatches(4),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
+        fetchLiveJobs({
+          location: corridor.destination || undefined,
+          limit: 6,
+        }).catch(() => ({ jobs: [] as LiveJob[] })),
       ]);
       setSummary(spending);
       setMatches(matchRes.matches || []);
-      setRecommendations(matchRes.recommendations || []);
       setEngagements(engs);
-      const scores = (matchRes.matches || []).map((m) => m.match_score);
-      setTopMatchScore(scores.length ? Math.max(...scores) : null);
+      setJobs(jobRes.jobs || []);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to load overview");
+      setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
       setLoading(false);
     }
-  }, [profile?.uid]);
+  }, [profile?.uid, corridor.destination]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const od = profile?.onboardingData || {};
-  const corridor =
-    od.origin_country && od.destination_country
-      ? `${od.origin_country} → ${od.destination_country}`
-      : "Set your corridor in onboarding";
-  const unlocked = profile?.unlocked_blueprints || [];
+  const latestEngagement = engagements[0];
+  const stage = asPipelineStage(latestEngagement?.pipeline_stage);
+  const nextStep = useMemo(
+    () =>
+      computeSeekerNextStep({
+        corridor,
+        unlockedCount: summary.unlocked_count || unlocked.length,
+        consultationCount: summary.consultation_count || engagements.length,
+        pipelineStage: latestEngagement?.pipeline_stage || null,
+        savedCount: summary.saved_count,
+        jobCount: jobs.length,
+        workspaceBlueprintId: unlocked[0] || latestEngagement?.blueprint_id || matches[0]?.blueprint_id,
+      }),
+    [
+      corridor,
+      summary.unlocked_count,
+      summary.consultation_count,
+      summary.saved_count,
+      unlocked,
+      engagements.length,
+      latestEngagement,
+      jobs.length,
+      matches,
+    ]
+  );
 
   return (
     <div>
-      <PageHeader
-        title="Spending overview"
-        description="Track unlocks, consultation holds, and wallet credits across your corridor journey."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/dashboard/wallet"
-              className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
-              Top up wallet
-            </Link>
-            <Link
-              to="/dashboard/marketplace"
-              className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold hover:opacity-90"
-            >
-              Browse blueprints
-            </Link>
-          </div>
-        }
-      />
-
       <DataState loading={loading} error={error} onRetry={load}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard
-            label="Total spent"
-            value={`$${(summary.total_spent_cents / 100).toFixed(2)}`}
-            hint="Blueprint unlocks"
+        <section className="rounded-[1.75rem] bg-gradient-to-br from-[var(--hidi-slate)] via-[#163845] to-[var(--hidi-teal)] text-white p-6 sm:p-8 mb-6 overflow-hidden relative">
+          <div className="absolute -top-16 -right-10 w-56 h-56 rounded-full bg-white/5 pointer-events-none" />
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200/90 mb-2">
+            {corridor.hasCorridor ? "Your corridor" : "Welcome to HIDI"}
+          </p>
+          <h1 className="text-2xl sm:text-4xl font-display tracking-tight leading-tight">
+            {corridor.hasCorridor ? (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                Hi {firstName(profile?.fullName)} —
+                <CountryFlag isoOrName={corridor.origin} size="md" />
+                {corridor.origin}
+                <ArrowRight className="w-5 h-5 text-emerald-300" />
+                <CountryFlag isoOrName={corridor.destination} size="md" />
+                {corridor.destination}
+              </span>
+            ) : (
+              <>Hi {firstName(profile?.fullName)}. Let’s set your path.</>
+            )}
+          </h1>
+          <p className="mt-2 text-sm text-white/75 max-w-2xl leading-relaxed">
+            {corridor.visaRoute
+              ? `${corridor.visaRoute}${corridor.track ? ` · ${corridor.track}` : ""}. Jobs, blueprints, and mentors all sit on this one route — not a pile of disconnected menus.`
+              : "HIDI is built around one corridor at a time: find the job, copy a hire, talk to a mentor."}
+          </p>
+
+          <div className="mt-6 rounded-2xl bg-black/20 border border-white/10 p-5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300 mb-1.5">
+              Do this next
+            </p>
+            <h2 className="text-lg sm:text-xl font-display">{nextStep.title}</h2>
+            <p className="mt-1.5 text-sm text-white/75 max-w-xl leading-relaxed">{nextStep.body}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                to={nextStep.to}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-400 text-[var(--hidi-slate)] text-sm font-bold hover:bg-emerald-300"
+              >
+                {nextStep.cta}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              {nextStep.secondaryCta && nextStep.secondaryTo ? (
+                <Link
+                  to={nextStep.secondaryTo}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/20 text-white text-sm font-semibold hover:bg-white/10"
+                >
+                  {nextStep.secondaryCta}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <ol className="flex gap-2 overflow-x-auto pb-2 mb-6 -mx-1 px-1">
+          {PIPELINE_STAGES.map((item, idx) => {
+            const currentIdx = PIPELINE_STAGES.indexOf(stage);
+            const done = idx < currentIdx;
+            const current = item === stage;
+            return (
+              <li
+                key={item}
+                className={`shrink-0 min-w-[5.5rem] rounded-2xl border px-3 py-2.5 ${
+                  current
+                    ? "bg-[var(--hidi-slate)] text-white border-[var(--hidi-slate)]"
+                    : done
+                      ? "bg-emerald-50 border-emerald-100 text-emerald-900"
+                      : "bg-white border-[var(--hidi-border)] text-gray-500"
+                }`}
+              >
+                <p className="text-[10px] font-mono font-bold opacity-70">{String(idx + 1).padStart(2, "0")}</p>
+                <p className="text-xs font-semibold mt-0.5">{pipelineStageShortLabel(item)}</p>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <LaneCard
+            to="/dashboard/opportunities"
+            icon={Briefcase}
+            label="Jobs"
+            value={jobs.length ? String(jobs.length) : "—"}
+            hint={
+              jobs[0]
+                ? `${jobs[0].title} at ${jobs[0].company}`
+                : "Live sponsor-style roles for this corridor"
+            }
           />
-          <StatCard
-            label="In escrow"
-            value={`$${(summary.in_escrow_cents / 100).toFixed(2)}`}
-            hint="Consultation holds"
+          <LaneCard
+            to="/dashboard/marketplace"
+            icon={Compass}
+            label="Blueprints"
+            value={String(summary.unlocked_count || unlocked.length)}
+            hint={
+              matches[0]
+                ? `${matches[0].title || matches[0].role_title} · ${Math.round(matches[0].match_score)}% match`
+                : "CV packets from people who already got hired"
+            }
           />
-          <StatCard
-            label="Wallet balance"
-            value={`$${(summary.wallet_balance_cents / 100).toFixed(2)}`}
-            hint="Available credits"
-          />
-          <StatCard
-            label="Unlocked blueprints"
-            value={String(summary.unlocked_count)}
-            hint="In your library"
+          <LaneCard
+            to="/dashboard/consultations"
+            icon={Users}
+            label="Mentors"
+            value={String(summary.consultation_count || engagements.length)}
+            hint={
+              latestEngagement
+                ? `${latestEngagement.earner_name || "Corridor earner"} · ${pipelineStageShortLabel(stage)}`
+                : "45-minute calls, held in escrow until they show up"
+            }
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard label="Consultations" value={String(summary.consultation_count)} />
-          <StatCard
-            label="Active pipelines"
-            value={String(summary.active_pipeline_count)}
-            hint="In progress"
-          />
-          <StatCard label="Saved bookmarks" value={String(summary.saved_count)} />
-          <StatCard
-            label="Top match score"
-            value={topMatchScore != null ? `${Math.round(topMatchScore)}%` : "—"}
-            hint={corridor}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-display">Matched for you</h2>
+              <h2 className="text-lg font-display">Jobs in this corridor</h2>
+              <Link to="/dashboard/opportunities" className="text-xs font-semibold text-[var(--hidi-teal)]">
+                All jobs
+              </Link>
+            </div>
+            {jobs.length === 0 ? (
+              <EmptyState
+                title="No live jobs yet"
+                description="The daily job sync may still be warming up. Blueprints still work while you wait."
+                action={
+                  <Link
+                    to="/dashboard/marketplace"
+                    className="px-4 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-sm font-semibold"
+                  >
+                    Browse blueprints
+                  </Link>
+                }
+              />
+            ) : (
+              <ul className="space-y-3">
+                {jobs.slice(0, 4).map((job) => (
+                  <li key={job.id} className="flex items-start justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--hidi-slate)] truncate">{job.title}</p>
+                      <p className="text-xs text-gray-500 mt-0.5 truncate">
+                        {job.company} · {job.location}
+                        {job.remote ? " · Remote" : ""}
+                      </p>
+                    </div>
+                    {typeof job.matchScore === "number" ? (
+                      <span className="text-xs font-bold tabular-nums text-[var(--hidi-teal)] shrink-0">
+                        {Math.round(job.matchScore)}%
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-display">Matched blueprints</h2>
               <Link to="/dashboard/marketplace" className="text-xs font-semibold text-[var(--hidi-teal)]">
                 Marketplace
               </Link>
@@ -143,7 +280,7 @@ export function SeekerOverview() {
             {matches.length === 0 ? (
               <EmptyState
                 title="No matches yet"
-                description="Publish more profile details in onboarding, or wait for earners to add blueprints."
+                description="Add more corridor detail in settings, or wait for earners to publish."
               />
             ) : (
               <ul className="space-y-3">
@@ -152,22 +289,19 @@ export function SeekerOverview() {
                   return (
                     <li
                       key={b.blueprint_id}
-                      className="flex items-start justify-between gap-3 py-3 border-b border-gray-100 last:border-0"
+                      className="flex items-start justify-between gap-3 py-2 border-b border-gray-100 last:border-0"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-semibold text-[var(--hidi-slate)]">
                           {b.title || b.role_title}
                         </p>
                         <p className="text-xs text-gray-500 mt-0.5">
                           {b.company_name || "Company confidential"} · {b.destination_country}
                         </p>
-                        {b.reasons?.[0] ? (
-                          <p className="text-[11px] text-[var(--hidi-teal)] mt-1">{b.reasons[0]}</p>
-                        ) : null}
                         {owned ? (
                           <Link
                             to={`/dashboard/library/${b.blueprint_id}/overview`}
-                            className="inline-block mt-2 text-xs font-semibold text-[var(--hidi-teal)]"
+                            className="inline-block mt-1 text-xs font-semibold text-[var(--hidi-teal)]"
                           >
                             Open workspace →
                           </Link>
@@ -181,67 +315,72 @@ export function SeekerOverview() {
                 })}
               </ul>
             )}
-            {recommendations.length > 0 ? (
-              <ul className="mt-4 space-y-1">
-                {recommendations.slice(0, 3).map((r) => (
-                  <li key={r} className="text-xs text-gray-600">
-                    · {r}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </section>
+        </div>
 
-          <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-display">Recent consultations</h2>
-              <Link
-                to="/dashboard/consultations"
-                className="text-xs font-semibold text-[var(--hidi-teal)]"
-              >
-                Manage
-              </Link>
-            </div>
-            {engagements.length === 0 ? (
-              <EmptyState
-                title="No consultations yet"
-                description="Book a 1-on-1 with a corridor earner to start your pipeline."
-                action={
-                  <Link
-                    to="/dashboard/consultations"
-                    className="px-4 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-sm font-semibold"
-                  >
-                    Book consultation
-                  </Link>
-                }
-              />
-            ) : (
-              <ul className="space-y-3">
-                {engagements.slice(0, 5).map((e) => (
-                  <li key={e.engagement_id} className="py-3 border-b border-gray-100 last:border-0">
-                    <p className="text-sm font-semibold">
-                      {e.earner_name || "Corridor earner"} · {e.pipeline_stage || e.milestone_status}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {e.booking_type || "Consultation"} ·{" "}
-                      {e.created_at ? new Date(e.created_at).toLocaleDateString() : ""}
-                      {e.escrow_status && e.escrow_status !== "free"
-                        ? ` · Escrow ${e.escrow_status.replace(/_/g, " ")}`
-                        : ""}
-                    </p>
-                    <Link
-                      to="/dashboard/pipeline"
-                      className="inline-block mt-1 text-xs font-semibold text-[var(--hidi-teal)]"
-                    >
-                      View pipeline →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+        <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Plan & credits</p>
+            <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-1">
+              {plan.name}
+              {plan.priceCents === 0 ? " · $0" : ` · ${formatMonthlyPrice(plan.priceCents)}`}
+              {" · "}
+              ${(summary.wallet_balance_cents / 100).toFixed(2)} credits
+            </p>
+            <p className="text-xs text-gray-500 mt-1 max-w-lg">
+              {planId === "free"
+                ? `HIDI Pro is ${formatMonthlyPrice(SEEKER_PLANS.pro.priceCents)} with 3 blueprint unlocks and no token spend on job tools.`
+                : `${plan.includedBlueprintUnlocks} blueprint unlocks included this period. Unlocks and mentor holds live in Plan & credits — not on this home screen.`}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Link
+              to="/dashboard/wallet"
+              className="px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold"
+            >
+              {planId === "free" ? "See plans" : "Manage plan"}
+            </Link>
+            <Link
+              to="/dashboard/library"
+              className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm font-semibold text-gray-700 inline-flex items-center gap-1.5"
+            >
+              <Bookmark className="w-4 h-4" />
+              Workspace
+            </Link>
+          </div>
         </div>
       </DataState>
     </div>
+  );
+}
+
+function LaneCard({
+  to,
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  to: string;
+  icon: typeof Briefcase;
+  label: string;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className="group bg-white border border-[var(--hidi-border)] rounded-2xl p-5 hover:border-[var(--hidi-teal)]/50 hover:shadow-sm transition-all"
+    >
+      <div className="flex items-center justify-between mb-3">
+        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-gray-500">
+          <Icon className="w-4 h-4 text-[var(--hidi-teal)]" />
+          {label}
+        </span>
+        <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-[var(--hidi-teal)]" />
+      </div>
+      <p className="text-3xl font-display text-[var(--hidi-slate)] tabular-nums">{value}</p>
+      <p className="mt-1.5 text-xs text-gray-500 leading-relaxed line-clamp-2">{hint}</p>
+    </Link>
   );
 }

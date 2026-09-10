@@ -92,8 +92,8 @@ export function SeekerLibrary() {
   return (
     <div>
       <PageHeader
-        title="Library"
-        description="Your unlocked blueprints open into a premium workspace with AI tools, legal checklists, notes, and direct earner access."
+        title="Workspace"
+        description="Unlocked blueprints open here — playbook, tracker, documents, and your corridor mentor in one place."
       />
 
       <PathwayUpgradeBanner
@@ -129,7 +129,7 @@ export function SeekerLibrary() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-violet-600 bg-violet-50 px-2 py-0.5 rounded-full">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--hidi-teal)] bg-emerald-50 px-2 py-0.5 rounded-full">
                         <Sparkles className="w-3 h-3" />
                         Premium
                       </span>

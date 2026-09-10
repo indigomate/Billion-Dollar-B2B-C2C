@@ -4,7 +4,6 @@ import {
   ExternalLink,
   Globe2,
   Loader2,
-  Sparkles,
   FileText,
   Send,
   Filter,
@@ -19,6 +18,7 @@ import {
   type JobIntelligenceReport,
 } from '../../../lib/account';
 import { ProUpgradeBanner } from './PathwayUpgradeBanner';
+import { PageHeader } from '../shell/ui';
 import pricingTokens from '../../../pricing_tokens.json';
 
 const REMOTE_FILTERS = ['All', 'Remote only'] as const;
@@ -107,19 +107,11 @@ export function SeekerOpportunities() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-6">
-        <div className="flex items-center gap-2 text-emerald-600 text-[10px] font-bold uppercase tracking-widest mb-2">
-          <Sparkles className="w-3.5 h-3.5" />
-          Live opportunities
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-950">
-          Jobs matched to your corridor
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Ingested daily from Arbeitnow &amp; Remotive. Basic match % is free; deep reports use tokens or Pro.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Jobs in your corridor"
+        description="Live listings matched to your path. Basic match % is free; deep reports use credits or HIDI Pro."
+      />
 
       <ProUpgradeBanner isSubscriber={isPro} />
 
