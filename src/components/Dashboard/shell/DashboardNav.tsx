@@ -1,115 +1,61 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { motion, AnimatePresence } from "motion/react";
-import {
-  LayoutGrid,
-  Compass,
-  ShieldCheck,
-  Users,
-  Bookmark,
-  Wallet,
-  Settings,
-  DollarSign,
-  Calendar,
-  Inbox,
-  Scale,
-  X,
-  LogOut,
-  MessageSquare,
-  Briefcase,
-  type LucideIcon,
-} from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { isAdminEmail } from "../../../lib/admin";
 import { navigate } from "../../../App";
 import { HidiLogo } from "../../ui/HidiLogo";
+import { groupsForRole, type DashboardRole, type NavItem } from "./nav-config";
 
-export type DashboardRole = "seeker" | "earner" | "legal_partner";
+export type { DashboardRole };
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
-
-function navForRole(role: DashboardRole, isAdmin: boolean): NavItem[] {
-  const adminExtra: NavItem[] = isAdmin
-    ? [
-        { to: "/admin/waitlist", label: "Waitlist Registry", icon: Users },
-        { to: "/admin/verification", label: "Verification Queue", icon: ShieldCheck },
-        { to: "/admin/payouts", label: "Admin Payouts", icon: DollarSign },
-      ]
-    : [];
-
-  const messages: NavItem = { to: "/dashboard/messages", label: "Messages", icon: MessageSquare };
-
-  if (role === "earner") {
-    return [
-      { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
-      { to: "/dashboard/blueprints", label: "My Blueprints", icon: Compass },
-      { to: "/dashboard/seekers", label: "Guide Seekers", icon: Users },
-      { to: "/dashboard/queue", label: "Consultations", icon: Calendar },
-      messages,
-      { to: "/dashboard/payouts", label: "Payouts", icon: DollarSign },
-      { to: "/dashboard/verification", label: "Verification", icon: ShieldCheck },
-      ...adminExtra,
-      { to: "/dashboard/settings", label: "Settings", icon: Settings },
-    ];
-  }
-
-  if (role === "legal_partner") {
-    return [
-      { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
-      { to: "/dashboard/inquiries", label: "Inquiries", icon: Inbox },
-      messages,
-      { to: "/dashboard/corridors", label: "Corridors", icon: Compass },
-      { to: "/dashboard/compliance", label: "Compliance", icon: Scale },
-      ...adminExtra,
-      { to: "/dashboard/settings", label: "Settings", icon: Settings },
-    ];
-  }
-
-  return [
-    { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
-    { to: "/dashboard/opportunities", label: "Opportunities", icon: Briefcase },
-    { to: "/dashboard/marketplace", label: "Blueprints", icon: Compass },
-    { to: "/dashboard/pipeline", label: "Pipeline", icon: ShieldCheck },
-    { to: "/dashboard/consultations", label: "Consultations", icon: Users },
-    messages,
-    { to: "/dashboard/library", label: "Library", icon: Bookmark },
-    { to: "/dashboard/wallet", label: "Wallet", icon: Wallet },
-    ...adminExtra,
-    { to: "/dashboard/settings", label: "Settings", icon: Settings },
-  ];
+function NavRows({ items }: { items: NavItem[] }) {
+  return (
+    <>
+      {items.map((item) => {
+        const Icon = item.icon;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                isActive
+                  ? "bg-[var(--hidi-teal)]/10 text-[var(--hidi-teal)]"
+                  : "text-gray-600 hover:bg-gray-100 hover:text-[var(--hidi-slate)]"
+              }`
+            }
+          >
+            <Icon className="w-4 h-4 shrink-0" />
+            {item.label}
+          </NavLink>
+        );
+      })}
+    </>
+  );
 }
 
 export function DashboardNav({
   role,
   userProfile,
-  isOpen,
-  onClose,
 }: {
   role: DashboardRole;
   userProfile?: { email?: string; fullName?: string } | null;
-  isOpen: boolean;
-  onClose: () => void;
 }) {
   const { signOut } = useAuth();
   const isAdmin = isAdminEmail(userProfile?.email);
-  const items = navForRole(role, isAdmin);
+  const groups = groupsForRole(role, isAdmin);
 
   const roleLabel =
-    role === "earner"
-      ? "Corridor Earner"
-      : role === "legal_partner"
-        ? "Legal Partner"
-        : "Seeker";
+    role === "earner" ? "Corridor earner" : role === "legal_partner" ? "Legal partner" : "Your corridor";
 
-  const navBody = (
-    <>
-      <div className="h-16 flex items-center justify-between px-5 border-b border-[var(--hidi-border)] shrink-0">
+  return (
+    <aside className="hidden lg:flex relative w-[248px] shrink-0 bg-white border-r border-[var(--hidi-border)] flex-col min-h-[100dvh] safe-top safe-bottom">
+      <div className="h-16 flex items-center px-5 border-b border-[var(--hidi-border)] shrink-0">
         <button
           type="button"
-          onClick={() => {
-            navigate("/dashboard");
-            onClose();
-          }}
+          onClick={() => navigate("/dashboard")}
           className="flex flex-col items-start gap-0.5 cursor-pointer"
         >
           <HidiLogo size="md" />
@@ -117,38 +63,23 @@ export function DashboardNav({
             {roleLabel}
           </span>
         </button>
-        <button
-          type="button"
-          className="lg:hidden p-2 rounded-lg hover:bg-gray-100 cursor-pointer"
-          onClick={onClose}
-          aria-label="Close menu"
-        >
-          <X className="w-5 h-5" />
-        </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-        {items.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-[var(--hidi-teal)]/10 text-[var(--hidi-teal)]"
-                    : "text-gray-600 hover:bg-gray-100 hover:text-[var(--hidi-slate)]"
-                }`
-              }
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {item.label}
-            </NavLink>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 py-3">
+        {groups.map((group, groupIdx) => (
+          <div key={group.label || `ungrouped-${groupIdx}`} className={groupIdx === 0 ? "" : "mt-3"}>
+            {group.label ? (
+              <p className="px-3 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
+                {group.label}
+              </p>
+            ) : (
+              <div className="mx-3 my-2 border-t border-[var(--hidi-border)]" />
+            )}
+            <div className="space-y-0.5">
+              <NavRows items={group.items} />
+            </div>
+          </div>
+        ))}
       </nav>
 
       <div className="p-4 border-t border-[var(--hidi-border)] shrink-0">
@@ -160,43 +91,13 @@ export function DashboardNav({
         </div>
         <button
           type="button"
-          onClick={async () => {
-            onClose();
-            await signOut();
-          }}
+          onClick={() => void signOut()}
           className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
           Sign out
         </button>
       </div>
-    </>
-  );
-
-  return (
-    <>
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-[var(--hidi-slate)]/40 backdrop-blur-sm z-40 lg:hidden"
-            onClick={onClose}
-          />
-        )}
-      </AnimatePresence>
-
-      <aside
-        className={`
-          fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[280px] bg-white border-r border-[var(--hidi-border)]
-          flex flex-col transition-transform duration-300 ease-in-out safe-top safe-bottom
-          lg:relative lg:translate-x-0 lg:w-[240px] lg:shrink-0
-          ${isOpen ? "translate-x-0" : "-translate-x-full"}
-        `}
-      >
-        {navBody}
-      </aside>
-    </>
+    </aside>
   );
 }

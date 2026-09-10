@@ -259,8 +259,8 @@ export function SeekerConsultations() {
   return (
     <div>
       <PageHeader
-        title="Corridor earners"
-        description="Pick a verified guide, book a consultation (free or paid), or message them in-app."
+        title="Mentors in your corridor"
+        description="Book a 45-minute call with someone who already made this move. Paid sessions sit in escrow until they show up."
       />
 
       <section className="mb-8">

@@ -4,6 +4,9 @@ import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { DashboardNav, DashboardRole } from "./DashboardNav";
+import { CorridorBar } from "./CorridorBar";
+import { MobileDock } from "./MobileDock";
+import { MobileMoreSheet } from "./MobileMoreSheet";
 import { getApiUrl } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
 import { startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
@@ -109,33 +112,26 @@ export function DashboardShell() {
 
   return (
     <div className="min-h-[100dvh] flex bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
-      <DashboardNav
-        role={role}
-        userProfile={profile}
-        isOpen={navOpen}
-        onClose={() => setNavOpen(false)}
-      />
+      <DashboardNav role={role} userProfile={profile} />
+      <MobileMoreSheet role={role} isOpen={navOpen} onClose={() => setNavOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
-        <header className="h-14 lg:h-16 flex items-center gap-3 px-4 sm:px-6 border-b border-[var(--hidi-border)] bg-white/80 backdrop-blur-sm sticky top-0 z-30 safe-top safe-x">
-          <button
-            type="button"
-            className="lg:hidden p-2.5 rounded-lg hover:bg-gray-100 cursor-pointer min-h-11 min-w-11 flex items-center justify-center"
-            onClick={() => setNavOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="flex-1" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400 hidden sm:inline">
-            {!isReady
-              ? "Loading…"
-              : role === "earner"
-                ? "EARNER WORKSPACE"
-                : role === "legal_partner"
-                  ? "PARTNER WORKSPACE"
-                  : "SEEKER WORKSPACE"}
-          </span>
+        <header className="min-h-14 lg:min-h-16 flex items-center gap-3 px-3 sm:px-6 bg-[var(--hidi-slate)] sticky top-0 z-30 safe-top safe-x">
+          {role !== "seeker" ? (
+            <button
+              type="button"
+              className="lg:hidden p-2.5 rounded-lg hover:bg-white/10 cursor-pointer min-h-11 min-w-11 flex items-center justify-center text-white"
+              onClick={() => setNavOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          ) : null}
+          {isReady ? (
+            <CorridorBar role={role} />
+          ) : (
+            <p className="text-xs font-semibold uppercase tracking-wider text-white/50">Loading corridor…</p>
+          )}
         </header>
 
         <main className="flex-1 overflow-y-auto safe-bottom">
@@ -148,11 +144,12 @@ export function DashboardShell() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
-            className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 lg:pb-8"
+            className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 lg:pb-8"
           >
             <Outlet context={{ role, profile }} />
           </motion.div>
         </main>
+        {role === "seeker" ? <MobileDock onMore={() => setNavOpen(true)} /> : null}
       </div>
     </div>
   );

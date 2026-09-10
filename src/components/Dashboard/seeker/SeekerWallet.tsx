@@ -105,8 +105,8 @@ export function SeekerWallet() {
   return (
     <div>
       <PageHeader
-        title="Wallet & tokens"
-        description="Token packs power AI match reports and CV tools. Corridor Blueprints unlock from your plan allotment or Stripe Checkout at the member price."
+        title="Plan & credits"
+        description="Your HIDI plan, wallet credits, and token packs for job reports and CV tools. Blueprint unlocks use your plan allotment or checkout at the member price."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
