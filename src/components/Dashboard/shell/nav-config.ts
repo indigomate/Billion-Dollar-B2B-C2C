@@ -125,7 +125,7 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
         {
           label: null,
           items: [
-            { to: "/dashboard/wallet", label: "Plan & credits", icon: Wallet },
+            { to: "/dashboard/wallet", label: "Plan & tokens", icon: Wallet },
             { to: "/dashboard/settings", label: "Settings", icon: Settings },
           ],
         },

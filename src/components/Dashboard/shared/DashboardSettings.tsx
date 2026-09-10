@@ -231,7 +231,8 @@ export function DashboardSettings() {
           <p className="text-xs text-gray-500">
             Current plan: <strong>{SEEKER_PLANS[seekerPlan].name}</strong>
             {seekerPlan !== "free" ? ` · ${formatMonthlyPrice(SEEKER_PLANS[seekerPlan].priceCents)}` : ""}.
-            Included allotments reset each billing period and do not roll over. Canceling stops renewals without clawing back unlocks you already redeemed.
+            {" "}
+            {SEEKER_PLANS[seekerPlan].includedTokens.toLocaleString()} tokens and {SEEKER_PLANS[seekerPlan].includedBlueprintUnlocks} blueprint unlocks reset each billing period and do not roll over. Canceling stops renewals without clawing back unlocks you already redeemed.
           </p>
           {seekerPlan !== "free" ? (
             <div className="flex flex-wrap items-center gap-3">

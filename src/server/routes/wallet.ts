@@ -1,47 +1,24 @@
 import { Router, Response } from "express";
-import Stripe from "stripe";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import {
   getWalletBalanceTokens,
+  getProfileById,
   listWalletLedger,
-  addWalletLedgerEntry,
   listEntitlementBlueprintIds,
-  seekerIsTokenExempt,
 } from "../lib/data-plane";
-import { getTokenPack, listTokenPacks, getActionCost, getActionMeta } from "../lib/token-actions";
-import { debitTokens } from "../lib/token-spend";
+import { getActionMeta } from "../lib/token-actions";
+import {
+  debitTokens,
+  InsufficientTokensError,
+  buildUpgradePayload,
+  getPlanTokenSummary,
+} from "../lib/token-spend";
 import pricingTokens from "../../pricing_tokens.json";
+import { PLAN_PAGE_PATH } from "../../lib/plan-tokens";
 
 const router = Router();
 
-let stripeClient: Stripe | null = null;
-function getStripe(): Stripe | null {
-  if (stripeClient) return stripeClient;
-  const key = (process.env.STRIPE_SECRET_KEY || "").trim();
-  if (!key || key === "dummy_key") return null;
-  stripeClient = new Stripe(key);
-  return stripeClient;
-}
-
-function sanitizeClientError(err: unknown): string {
-  const raw = String((err as { message?: string })?.message || "Top-up failed");
-  if (/invalid api key/i.test(raw) || (err as { type?: string })?.type === "StripeAuthenticationError") {
-    return "Stripe is misconfigured (invalid API key). Use sandbox top-up or update STRIPE_SECRET_KEY.";
-  }
-  return raw.replace(/sk_(test|live)_[A-Za-z0-9]+/g, "sk_***").slice(0, 200);
-}
-
-function appBaseUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.FRONTEND_URL ||
-    process.env.VITE_APP_URL ||
-    "https://hidijobs.com"
-  );
-}
-
 async function requireSeeker(uid: string) {
-  const { getProfileById } = await import("../lib/data-plane");
   const profile = await getProfileById(uid);
   if (!profile) return { error: "Profile not found", status: 404 as const };
   if (profile.accountType !== "seeker") {
@@ -53,8 +30,9 @@ async function requireSeeker(uid: string) {
 router.get("/catalog", (_req, res) => {
   res.json({
     exchangeRate: pricingTokens.exchangeRate,
-    packs: listTokenPacks(),
+    packs: [],
     actions: pricingTokens.token_actions,
+    note: "Token packs are no longer sold. Monthly tokens come with your HIDI plan.",
   });
 });
 
@@ -67,16 +45,20 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
       return res.status(gate.status).json({ error: gate.error });
     }
 
-    const balanceTokens = await getWalletBalanceTokens(uid);
-    const entitlements = await listEntitlementBlueprintIds(uid);
-    const isPro = await seekerIsTokenExempt(uid);
+    const [balanceTokens, entitlements, plan] = await Promise.all([
+      getWalletBalanceTokens(uid),
+      listEntitlementBlueprintIds(uid),
+      getPlanTokenSummary(uid),
+    ]);
 
     res.json({
-      balance_tokens: balanceTokens,
-      balance: balanceTokens,
+      balance_tokens: plan.spendable,
+      balance: plan.spendable,
+      purchased_balance: balanceTokens,
       currency: "TOKENS",
-      is_pro: isPro,
+      is_pro: plan.plan_id !== "free",
       unlocked_blueprints: entitlements,
+      ...plan,
     });
   } catch (err: unknown) {
     console.error("[WALLET] summary failed:", err);
@@ -115,114 +97,12 @@ router.get("/ledger", authenticateToken, async (req: AuthenticatedRequest, res: 
 });
 
 router.post("/topup", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const uid = (req.user as any)?.uid || req.user?.sub;
-    if (!uid) return res.status(401).json({ error: "Missing user id" });
-    const gate = await requireSeeker(uid);
-    if ("error" in gate && gate.error) {
-      return res.status(gate.status).json({ error: gate.error });
-    }
-
-    const packId = String(req.body?.pack || "starter");
-    const pack = getTokenPack(packId);
-    if (!pack) {
-      return res.status(400).json({
-        error: "Invalid pack",
-        packs: listTokenPacks().map((p) => p.id),
-      });
-    }
-
-    const forceSandbox = req.body?.sandbox === true;
-    const stripe = getStripe();
-    const allowFreeTopup =
-      process.env.ALLOW_WALLET_TOPUP === "true" ||
-      process.env.ALLOW_SANDBOX_CHECKOUT === "true" ||
-      process.env.NODE_ENV !== "production";
-
-    if (stripe && !forceSandbox) {
-      try {
-        const appUrl = appBaseUrl();
-        const success = `${appUrl}/dashboard/wallet?purchase=success&session_id={CHECKOUT_SESSION_ID}`;
-        const session = await stripe.checkout.sessions.create({
-          mode: "payment",
-          success_url: success,
-          cancel_url: `${appUrl}/dashboard/wallet?purchase=cancelled`,
-          customer_email: (req.user as any)?.email || undefined,
-          client_reference_id: uid,
-          line_items: [
-            {
-              quantity: 1,
-              price_data: {
-                currency: "usd",
-                unit_amount: pack.priceCents,
-                product_data: {
-                  name: pack.name,
-                  metadata: { productType: "wallet_topup", packId },
-                },
-              },
-            },
-          ],
-          metadata: {
-            seekerId: uid,
-            productType: "wallet_topup",
-            topupTokens: String(pack.tokens),
-            packId,
-            packLabel: pack.name,
-          },
-        });
-
-        return res.json({
-          ok: true,
-          mode: "live",
-          provider: "stripe",
-          checkoutUrl: session.url,
-          pack: packId,
-          amount: pack.priceCents / 100,
-          tokens: pack.tokens,
-        });
-      } catch (stripeErr: unknown) {
-        console.error("[WALLET] Stripe topup failed:", stripeErr);
-        return res.status(502).json({ error: sanitizeClientError(stripeErr) });
-      }
-    }
-
-    if (!forceSandbox) {
-      return res.status(400).json({
-        error: "Complete checkout in the wallet top-up modal first.",
-        mode: "checkout_required",
-        sandboxAllowed: allowFreeTopup,
-      });
-    }
-
-    if (!allowFreeTopup) {
-      return res.status(403).json({
-        error: "Wallet top-up requires Stripe. Configure STRIPE_SECRET_KEY for Checkout.",
-      });
-    }
-
-    const entry = await addWalletLedgerEntry({
-      seekerId: uid,
-      entryType: "credit",
-      amountCents: pack.tokens,
-      ledgerUnit: "tokens",
-      description: `Sandbox token pack · ${pack.name}`,
-      referenceType: "topup",
-      referenceId: `sandbox_topup_${packId}_${Date.now()}`,
-    });
-
-    const balanceTokens = await getWalletBalanceTokens(uid);
-    res.status(201).json({
-      ok: true,
-      mode: "sandbox",
-      entry_id: entry.id,
-      credited_tokens: pack.tokens,
-      balance_tokens: balanceTokens,
-      pack: packId,
-    });
-  } catch (err: unknown) {
-    console.error("[WALLET] topup failed:", err);
-    res.status(500).json({ error: sanitizeClientError(err) });
-  }
+  const uid = (req.user as any)?.uid || req.user?.sub;
+  if (!uid) return res.status(401).json({ error: "Missing user id" });
+  return res.status(410).json({
+    error: "Token packs are no longer sold. Subscribe for a monthly token allotment.",
+    unlockUrl: PLAN_PAGE_PATH,
+  });
 });
 
 router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
@@ -274,7 +154,7 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
     }
 
     // Spec: unlocks beyond the included allotment are Stripe dollar charges at the
-    // tier discount — token packs remain for AI/CV tools, not catalog blueprints.
+    // tier discount — monthly plan tokens are for job tools, not catalog blueprints.
     return res.status(402).json({
       error: "Blueprint unlocks beyond your plan allotment use Stripe Checkout at the member price.",
       checkout_required: true,
@@ -284,13 +164,6 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Wallet purchase failed";
-    if (message.includes("Insufficient tokens")) {
-      return res.status(402).json({
-        error: message,
-        tokenCost: getActionCost("blueprint_unlock"),
-        unlockUrl: "/dashboard/wallet",
-      });
-    }
     console.error("[WALLET] purchase failed:", err);
     res.status(500).json({ error: message });
   }
@@ -320,10 +193,13 @@ router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: 
 
     res.json({ ok: true, ...result });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Token spend failed";
-    if (message.includes("Insufficient tokens")) {
-      return res.status(402).json({ error: message, unlockUrl: "/dashboard/wallet" });
+    if (err instanceof InsufficientTokensError) {
+      return res.status(402).json({
+        ...buildUpgradePayload(err.actionId, err.spendable),
+        error: err.message,
+      });
     }
+    const message = err instanceof Error ? err.message : "Token spend failed";
     res.status(500).json({ error: message });
   }
 });

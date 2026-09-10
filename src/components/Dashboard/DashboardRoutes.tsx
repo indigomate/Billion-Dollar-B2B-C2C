@@ -132,6 +132,14 @@ export function DashboardRoutes() {
             </RoleGuard>
           }
         />
+        <Route
+          path="plan"
+          element={
+            <RoleGuard allow={["seeker"]}>
+              <SeekerWallet />
+            </RoleGuard>
+          }
+        />
 
         {/* Earner */}
         <Route

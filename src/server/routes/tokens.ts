@@ -1,17 +1,18 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
-import { listTokenPacks } from "../lib/token-actions";
-import { debitTokens } from "../lib/token-spend";
+import { debitTokens, InsufficientTokensError, buildUpgradePayload } from "../lib/token-spend";
 import pricingTokens from "../../pricing_tokens.json";
 import type { TokenActionId } from "../lib/token-actions";
+import { PLAN_PAGE_PATH } from "../../lib/plan-tokens";
 
 const router = Router();
 
 router.get("/catalog", (_req, res) => {
   res.json({
     exchangeRate: pricingTokens.exchangeRate,
-    packs: listTokenPacks(),
+    packs: [],
     actions: pricingTokens.token_actions,
+    note: "Token packs are no longer sold. Monthly tokens come with your HIDI plan.",
   });
 });
 
@@ -34,11 +35,11 @@ router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: 
 
     res.json({ ok: true, ...result });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Token spend failed";
-    if (message.includes("Insufficient tokens")) {
-      return res.status(402).json({ error: message, unlockUrl: "/dashboard/wallet" });
+    if (err instanceof InsufficientTokensError) {
+      return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
     }
-    res.status(500).json({ error: message });
+    const message = err instanceof Error ? err.message : "Token spend failed";
+    res.status(500).json({ error: message, unlockUrl: PLAN_PAGE_PATH });
   }
 });
 

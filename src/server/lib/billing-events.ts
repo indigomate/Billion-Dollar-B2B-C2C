@@ -10,16 +10,23 @@ import {
   CATALOG_ITEMS,
   SEEKER_PLANS,
   formatMonthlyPrice,
+  isSeekerPlanId,
   type CatalogItemId,
   type SubscriptionPlanId,
 } from "../../config/pricing";
-import { legacyStatusForPlan, parseCheckoutPlanId } from "../../lib/subscription-plan";
-import { incrementUsage, quoteForUser, resetUsageForNewPeriod } from "./subscription-usage";
+import { legacyStatusForPlan, parseCheckoutPlanId, resolveSeekerPlan } from "../../lib/subscription-plan";
+import {
+  findProfileByStripeCustomer,
+  findProfileByStripeSubscription,
+  incrementUsage,
+  quoteForUser,
+  resetTokensUsedForCurrentPeriod,
+  resetUsageForNewPeriod,
+} from "./subscription-usage";
 import {
   planIdFromStripePriceId,
   subscriptionPeriodBounds,
 } from "./stripe";
-import { findProfileByStripeCustomer, findProfileByStripeSubscription } from "./subscription-usage";
 
 export const WALLET_TOPUP_PACKS: Record<string, { cents: number; tokens: number; label: string }> =
   Object.fromEntries(
@@ -53,6 +60,8 @@ export async function applySubscriptionPlan(opts: {
   periodEnd?: Date | null;
   cancelAtPeriodEnd?: boolean;
 }) {
+  const existing = await getProfileById(opts.userId);
+  const prevPlan = resolveSeekerPlan(existing);
   await setSubscriptionStatus(opts.userId, legacyStatusForPlan(opts.planId), {
     stripeCustomerId: opts.stripeCustomerId,
     stripeSubscriptionId: opts.stripeSubscriptionId,
@@ -61,6 +70,14 @@ export async function applySubscriptionPlan(opts: {
     subscriptionPlan: opts.planId,
     cancelAtPeriodEnd: opts.cancelAtPeriodEnd,
   });
+
+  const nextPlan = opts.planId === "free" || isSeekerPlanId(opts.planId) ? opts.planId : prevPlan;
+  if (
+    isSeekerPlanId(nextPlan) &&
+    SEEKER_PLANS[nextPlan].includedTokens > SEEKER_PLANS[prevPlan].includedTokens
+  ) {
+    await resetTokensUsedForCurrentPeriod(opts.userId);
+  }
 }
 
 export async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {

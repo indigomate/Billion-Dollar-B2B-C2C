@@ -16,7 +16,7 @@ import {
   buildTailoredCvPrompt,
   profileFromOnboarding,
 } from "../lib/job-intelligence";
-import { debitTokens, buildUpgradePayload, isProExempt } from "../lib/token-spend";
+import { debitTokens, buildUpgradePayload, InsufficientTokensError } from "../lib/token-spend";
 import { getActionCost } from "../lib/token-actions";
 
 const router = Router();
@@ -171,21 +171,21 @@ router.post("/:id/insights", authenticateToken, async (req: AuthenticatedRequest
     );
     const report = scoreJobForSeeker(seekerProfile, job);
 
-    const pro = await isProExempt(uid);
-    if (!pro) {
-      try {
-        await debitTokens({
-          seekerId: uid,
-          actionId: "job_deep_match",
-          referenceId: job.id,
-          description: `Deep match report · ${job.title}`,
-        });
-      } catch {
-        return res.status(402).json(buildUpgradePayload("job_deep_match"));
+    try {
+      await debitTokens({
+        seekerId: uid,
+        actionId: "job_deep_match",
+        referenceId: job.id,
+        description: `Deep match report · ${job.title}`,
+      });
+    } catch (err: unknown) {
+      if (err instanceof InsufficientTokensError) {
+        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
       }
+      throw err;
     }
 
-    res.json({ ...report, proExempt: pro, tokenCost: getActionCost("job_deep_match") });
+    res.json({ ...report, tokenCost: getActionCost("job_deep_match") });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Insights failed" });
   }
@@ -208,18 +208,18 @@ router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequ
       (profile?.onboardingData as Record<string, unknown>) ?? {}
     );
 
-    const pro = await isProExempt(uid);
-    if (!pro) {
-      try {
-        await debitTokens({
-          seekerId: uid,
-          actionId: "tailored_cv",
-          referenceId: job.id,
-          description: `Tailored CV · ${job.title}`,
-        });
-      } catch {
-        return res.status(402).json(buildUpgradePayload("tailored_cv"));
+    try {
+      await debitTokens({
+        seekerId: uid,
+        actionId: "tailored_cv",
+        referenceId: job.id,
+        description: `Tailored CV · ${job.title}`,
+      });
+    } catch (err: unknown) {
+      if (err instanceof InsufficientTokensError) {
+        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
       }
+      throw err;
     }
 
     const prompt = buildTailoredCvPrompt(seekerProfile, job);
@@ -229,7 +229,6 @@ router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequ
         mode: "rules",
         cvTips: report.cvTips,
         gaps: report.gaps,
-        proExempt: pro,
       });
     }
 
@@ -240,9 +239,9 @@ router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequ
     });
 
     if (result.mode === "queued") {
-      return res.status(202).json({ status: "queued", jobId: result.jobId, proExempt: pro });
+      return res.status(202).json({ status: "queued", jobId: result.jobId });
     }
-    res.json({ text: result.text, jobId: result.jobId, proExempt: pro });
+    res.json({ text: result.text, jobId: result.jobId });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Tailored CV failed" });
   }
@@ -260,18 +259,18 @@ router.post("/:id/apply", authenticateToken, async (req: AuthenticatedRequest, r
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
-    const pro = await isProExempt(uid);
-    if (!pro) {
-      try {
-        await debitTokens({
-          seekerId: uid,
-          actionId: "job_apply",
-          referenceId: job.id,
-          description: `Apply via HIDI · ${job.title}`,
-        });
-      } catch {
-        return res.status(402).json(buildUpgradePayload("job_apply"));
+    try {
+      await debitTokens({
+        seekerId: uid,
+        actionId: "job_apply",
+        referenceId: job.id,
+        description: `Apply via HIDI · ${job.title}`,
+      });
+    } catch (err: unknown) {
+      if (err instanceof InsufficientTokensError) {
+        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
       }
+      throw err;
     }
 
     const [application] = await db
@@ -297,7 +296,6 @@ router.post("/:id/apply", authenticateToken, async (req: AuthenticatedRequest, r
     res.status(201).json({
       application: existing,
       applyUrl: job.applyUrl,
-      proExempt: pro,
       message: "Application tracked in HIDI. Complete submission on the employer site.",
     });
   } catch (err: unknown) {

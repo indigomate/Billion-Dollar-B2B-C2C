@@ -718,9 +718,23 @@ export async function purchaseWithWallet(opts: {
 }
 
 export async function fetchWallet(): Promise<{
-  balance_cents: number;
+  balance_cents?: number;
   balance: number;
+  purchased_balance?: number;
   unlocked_blueprints: string[];
+  plan_id?: string;
+  plan_name?: string;
+  price_cents?: number;
+  included_tokens?: number;
+  tokens_used?: number;
+  remaining_included?: number;
+  spendable?: number;
+  period_start?: string;
+  period_end?: string;
+  blueprint_unlocks_included?: number;
+  blueprint_unlocks_remaining?: number;
+  insider_sessions_included?: number;
+  insider_sessions_remaining?: number;
 }> {
   const res = await fetch(getApiUrl('/api/wallet'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load wallet');
@@ -1366,20 +1380,35 @@ export async function cancelPathwaySubscription(): Promise<void> {
 export async function startPathwaySubscriptionCheckout(
   planId: string = 'pro'
 ): Promise<{ checkoutUrl: string | null; url?: string; mode: string }> {
+  const headers = await requireAuthHeaders();
   const res = await fetch(getApiUrl('/api/billing/checkout'), {
     method: 'POST',
-    headers: await requireAuthHeaders(),
+    headers,
     body: JSON.stringify({
       plan_id: planId,
       productType: 'subscription',
       blueprintId: planId,
     }),
   });
+  const body = await res.json().catch(() => ({}));
+  if (body.mode === 'sandbox' && !body.checkoutUrl && !body.url) {
+    const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        productType: 'subscription',
+        plan_id: planId,
+        blueprintId: planId,
+        transactionId: `sandbox_${Date.now()}`,
+      }),
+    });
+    if (!sandboxRes.ok) throw new Error('Sandbox checkout failed');
+    return { mode: 'sandbox', checkoutUrl: null, ...(await sandboxRes.json().catch(() => ({}))) };
+  }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'Failed to start subscription checkout');
   }
-  return res.json();
+  return body;
 }
 
 export async function adminUpdatePayout(

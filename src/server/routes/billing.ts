@@ -38,6 +38,7 @@ import {
   applyInvoicePaid,
   applyStripeCheckoutCompleted,
   applySubscriptionDeleted,
+  applySubscriptionPlan,
   applySubscriptionUpdated,
   redeemCatalogItem,
   WALLET_TOPUP_PACKS,
@@ -50,6 +51,7 @@ import {
   withSessionId,
 } from "../lib/stripe";
 import { getUsageSnapshot, quoteForUser } from "../lib/subscription-usage";
+import { getPlanTokenSummary } from "../lib/token-spend";
 
 const router = Router();
 
@@ -236,7 +238,6 @@ router.post("/checkout", async (req: Request, res: Response) => {
       plan_id,
       item_type,
       amount_usd,
-      pack,
     } = req.body || {};
 
     const requestedPlan =
@@ -244,9 +245,12 @@ router.post("/checkout", async (req: Request, res: Response) => {
       parseCheckoutPlanId(blueprintId) ||
       parseCheckoutPlanId(productType);
     const isWalletTopup = productType === "wallet_topup";
-    const topupPack = isWalletTopup
-      ? WALLET_TOPUP_PACKS[String(pack || "standard")] || WALLET_TOPUP_PACKS.standard
-      : null;
+    if (isWalletTopup) {
+      return res.status(410).json({
+        error: "Token packs are no longer sold. Subscribe for a monthly token allotment.",
+        unlockUrl: "/dashboard/wallet",
+      });
+    }
 
     const isInsiderProduct =
       blueprintId === "insider_session" || productType === "insider_session" || item_type === "insider_session";
@@ -264,13 +268,9 @@ router.post("/checkout", async (req: Request, res: Response) => {
           ? "pro"
           : null;
 
-    const resolvedBlueprintId = isWalletTopup
-      ? `wallet_topup_${pack || "standard"}`
-      : resolvedPlanId || blueprintId || plan_id || "pro";
+    const resolvedBlueprintId = resolvedPlanId || blueprintId || plan_id || "pro";
     const paidPlan = resolvedPlanId ? getPaidPlan(resolvedPlanId) : null;
-    const resolvedTitle = isWalletTopup
-      ? topupPack!.label
-      : paidPlan?.name || blueprintTitle || item_type || SEEKER_PLANS.pro.name;
+    const resolvedTitle = paidPlan?.name || blueprintTitle || item_type || SEEKER_PLANS.pro.name;
 
     const catalogQuote = isInsiderProduct
       ? await quoteForUser(seekerId, "insider_session")
@@ -279,22 +279,16 @@ router.post("/checkout", async (req: Request, res: Response) => {
         : null;
 
     const appUrl = appBaseUrl();
-    const defaultSuccess = isWalletTopup
-      ? `${appUrl}/dashboard/wallet?purchase=success`
-      : isSubscriptionProduct
-        ? `${appUrl}/dashboard/settings?purchase=success&plan=${resolvedPlanId || "pro"}`
-        : isInsiderProduct
-          ? `${appUrl}/dashboard/consultations?purchase=success`
-          : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
-              String(blueprintId || "")
-            )}`;
+    const defaultSuccess = isSubscriptionProduct
+      ? `${appUrl}/dashboard/wallet?purchase=success&plan=${resolvedPlanId || "pro"}`
+      : isInsiderProduct
+        ? `${appUrl}/dashboard/consultations?purchase=success`
+        : `${appUrl}/dashboard/library?purchase=success&blueprint=${encodeURIComponent(
+            String(blueprintId || "")
+          )}`;
     const successBase = successUrl || defaultSuccess;
     const success = withSessionId(successBase);
-    const cancel =
-      cancelUrl ||
-      (isWalletTopup
-        ? `${appUrl}/dashboard/wallet?purchase=cancelled`
-        : `${appUrl}/dashboard/marketplace?purchase=cancelled`);
+    const cancel = cancelUrl || `${appUrl}/dashboard/marketplace?purchase=cancelled`;
 
     if (isBlueprintProduct || isInsiderProduct) {
       const item: CatalogItemId = isInsiderProduct ? "insider_session" : "blueprint";
@@ -317,15 +311,13 @@ router.post("/checkout", async (req: Request, res: Response) => {
       }
     }
 
-    const resolvedAmount = isWalletTopup
-      ? topupPack!.cents / 100
-      : catalogQuote
-        ? catalogQuote.chargeCents / 100
-        : paidPlan
-          ? paidPlan.priceCents / 100
-          : amount ?? amount_usd;
+    const resolvedAmount = catalogQuote
+      ? catalogQuote.chargeCents / 100
+      : paidPlan
+        ? paidPlan.priceCents / 100
+        : amount ?? amount_usd;
 
-    if (!isWalletTopup && !isSubscriptionProduct && !isInsiderProduct && !isBlueprintProduct) {
+    if (!isSubscriptionProduct && !isInsiderProduct && !isBlueprintProduct) {
       return res.status(400).json({
         error: "Unknown checkout item. Use a subscription plan, blueprint, or Insider Session.",
         mode: "unavailable",
@@ -406,32 +398,16 @@ router.post("/checkout", async (req: Request, res: Response) => {
                         product_data: {
                           name: resolvedTitle,
                           metadata: {
-                            blueprintId: isWalletTopup ? "" : String(blueprintId || resolvedBlueprintId || ""),
+                            blueprintId: String(blueprintId || resolvedBlueprintId || ""),
                             earnerId: earnerId || "",
-                            productType: isWalletTopup
-                              ? "wallet_topup"
-                              : isInsiderProduct
-                                ? "insider_session"
-                                : "blueprint",
+                            productType: isInsiderProduct ? "insider_session" : "blueprint",
                           },
                         },
                       },
                     }),
               },
             ],
-        metadata: isWalletTopup
-          ? {
-              seekerId,
-              productType: "wallet_topup",
-              topupTokens: String(topupPack!.tokens),
-              topupCents: String(unitAmount),
-              packId: String(pack || "standard"),
-              packLabel: topupPack!.label,
-              blueprintId: "",
-              earnerId: "",
-              blueprintTitle: "",
-            }
-          : {
+        metadata: {
               seekerId,
               planId: resolvedPlanId || "",
               blueprintId: isSubscriptionProduct
@@ -469,8 +445,8 @@ router.post("/checkout", async (req: Request, res: Response) => {
           amount_usd: basePrice,
           revenue_split: {
               ratio: "volume_tiered",
-            earner_payout_usd: isWalletTopup ? 0 : earnerShare,
-            platform_take_usd: isWalletTopup ? basePrice : platformShare,
+            earner_payout_usd: earnerShare,
+            platform_take_usd: platformShare,
           },
           checkout_url: session.url,
           status: "created",
@@ -640,7 +616,10 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
 
     if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
       const planId = parseCheckoutPlanId(meta.planId || meta.blueprintId) || "pro";
-      await setSubscriptionStatus(uid, legacyStatusForPlan(planId), { subscriptionPlan: planId });
+      await applySubscriptionPlan({
+        userId: uid,
+        planId: planId === "free" ? "pro" : planId,
+      });
       return res.json({ ok: true, productType: "subscription", plan_id: planId });
     }
 
@@ -710,7 +689,10 @@ router.post("/confirm-sandbox", authenticateToken, async (req: AuthenticatedRequ
       parseCheckoutPlanId(req.body?.plan_id)
     ) {
       const planId = parseCheckoutPlanId(req.body?.plan_id) || parseCheckoutPlanId(blueprintId) || "pro";
-      await setSubscriptionStatus(seekerId, legacyStatusForPlan(planId), { subscriptionPlan: planId });
+      await applySubscriptionPlan({
+        userId: seekerId,
+        planId: planId === "free" ? "pro" : planId,
+      });
       return res.json({ success: true, type: "plus", ok: true, plan_id: planId });
     }
 
@@ -925,7 +907,8 @@ router.get("/usage", authenticateToken, async (req: AuthenticatedRequest, res: R
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
     const usage = await getUsageSnapshot(uid);
-    res.json(usage);
+    const tokens = await getPlanTokenSummary(uid);
+    res.json({ ...usage, tokens });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Usage failed" });
   }

@@ -430,6 +430,7 @@ export const subscriptionUsage = pgTable(
     periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
     blueprintUnlocksUsed: integer('blueprint_unlocks_used').notNull().default(0),
     insiderSessionsUsed: integer('insider_sessions_used').notNull().default(0),
+    tokensUsed: integer('tokens_used').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },

@@ -320,17 +320,17 @@ export function SeekerOverview() {
 
         <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Plan & credits</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Plan & tokens</p>
             <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-1">
               {plan.name}
               {plan.priceCents === 0 ? " · $0" : ` · ${formatMonthlyPrice(plan.priceCents)}`}
               {" · "}
-              ${(summary.wallet_balance_cents / 100).toFixed(2)} credits
+              {plan.includedTokens.toLocaleString()} tokens / month
             </p>
             <p className="text-xs text-gray-500 mt-1 max-w-lg">
               {planId === "free"
-                ? `HIDI Pro is ${formatMonthlyPrice(SEEKER_PLANS.pro.priceCents)} with 3 blueprint unlocks and no token spend on job tools.`
-                : `${plan.includedBlueprintUnlocks} blueprint unlocks included this period. Unlocks and mentor holds live in Plan & credits — not on this home screen.`}
+                ? `Free includes one working job loop each month. Starter is ${formatMonthlyPrice(SEEKER_PLANS.starter.priceCents)} for a focused hunt; Pro adds 3 blueprint unlocks.`
+                : `${plan.includedTokens.toLocaleString()} tokens and ${plan.includedBlueprintUnlocks} blueprint unlocks this period. Manage them in Plan & tokens.`}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">

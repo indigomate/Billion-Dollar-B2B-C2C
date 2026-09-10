@@ -48,7 +48,7 @@ export function PlanChip({ role }: { role: DashboardRole }) {
     <Link
       to="/dashboard/wallet"
       className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-      title="Plan, credits, and unlocks"
+      title="Plan, tokens, and unlocks"
     >
       <CreditCard className="w-3.5 h-3.5" />
       <span className="truncate sm:hidden">{plan.name}</span>

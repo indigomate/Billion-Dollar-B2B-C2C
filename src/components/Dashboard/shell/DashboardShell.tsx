@@ -45,7 +45,7 @@ export function DashboardShell() {
           const data = res.ok ? await res.json().catch(() => ({})) : {};
           if (res.ok && data?.productType === "wallet_topup") {
             setPurchaseNote(
-              `Top-up confirmed — $${(Number(data.credited_cents || 0) / 100).toFixed(2)} added to your wallet.`
+              `Previous pack credit confirmed — ${Number(data.credited_tokens || 0).toLocaleString()} leftover tokens added.`
             );
           } else if (res.ok && data?.productType === "subscription") {
             setPurchaseNote("Subscription active.");
