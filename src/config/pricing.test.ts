@@ -66,4 +66,13 @@ describe("catalog quotes", () => {
     assert.equal(quote.chargeCents, 10115);
     assert.equal(formatUsdFromCents(quote.chargeCents), "$101.15");
   });
+
+  it("includes monthly token grants so Free can complete one job loop", () => {
+    assert.equal(SEEKER_PLANS.free.includedTokens, 150);
+    assert.equal(SEEKER_PLANS.starter.includedTokens, 500);
+    assert.equal(SEEKER_PLANS.pro.includedTokens, 1200);
+    assert.equal(SEEKER_PLANS.premium.includedTokens, 3000);
+    assert.equal(SEEKER_PLANS.pro.tokenExempt, false);
+    assert.equal(SEEKER_PLANS.premium.tokenExempt, false);
+  });
 });

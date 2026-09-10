@@ -1,7 +1,7 @@
 {
   "exchangeRate": {
     "tokensPerUsd": 40,
-    "description": "40 HIDI tokens = $1 USD"
+    "description": "40 HIDI tokens = $1 USD. Packs below are legacy — new tokens come from the monthly plan grant."
   },
   "token_packs": {
     "starter": {

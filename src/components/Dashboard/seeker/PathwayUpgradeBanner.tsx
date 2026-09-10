@@ -51,7 +51,8 @@ function ProUpgradeBannerInner({ isSubscriber, onUpgraded }: Props) {
           <div className="flex-1">
             <p className="text-sm font-semibold text-[var(--hidi-slate)]">{current.name} active · {formatMonthlyPrice(current.priceCents)}</p>
             <p className="text-xs text-gray-600 mt-0.5">
-              {current.includedBlueprintUnlocks} blueprint unlocks included this period
+              {current.includedTokens.toLocaleString()} tokens included this period
+              {current.includedBlueprintUnlocks ? ` · ${current.includedBlueprintUnlocks} blueprint unlocks` : ""}
               {current.includedInsiderSessions ? ` · ${current.includedInsiderSessions} Insider Session included` : ""}
             </p>
             {upgrades.length > 0 ? (
@@ -85,7 +86,7 @@ function ProUpgradeBannerInner({ isSubscriber, onUpgraded }: Props) {
             {SEEKER_PLANS.pro.name}
           </span>
           <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-1">
-            Unlimited match reports for {formatMonthlyPrice(SEEKER_PLANS.pro.priceCents)} — 3 blueprints included
+            {SEEKER_PLANS.pro.includedTokens.toLocaleString()} tokens and 3 blueprint unlocks for {formatMonthlyPrice(SEEKER_PLANS.pro.priceCents)}
           </p>
           <ul className="mt-2 space-y-1 text-xs text-gray-600">
             {SEEKER_PLANS.pro.features.slice(0, 4).map((f) => (

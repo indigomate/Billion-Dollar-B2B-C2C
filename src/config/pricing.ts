@@ -2,7 +2,8 @@
  * Single source of truth for HIDI catalog prices, subscription allotments,
  * discounts, and earner payout rules.
  *
- * Dollar amounts live here (and in pricing_tokens.json for token packs).
+ * Dollar amounts live here. Job-tool token *costs* live in pricing_tokens.json.
+ * Monthly token *grants* live on each seeker plan (`includedTokens`).
  * UI and backend calculations must import from this module — do not hardcode
  * plan or catalog dollar figures in components or route handlers.
  */
@@ -41,6 +42,9 @@ export type SeekerPlanConfig = {
   corridorsTracked: number;
   educationScope: EducationScope;
   matchingPriority: MatchingPriority;
+  /** Monthly included tokens for job tools (deep report, CV, apply). Resets each period. */
+  includedTokens: number;
+  /** @deprecated All seeker plans meter tokens. Kept false for API compatibility. */
   tokenExempt: boolean;
   applyTracking: string;
   features: string[];
@@ -85,8 +89,8 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     priceCents: 0,
     interval: "month",
     stripePriceEnvKey: null,
-    description: "Browse matches, track one corridor, and pay list price for blueprints and sessions.",
-    matchReports: "Free basic match %; deep reports need tokens",
+    description: "One working job loop each month — deep reports, a tailored CV, and one apply.",
+    matchReports: "150 tokens / month (about 3 deep reports, 1 CV, and 1 apply)",
     includedBlueprintUnlocks: 0,
     blueprintDiscountBps: 0,
     includedInsiderSessions: 0,
@@ -94,10 +98,11 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     corridorsTracked: 1,
     educationScope: "none",
     matchingPriority: "standard",
+    includedTokens: 150,
     tokenExempt: false,
-    applyTracking: "Free basic match %; deep reports need tokens",
+    applyTracking: "1 apply included in the monthly token grant",
     features: [
-      "Free basic match %; deep reports need tokens",
+      "150 tokens each month — enough for a real job loop (reports, a CV, and one apply)",
       "Corridor Blueprint unlocks at list price",
       "Insider Sessions at list price",
       "Track 1 corridor at a time",
@@ -112,8 +117,8 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     priceCents: 1499,
     interval: "month",
     stripePriceEnvKey: "STRIPE_PRICE_SEEKER_STARTER",
-    description: "Unlimited apply tracking plus member pricing on blueprints and Insider Sessions.",
-    matchReports: "Unlimited",
+    description: "A focused month of reports, CVs, and applications, plus member pricing on blueprints.",
+    matchReports: "500 tokens / month for deep reports, CVs, and applies",
     includedBlueprintUnlocks: 0,
     blueprintDiscountBps: 2000,
     includedInsiderSessions: 0,
@@ -121,10 +126,11 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     corridorsTracked: 1,
     educationScope: "intro",
     matchingPriority: "standard",
+    includedTokens: 500,
     tokenExempt: false,
-    applyTracking: "Unlimited",
+    applyTracking: "Included in the 500-token monthly grant",
     features: [
-      "Unlimited match reports & apply tracking",
+      "500 tokens each month — a focused hunt of reports, CVs, and applies",
       "20% off Corridor Blueprints",
       "10% off Insider Sessions",
       "Track 1 corridor at a time",
@@ -140,9 +146,9 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     priceCents: 2499,
     interval: "month",
     stripePriceEnvKey: "STRIPE_PRICE_SEEKER_PRO",
-    description: "Included blueprint allotment, no token spend, and priority matching for one corridor.",
+    description: "A comfortable month of job tools, 3 blueprint unlocks, and priority matching.",
     featured: true,
-    matchReports: "Unlimited, no token spend",
+    matchReports: "1,200 tokens / month for deep reports, CVs, and applies",
     includedBlueprintUnlocks: 3,
     blueprintDiscountBps: 3000,
     includedInsiderSessions: 0,
@@ -150,10 +156,11 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     corridorsTracked: 1,
     educationScope: "matched_corridor",
     matchingPriority: "priority",
-    tokenExempt: true,
-    applyTracking: "Unlimited, no token spend",
+    includedTokens: 1200,
+    tokenExempt: false,
+    applyTracking: "Included in the 1,200-token monthly grant",
     features: [
-      "Unlimited match reports with no token spend",
+      "1,200 tokens each month for reports, CVs, and applications",
       "3 Corridor Blueprint unlocks included each billing period, then 30% off",
       "15% off Insider Sessions",
       "Track 1 corridor at a time",
@@ -169,8 +176,8 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     priceCents: 7999,
     interval: "month",
     stripePriceEnvKey: "STRIPE_PRICE_SEEKER_PREMIUM",
-    description: "Multi-corridor tracking, included sessions, and top-priority matching.",
-    matchReports: "Unlimited, priority processing",
+    description: "Multi-corridor tracking, a large token grant, included sessions, and top-priority matching.",
+    matchReports: "3,000 tokens / month with priority processing",
     includedBlueprintUnlocks: 8,
     blueprintDiscountBps: 4000,
     includedInsiderSessions: 1,
@@ -178,10 +185,11 @@ export const SEEKER_PLANS: Record<SeekerPlanId, SeekerPlanConfig> = {
     corridorsTracked: 3,
     educationScope: "all",
     matchingPriority: "top",
-    tokenExempt: true,
-    applyTracking: "Unlimited, priority processing",
+    includedTokens: 3000,
+    tokenExempt: false,
+    applyTracking: "Included in the 3,000-token monthly grant",
     features: [
-      "Unlimited match reports with priority processing",
+      "3,000 tokens each month for reports, CVs, and applications",
       "8 Corridor Blueprint unlocks included each billing period, then 40% off",
       "1 Insider Session included each billing period, then 20% off",
       "Track up to 3 corridors at once",
@@ -396,6 +404,7 @@ export function publicPricingPayload() {
       corridors_tracked: plan.corridorsTracked,
       education_scope: plan.educationScope,
       matching_priority: plan.matchingPriority,
+      included_tokens: plan.includedTokens,
       token_exempt: plan.tokenExempt,
     })),
     legal_plans: listLegalPlans().map((plan) => ({

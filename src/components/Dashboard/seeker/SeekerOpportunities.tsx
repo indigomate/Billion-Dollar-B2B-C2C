@@ -14,11 +14,15 @@ import {
   fetchJobInsights,
   applyToJob,
   requestTailoredCv,
+  TokenPaywallError,
   type LiveJob,
   type JobIntelligenceReport,
 } from '../../../lib/account';
 import { ProUpgradeBanner } from './PathwayUpgradeBanner';
 import { PageHeader } from '../shell/ui';
+import { Link } from 'react-router-dom';
+import { PLAN_PAGE_PATH } from '../../../lib/plan-tokens';
+import { resolveSeekerPlan } from '../../../lib/subscription-plan';
 import pricingTokens from '../../../pricing_tokens.json';
 
 const REMOTE_FILTERS = ['All', 'Remote only'] as const;
@@ -35,7 +39,10 @@ export function SeekerOpportunities() {
   const [expandedReport, setExpandedReport] = useState<Record<string, JobIntelligenceReport>>({});
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const isPro = profile?.subscription_status === 'plus_subscriber';
+  const [paywall, setPaywall] = useState<string | null>(null);
+
+  const planId = resolveSeekerPlan(profile);
+  const isPaid = planId !== 'free';
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -65,11 +72,16 @@ export function SeekerOpportunities() {
 
   const onInsights = async (job: LiveJob) => {
     setActionLoading(`insights-${job.id}`);
+    setPaywall(null);
     try {
       const report = await fetchJobInsights(job.id);
       setExpandedReport((prev) => ({ ...prev, [job.id]: report }));
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : 'Could not load report');
+      if (e instanceof TokenPaywallError) {
+        setPaywall(e.message);
+      } else {
+        alert(e instanceof Error ? e.message : 'Could not load report');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -77,6 +89,7 @@ export function SeekerOpportunities() {
 
   const onTailoredCv = async (job: LiveJob) => {
     setActionLoading(`cv-${job.id}`);
+    setPaywall(null);
     try {
       const result = await requestTailoredCv(job.id);
       if (result.text) {
@@ -85,7 +98,11 @@ export function SeekerOpportunities() {
         alert(result.cvTips.join('\n'));
       }
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : 'Tailored CV failed');
+      if (e instanceof TokenPaywallError) {
+        setPaywall(e.message);
+      } else {
+        alert(e instanceof Error ? e.message : 'Tailored CV failed');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -93,6 +110,7 @@ export function SeekerOpportunities() {
 
   const onApply = async (job: LiveJob) => {
     setActionLoading(`apply-${job.id}`);
+    setPaywall(null);
     try {
       const result = await applyToJob(job.id);
       if (result.applyUrl) {
@@ -100,7 +118,11 @@ export function SeekerOpportunities() {
       }
       alert(result.message || 'Application tracked in HIDI.');
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : 'Apply failed');
+      if (e instanceof TokenPaywallError) {
+        setPaywall(e.message);
+      } else {
+        alert(e instanceof Error ? e.message : 'Apply failed');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -110,10 +132,22 @@ export function SeekerOpportunities() {
     <div>
       <PageHeader
         title="Jobs in your corridor"
-        description="Live listings matched to your path. Basic match % is free; deep reports use credits or HIDI Pro."
+        description="Live listings matched to your path. Basic match % is free. Deep reports, CVs, and applies use your monthly plan tokens."
       />
 
-      <ProUpgradeBanner isSubscriber={isPro} />
+      <ProUpgradeBanner isSubscriber={isPaid} />
+
+      {paywall ? (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-amber-950">{paywall}</p>
+          <Link
+            to={PLAN_PAGE_PATH}
+            className="px-4 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold"
+          >
+            See plans
+          </Link>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3 mb-6">
         <div className="flex flex-wrap gap-2">
@@ -253,7 +287,7 @@ export function SeekerOpportunities() {
                     ) : (
                       <Briefcase className="w-3.5 h-3.5" />
                     )}
-                    Deep report ({isPro ? 'Pro' : `${pricingTokens.token_actions.job_deep_match.tokens} tokens`})
+                    Deep report ({pricingTokens.token_actions.job_deep_match.tokens} tokens)
                   </button>
                   <button
                     type="button"
@@ -266,7 +300,7 @@ export function SeekerOpportunities() {
                     ) : (
                       <FileText className="w-3.5 h-3.5" />
                     )}
-                    Tailored CV ({isPro ? 'Pro' : `${pricingTokens.token_actions.tailored_cv.tokens} tokens`})
+                    Tailored CV ({pricingTokens.token_actions.tailored_cv.tokens} tokens)
                   </button>
                   <button
                     type="button"
@@ -279,7 +313,7 @@ export function SeekerOpportunities() {
                     ) : (
                       <Send className="w-3.5 h-3.5" />
                     )}
-                    Apply / Let HIDI help ({isPro ? 'Pro' : `${pricingTokens.token_actions.job_apply.tokens} tokens`})
+                    Apply / Let HIDI help ({pricingTokens.token_actions.job_apply.tokens} tokens)
                   </button>
                   <a
                     href={job.url}

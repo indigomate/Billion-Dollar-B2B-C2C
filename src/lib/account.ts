@@ -26,6 +26,32 @@ export interface JobIntelligenceReport {
   proExempt?: boolean;
 }
 
+export class TokenPaywallError extends Error {
+  tokenCost: number;
+  unlockUrl: string;
+  spendable: number;
+  constructor(data: { message?: string; tokenCost?: number; unlockUrl?: string; spendable?: number }) {
+    super(data.message || "This action needs more tokens this period.");
+    this.name = "TokenPaywallError";
+    this.tokenCost = Number(data.tokenCost || 0);
+    this.unlockUrl = data.unlockUrl || "/dashboard/wallet";
+    this.spendable = Number(data.spendable || 0);
+  }
+}
+
+async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
+  if (res.ok) return;
+  if (res.status === 402) {
+    throw new TokenPaywallError({
+      message: String(data.message || data.error || fallback),
+      tokenCost: Number(data.tokenCost || 0),
+      unlockUrl: String(data.unlockUrl || "/dashboard/wallet"),
+      spendable: Number(data.spendable || 0),
+    });
+  }
+  throw new Error(String(data.message || data.error || fallback));
+}
+
 async function authHeaders(): Promise<HeadersInit> {
   return requireBearerHeaders();
 }
@@ -60,7 +86,7 @@ export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceRe
     headers: await authHeaders(),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || 'Insights failed');
+  await throwIfPaywall(res, data, 'Insights failed');
   return data;
 }
 
@@ -70,7 +96,7 @@ export async function requestTailoredCv(jobId: string): Promise<{ text?: string;
     headers: await authHeaders(),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || 'Tailored CV failed');
+  await throwIfPaywall(res, data, 'Tailored CV failed');
   return data;
 }
 
@@ -80,7 +106,7 @@ export async function applyToJob(jobId: string): Promise<{ message?: string; app
     headers: await authHeaders(),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || 'Apply failed');
+  await throwIfPaywall(res, data, 'Apply failed');
   return data;
 }
 

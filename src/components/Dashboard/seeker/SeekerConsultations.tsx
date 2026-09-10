@@ -10,7 +10,6 @@ import {
   fetchEarners,
   fetchEngagementsByRole,
   fetchLegalPartners,
-  fetchWallet,
   recordEngagement,
   startConsultationCheckout,
   startProductCheckout,
@@ -48,8 +47,6 @@ export function SeekerConsultations() {
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [earners, setEarners] = useState<Earner[]>([]);
   const [selectedEarnerId, setSelectedEarnerId] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"wallet" | "card">("wallet");
-  const [walletBalance, setWalletBalance] = useState(0);
   const [billingLive, setBillingLive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [counselMsg, setCounselMsg] = useState("");
@@ -80,10 +77,9 @@ export function SeekerConsultations() {
     setLoading(true);
     setError(null);
     try {
-      const [engs, guides, wallet, billing, legalRows, sessionQuote] = await Promise.all([
+      const [engs, guides, billing, legalRows, sessionQuote] = await Promise.all([
         fetchEngagementsByRole(profile.uid, "seeker"),
         fetchEarners(),
-        fetchWallet().catch(() => ({ balance: 0 })),
         fetchBillingStatus(),
         fetchLegalPartners().catch(() => []),
         fetchBillingQuote("insider_session").catch(() => null),
@@ -92,7 +88,6 @@ export function SeekerConsultations() {
       setEarners(guides);
       setLawyers(legalRows);
       if (legalRows[0]) setSelectedLawyerId(legalRows[0].id);
-      setWalletBalance(wallet.balance || 0);
       setBillingLive(Boolean(billing.stripe || billing.paddle));
       if (sessionQuote?.quote) {
         setInsiderQuoteCovered(Boolean(sessionQuote.quote.coveredByAllotment));
@@ -147,7 +142,7 @@ export function SeekerConsultations() {
     setSubmitting(true);
     setError(null);
     try {
-      if (isPaidSession && paymentMethod === "card") {
+      if (isPaidSession) {
         const checkout = await startConsultationCheckout({
           earner_id: selectedEarnerId,
           booking_type: "1-on-1 consultation",
@@ -162,12 +157,13 @@ export function SeekerConsultations() {
           openSchedulingIfAvailable(selectedEarner?.scheduling_url);
           return;
         }
+        throw new Error("Could not start card checkout for this session.");
       }
 
       const result = await recordEngagement({
         earner_id: selectedEarnerId,
         booking_type: "1-on-1 consultation",
-        payment_method: isPaidSession ? "wallet" : "none",
+        payment_method: "none",
         amount_cents: isPaidSession ? sessionRateCents : 0,
       });
 
@@ -353,34 +349,9 @@ export function SeekerConsultations() {
             {isPaidSession ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
                 <p className="text-xs text-amber-900">
-                  Session fee ${(sessionRateCents / 100).toFixed(2)} held in escrow until your
-                  earner completes the engagement.
+                  Session fee ${(sessionRateCents / 100).toFixed(2)} is held in escrow via Stripe until your
+                  earner completes the engagement. Plan tokens are for job tools, not mentor calls.
                 </p>
-                <div className="flex flex-wrap gap-3">
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="radio"
-                      name="pay"
-                      checked={paymentMethod === "wallet"}
-                      onChange={() => setPaymentMethod("wallet")}
-                    />
-                    Wallet (${walletBalance.toFixed(2)} available)
-                  </label>
-                  <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
-                      type="radio"
-                      name="pay"
-                      checked={paymentMethod === "card"}
-                      onChange={() => setPaymentMethod("card")}
-                    />
-                    Card checkout
-                  </label>
-                </div>
-                {paymentMethod === "wallet" && walletBalance < sessionRateCents / 100 ? (
-                  <Link to="/dashboard/wallet" className="text-xs font-semibold text-amber-800 underline">
-                    Top up wallet first →
-                  </Link>
-                ) : null}
               </div>
             ) : (
               <p className="text-xs text-gray-500">
@@ -390,7 +361,7 @@ export function SeekerConsultations() {
 
             <button
               type="submit"
-              disabled={submitting || (isPaidSession && paymentMethod === "wallet" && walletBalance < sessionRateCents / 100)}
+              disabled={submitting}
               className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "Booking…" : isPaidSession ? "Book & hold in escrow" : "Book consultation"}

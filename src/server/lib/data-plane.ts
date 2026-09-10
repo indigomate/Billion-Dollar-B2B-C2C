@@ -1476,7 +1476,7 @@ export async function getWalletBalanceTokens(seekerId: string): Promise<number> 
 
   let balance = 0;
   for (const row of rows) {
-    if (row.ledgerUnit === "usd_legacy") continue;
+    if (row.ledgerUnit === "usd_legacy" || row.ledgerUnit === "plan_tokens") continue;
     if (row.entryType === "credit") balance += row.amountCents;
     else balance -= row.amountCents;
   }
@@ -1495,6 +1495,23 @@ export async function listWalletLedger(seekerId: string, limit = 50) {
     .where(eq(walletLedger.seekerId, seekerId))
     .orderBy(desc(walletLedger.createdAt))
     .limit(Math.min(limit, 200));
+}
+
+export async function hasTokenSpendReference(seekerId: string, spendKey: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: walletLedger.id })
+    .from(walletLedger)
+    .where(
+      and(
+        eq(walletLedger.seekerId, seekerId),
+        or(
+          eq(walletLedger.referenceId, `${spendKey}:included`),
+          eq(walletLedger.referenceId, `${spendKey}:purchased`)
+        )
+      )
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 export async function addWalletLedgerEntry(opts: {
@@ -1674,7 +1691,7 @@ export async function debitWalletForConsultation(opts: {
   if (opts.amountCents <= 0) throw new Error("Amount must be positive");
   const balance = await getWalletBalanceCents(opts.seekerId);
   if (balance < opts.amountCents) {
-    throw new Error("Insufficient wallet balance. Top up first.");
+    throw new Error("Insufficient leftover tokens for this hold. Book this session with card checkout.");
   }
   return addWalletLedgerEntry({
     seekerId: opts.seekerId,

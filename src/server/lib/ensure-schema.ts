@@ -70,6 +70,7 @@ export async function ensureSchemaPatches(): Promise<void> {
       created_at timestamptz DEFAULT now(),
       updated_at timestamptz DEFAULT now()
     )`,
+    `ALTER TABLE subscription_usage ADD COLUMN IF NOT EXISTS tokens_used integer NOT NULL DEFAULT 0`,
     `CREATE UNIQUE INDEX IF NOT EXISTS subscription_usage_user_period_uidx ON subscription_usage (user_id, period_start)`,
     `CREATE INDEX IF NOT EXISTS subscription_usage_user_id_idx ON subscription_usage (user_id)`,
     `CREATE TABLE IF NOT EXISTS earner_payout_ledger (

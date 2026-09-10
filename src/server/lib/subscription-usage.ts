@@ -21,6 +21,7 @@ export type UsageSnapshot = {
   periodEnd: Date;
   blueprintUnlocksUsed: number;
   insiderSessionsUsed: number;
+  tokensUsed: number;
 };
 
 function periodFromProfile(profile: NonNullable<Awaited<ReturnType<typeof getProfileById>>>): {
@@ -50,6 +51,7 @@ export async function getOrCreateUsageRow(userId: string, periodStart: Date, per
         periodEnd,
         blueprintUnlocksUsed: 0,
         insiderSessionsUsed: 0,
+        tokensUsed: 0,
       })
       .returning();
     return created;
@@ -75,6 +77,7 @@ export async function getUsageSnapshot(userId: string): Promise<UsageSnapshot> {
     periodEnd: row.periodEnd,
     blueprintUnlocksUsed: row.blueprintUnlocksUsed,
     insiderSessionsUsed: row.insiderSessionsUsed,
+    tokensUsed: row.tokensUsed ?? 0,
   };
 }
 
@@ -86,14 +89,50 @@ export async function quoteForUser(userId: string, item: CatalogItemId): Promise
 
 export async function incrementUsage(userId: string, item: CatalogItemId): Promise<UsageSnapshot> {
   const usage = await getUsageSnapshot(userId);
-  const column =
-    item === "blueprint"
-      ? subscriptionUsage.blueprintUnlocksUsed
-      : subscriptionUsage.insiderSessionsUsed;
+  switch (item) {
+    case "blueprint":
+      await db
+        .update(subscriptionUsage)
+        .set({
+          blueprintUnlocksUsed: sql`${subscriptionUsage.blueprintUnlocksUsed} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(subscriptionUsage.userId, userId),
+            eq(subscriptionUsage.periodStart, usage.periodStart)
+          )
+        );
+      break;
+    case "insider_session":
+      await db
+        .update(subscriptionUsage)
+        .set({
+          insiderSessionsUsed: sql`${subscriptionUsage.insiderSessionsUsed} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(subscriptionUsage.userId, userId),
+            eq(subscriptionUsage.periodStart, usage.periodStart)
+          )
+        );
+      break;
+    default: {
+      const exhaustive: never = item;
+      throw new Error(`Unhandled catalog item: ${exhaustive}`);
+    }
+  }
+  return getUsageSnapshot(userId);
+}
+
+export async function incrementTokensUsed(userId: string, amount: number): Promise<UsageSnapshot> {
+  const usage = await getUsageSnapshot(userId);
+  if (amount <= 0) return usage;
   await db
     .update(subscriptionUsage)
     .set({
-      [item === "blueprint" ? "blueprintUnlocksUsed" : "insiderSessionsUsed"]: sql`${column} + 1`,
+      tokensUsed: sql`${subscriptionUsage.tokensUsed} + ${amount}`,
       updatedAt: new Date(),
     })
     .where(
@@ -103,6 +142,23 @@ export async function incrementUsage(userId: string, item: CatalogItemId): Promi
       )
     );
   return getUsageSnapshot(userId);
+}
+
+/** Upgrade to a larger grant: remaining included tokens jump to the new allotment. */
+export async function resetTokensUsedForCurrentPeriod(userId: string): Promise<void> {
+  const usage = await getUsageSnapshot(userId);
+  await db
+    .update(subscriptionUsage)
+    .set({
+      tokensUsed: 0,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(subscriptionUsage.userId, userId),
+        eq(subscriptionUsage.periodStart, usage.periodStart)
+      )
+    );
 }
 
 /** invoice.paid: reset included allotment counters for the new billing period. */
@@ -119,6 +175,7 @@ export async function resetUsageForNewPeriod(opts: {
       periodEnd: opts.periodEnd,
       blueprintUnlocksUsed: 0,
       insiderSessionsUsed: 0,
+      tokensUsed: 0,
     })
     .onConflictDoUpdate({
       target: [subscriptionUsage.userId, subscriptionUsage.periodStart],
@@ -126,6 +183,7 @@ export async function resetUsageForNewPeriod(opts: {
         periodEnd: opts.periodEnd,
         blueprintUnlocksUsed: 0,
         insiderSessionsUsed: 0,
+        tokensUsed: 0,
         updatedAt: new Date(),
       },
     });
