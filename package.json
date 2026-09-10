@@ -18,7 +18,7 @@
     "db:studio": "drizzle-kit studio",
     "db:check": "drizzle-kit check",
     "ci:test": "npm run lint && npm run typecheck && npm run db:check && npm run test:unit && npm run build",
-    "test:unit": "tsx --test src/lib/workspace-progress.test.ts src/seo/catalog.test.ts src/config/pricing.test.ts src/lib/earner-payouts.test.ts src/lib/seeker-next-step.test.ts src/lib/nav-config.test.ts src/lib/plan-tokens.test.ts"
+    "test:unit": "tsx --test src/lib/workspace-progress.test.ts src/seo/catalog.test.ts src/config/pricing.test.ts src/lib/earner-payouts.test.ts src/lib/seeker-next-step.test.ts src/lib/nav-config.test.ts src/lib/plan-tokens.test.ts src/lib/job-feed.test.ts src/server/lib/job-intelligence.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
