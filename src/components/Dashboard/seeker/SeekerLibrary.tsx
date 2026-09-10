@@ -14,7 +14,7 @@ import {
 } from "../../../lib/db-service";
 import { APPLICATION_STATUS_LABELS, PIPELINE_STAGE_LABELS } from "../../../lib/blueprint-workspace-utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
-import { PathwayUpgradeBanner } from "./PathwayUpgradeBanner";
+import { TokenPlanStrip } from "./TokenPlanStrip";
 
 export function SeekerLibrary() {
   const { profile } = useAuth();
@@ -96,10 +96,7 @@ export function SeekerLibrary() {
         description="Unlocked blueprints open here — playbook, tracker, documents, and your corridor mentor in one place."
       />
 
-      <PathwayUpgradeBanner
-        isSubscriber={profile?.subscription_status === "plus_subscriber"}
-        onUpgraded={load}
-      />
+      <TokenPlanStrip />
 
       <DataState loading={loading} error={error} onRetry={load}>
         <section className="mb-10">

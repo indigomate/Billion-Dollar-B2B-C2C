@@ -33,16 +33,50 @@ function overlapRatio(a: Set<string>, b: Set<string>): number {
   return hits / Math.max(a.size, b.size);
 }
 
-function corridorKeywords(destination?: string): string[] {
+export function corridorKeywords(destination?: string): string[] {
   if (!destination) return [];
-  const d = destination.toLowerCase();
+  const d = destination.toLowerCase().trim();
   if (d.includes("germany") || d.includes("deutsch")) return ["germany", "berlin", "munich", "de", "eu"];
   if (d.includes("uk") || d.includes("united kingdom") || d.includes("britain")) {
     return ["uk", "london", "england", "britain", "sponsor"];
   }
   if (d.includes("canada")) return ["canada", "toronto", "vancouver"];
   if (d.includes("netherlands") || d.includes("holland")) return ["netherlands", "amsterdam", "nl"];
+  if (
+    d.includes("united states") ||
+    d === "usa" ||
+    d === "us" ||
+    d.includes("u.s.") ||
+    d.endsWith(" usa")
+  ) {
+    return [
+      "united states",
+      "usa",
+      "u.s",
+      "u.s.a",
+      "new york",
+      "san francisco",
+      "california",
+      "texas",
+      "seattle",
+      "boston",
+      "chicago",
+      "washington",
+      "remote us",
+    ];
+  }
   return [d];
+}
+
+/** Short codes like "us" / "de" must not match inside "business" or "developer". */
+export function matchesCorridorKeyword(haystack: string, keyword: string): boolean {
+  const k = keyword.toLowerCase();
+  const hay = haystack.toLowerCase();
+  if (k.length <= 3) {
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(hay);
+  }
+  return hay.includes(k);
 }
 
 export function scoreJobForSeeker(
@@ -69,10 +103,13 @@ export function scoreJobForSeeker(
   let corridorScore = 0;
   const corridorKeys = corridorKeywords(profile.destinationCountry);
   const locationHay = `${job.location ?? ""} ${jobText}`.toLowerCase();
-  if (corridorKeys.some((k) => locationHay.includes(k))) {
+  if (corridorKeys.some((k) => matchesCorridorKeyword(locationHay, k))) {
     corridorScore = 25;
     insights.push(`Location aligns with your ${profile.destinationCountry} target corridor.`);
-  } else if (profile.destinationCountry && !job.remoteFlag) {
+  } else if (job.remoteFlag && profile.destinationCountry) {
+    corridorScore = 12;
+    insights.push("Remote listing — confirm they hire from your corridor.");
+  } else if (profile.destinationCountry) {
     gaps.push(
       `Role may not match your ${profile.destinationCountry} corridor — verify visa/sponsorship eligibility.`
     );

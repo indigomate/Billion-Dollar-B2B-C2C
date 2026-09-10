@@ -18,6 +18,7 @@ import {
 } from "../lib/job-intelligence";
 import { debitTokens, buildUpgradePayload, InsufficientTokensError } from "../lib/token-spend";
 import { getActionCost } from "../lib/token-actions";
+import { compareJobsByMatch } from "../../lib/job-feed";
 
 const router = Router();
 
@@ -105,13 +106,15 @@ async function listJobsHandler(req: Request, res: Response) {
       (profile?.onboardingData as Record<string, unknown>) ?? {}
     );
 
-    const jobs = rows.slice(0, limit).map((job) => {
-      const scored =
+    const scored = rows.map((job) => {
+      const report =
         uid && profile
           ? scoreJobForSeeker(seekerProfile, job)
           : { matchScore: undefined as number | undefined };
-      return mapJobRow(job, { matchScore: scored.matchScore });
+      return mapJobRow(job, { matchScore: report.matchScore });
     });
+    scored.sort(compareJobsByMatch);
+    const jobs = scored.slice(0, limit);
 
     res.json({
       jobs,
