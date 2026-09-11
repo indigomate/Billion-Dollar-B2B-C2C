@@ -35,7 +35,8 @@ export function Header() {
     { label: 'For Lawyers', link: '/for-lawyers' },
     { label: 'Pricing', link: '#pricing' },
     { label: 'Join Waitlist', link: '/waitlist' },
-    { label: 'Log In', link: '/login' }
+    { label: 'Log In', link: '/login' },
+    { label: 'Sign Up', link: '/signup' }
   ];
 
   useEffect(() => {
@@ -176,6 +177,13 @@ export function Header() {
                   className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
                 >
                   Log In
+                </button>
+                <button
+                  id="header-signup-btn"
+                  onClick={() => navigate("/signup")}
+                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
+                >
+                  Sign Up
                 </button>
                 <button 
                   id="header-waitlist-btn"

@@ -1,48 +1,16 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { navigate } from '../../App';
-import { 
-  auth, 
-  handleFirestoreError, 
-  OperationType,
-  createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword, 
-  sendPasswordResetEmail,
-  signInWithPopup,
-  GoogleAuthProvider,
-} from '../../lib/supabaseClient';
-import { useAuth } from '../../hooks/useAuth';
-import { enforceRateLimit } from '../../lib/rateLimiter';
+import { auth } from '../../lib/supabaseClient';
 import { getApiUrl } from '../../lib/api-config';
 import { getBearerToken } from '../../lib/auth-token';
 import { 
-  Check, 
   ChevronRight, 
-  Globe, 
-  Briefcase, 
-  Building2, 
-  UserCircle, 
-  Link2, 
-  Calendar,
-  Search,
-  ArrowRight,
-  ShieldCheck,
-  Mail,
-  Lock,
-  UploadCloud,
   X,
-  Sparkles,
   Award,
-  ArrowLeft,
   Compass,
-  AlertCircle,
-  Twitter,
-  Github,
   CheckCircle2,
   Scale,
-  FileText,
-  UserCheck,
-  Building
 } from 'lucide-react';
 import {
   ORIGIN_COUNTRIES,
@@ -81,403 +49,97 @@ type StepProps = {
   data: any;
 };
 
-// --- AUTH & ROLE SELECTION GATEWAY ---
+// --- ROLE SELECTION (auth lives on /login and /signup) ---
 
-const SignupView = ({ 
-  onAuthComplete, 
-  onEmailAndIdInit,
-  triggerToast 
-}: { 
+const RoleSelectView = ({
+  onAuthComplete,
+  triggerToast,
+}: {
   onAuthComplete: (role: 'seeker' | 'earner' | 'legal_partner') => void;
-  onEmailAndIdInit: (email: string, id: string) => void;
   triggerToast: (msg: string) => void;
 }) => {
-  const { setAuthPending } = useAuth();
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [step, setStep] = useState(1);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [resetSent, setResetSent] = useState(false);
-  const [showResetForm, setShowResetForm] = useState(false);
-
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
-        onEmailAndIdInit(user.email || '', user.uid);
-        setStep(2);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const handleGoogleSignIn = async () => {
-    try {
-      enforceRateLimit('auth_attempt', 5, 60 * 1000);
-    } catch (limitErr: any) {
-      setErrorMessage(limitErr.message);
-      triggerToast(`❌ ${limitErr.message}`);
-      return;
-    }
-
-    setIsProcessing(true);
-    setAuthPending(true);
-    setErrorMessage('');
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      
-      onEmailAndIdInit(user.email || '', user.uid);
-      
-      const token = await user.getIdToken();
-      const meRes = await fetch(getApiUrl('/api/account/me'), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (meRes.ok) {
-        const profile = await meRes.json();
-        if (profile && profile.isFirstTimeOnboarding === false) {
-          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-          triggerToast("🟢 Signed in via Google!");
-          navigate(`/dashboard?role=${profile.role}`);
-          return;
-        }
-      }
-      setStep(2);
-    } catch (err: any) {
-      console.error("Google login failed:", err);
-      setErrorMessage(err.message || 'Google sign in failed.');
-    } finally {
-      setIsProcessing(false);
-      setAuthPending(false);
-    }
-  };
-
-  const handleForgotPassword = async () => {
-    if (!email) {
-      setErrorMessage("Please enter your email address to request recovery.");
-      return;
-    }
-
-    try {
-      enforceRateLimit('auth_attempt', 5, 60 * 1000);
-    } catch (limitErr: any) {
-      setErrorMessage(limitErr.message);
-      triggerToast(`❌ ${limitErr.message}`);
-      return;
-    }
-
-    setIsProcessing(true);
-    setErrorMessage('');
-    try {
-      await sendPasswordResetEmail(auth, email);
-      setResetSent(true);
-      triggerToast(`📨 Recovery link sent to ${email}`);
-    } catch (err: any) {
-      setErrorMessage(err.message || "Failed to send reset email.");
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      {/* Brand Logo */}
       <div className="mb-8">
         <HidiLogo size="lg" />
       </div>
 
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden"
       >
-        <div className="p-7 sm:p-10">
-          {step === 1 ? (
-            <div className="space-y-6">
-              <div className="text-center space-y-2">
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#0F2934] font-display">
-                  {showResetForm ? "Reset Password" : authMode === 'login' ? "Welcome Back to HIDI" : "Create Your HIDI Account"}
-                </h1>
-                <p className="text-xs sm:text-sm font-medium text-gray-500">
-                  {showResetForm ? "We'll send you a link to reset your password" : "Get hired abroad and get your visa right with verified guidance."}
+        <div className="p-7 sm:p-10 space-y-6">
+          <div className="text-center space-y-2">
+            <h1 className="text-2xl font-bold text-[#0F2934] font-display">
+              Select Your Platform Role
+            </h1>
+            <p className="text-xs font-medium text-gray-500">
+              Choose how you will participate in the HIDI relocation corridor network.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => {
+                triggerToast("🟢 Role selected: Job Placement & Visa Seeker");
+                onAuthComplete('seeker');
+              }}
+              className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#107A65] hover:bg-[#107A65]/5 transition-all flex items-start gap-4 group cursor-pointer"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+                <Compass className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0F2934]">Job Placement & Visa Seeker</h3>
+                <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                  Copy proven blueprints, get matched with experienced earners from your corridor, and connect with licensed visa lawyers.
                 </p>
               </div>
+            </button>
 
-              {/* Strict Boundary & Ethics Notice */}
-              <div className="p-4 bg-[#107A65]/5 border border-[#107A65]/15 rounded-2xl flex items-start gap-3 text-left">
-                <ShieldCheck className="w-5 h-5 text-[#107A65] shrink-0 mt-0.5" />
-                <p className="text-xs text-gray-700 leading-relaxed font-medium">
-                  <strong>Strict Boundary:</strong> Earners share real career experience. Licensed Legal Partners provide official legal counsel & visa filing.
+            <button
+              type="button"
+              onClick={() => {
+                triggerToast("🟢 Role selected: Corridor Earner & Mentor");
+                onAuthComplete('earner');
+              }}
+              className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#0F2934] hover:bg-gray-50 transition-all flex items-start gap-4 group cursor-pointer"
+            >
+              <div className="w-11 h-11 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+                <Award className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner & Mentor</h3>
+                <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                  Share your real relocation experience, publish your hiring blueprints, and earn money advising candidates from your home country.
                 </p>
               </div>
+            </button>
 
-              {!showResetForm && (
-                <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-bold text-gray-600">
-                  <button
-                    onClick={() => { setAuthMode('login'); setErrorMessage(''); }}
-                    className={`flex-1 py-2 rounded-lg transition-all ${authMode === 'login' ? 'bg-white text-[#0F2934] shadow-xs font-extrabold' : 'hover:text-gray-900'}`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    onClick={() => { setAuthMode('register'); setErrorMessage(''); }}
-                    className={`flex-1 py-2 rounded-lg transition-all ${authMode === 'register' ? 'bg-white text-[#0F2934] shadow-xs font-extrabold' : 'hover:text-gray-900'}`}
-                  >
-                    Register
-                  </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerToast("🟢 Role selected: Licensed Immigration Lawyer / Firm");
+                onAuthComplete('legal_partner');
+              }}
+              className="w-full text-left p-5 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/40 hover:border-emerald-500 hover:bg-emerald-50 transition-all flex items-start gap-4 group cursor-pointer"
+            >
+              <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+                <Scale className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#0F2934]">Licensed Immigration Partner</h3>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-600 text-white rounded uppercase">Bar Verified</span>
                 </div>
-              )}
-
-              {!showResetForm && (
-                <form onSubmit={async (e) => {
-                  e.preventDefault();
-                  setIsProcessing(true);
-                  setAuthPending(true);
-                  setErrorMessage('');
-                  try {
-                    let firebaseUser = null;
-                    if (authMode === 'register') {
-                      const userCreds = await createUserWithEmailAndPassword(auth, email, password);
-                      firebaseUser = userCreds.user;
-                    } else {
-                      const userCreds = await signInWithEmailAndPassword(auth, email, password);
-                      firebaseUser = userCreds.user;
-                    }
-
-                    if (!firebaseUser) throw new Error("Unable to establish session.");
-                    onEmailAndIdInit(email, firebaseUser.uid);
-                    
-                    try {
-                      const token = await firebaseUser.getIdToken();
-                      const meRes = await fetch(getApiUrl('/api/account/me'), {
-                        headers: { Authorization: `Bearer ${token}` },
-                      });
-                      if (meRes.ok) {
-                        const profile = await meRes.json();
-                        if (profile && profile.isFirstTimeOnboarding === false) {
-                          localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-                          triggerToast("🥳 Welcome Back!");
-                          navigate(`/dashboard?role=${profile.role}`);
-                          return;
-                        }
-                      }
-                    } catch (err) {
-                      console.warn("Profile API check failed", err);
-                    }
-                    
-                    setStep(2);
-                  } catch (err: any) {
-                    setErrorMessage(err.message || "Authentication failed.");
-                  } finally {
-                    setIsProcessing(false);
-                    setAuthPending(false);
-                  }
-                }} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block text-left">Work or Personal Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. name@domain.com"
-                      className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block text-left">Password</label>
-                      {authMode === 'login' && (
-                        <button
-                          type="button"
-                          onClick={() => { setShowResetForm(true); setErrorMessage(''); }}
-                          className="text-[11px] font-bold text-[#107A65] hover:underline uppercase tracking-wider"
-                        >
-                          Forgot?
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                    />
-                  </div>
-                  {errorMessage && (
-                    <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-medium border border-red-100 text-left">
-                      {errorMessage}
-                    </div>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={isProcessing}
-                    className="w-full bg-[#0F2934] text-white hover:bg-gray-800 py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors disabled:bg-gray-400 cursor-pointer shadow-md"
-                  >
-                    {isProcessing ? 'Processing...' : authMode === 'login' ? 'Sign In to Account' : 'Create Free Account'}
-                  </button>
-                </form>
-              )}
-
-              {showResetForm && (
-                <form onSubmit={async (e) => {
-                  e.preventDefault();
-                  await handleForgotPassword();
-                }} className="space-y-4">
-                  {resetSent ? (
-                    <div className="p-6 bg-emerald-50 rounded-2xl border border-emerald-100 flex flex-col items-center text-center gap-4">
-                      <CheckCircle2 className="w-10 h-10 text-emerald-600" />
-                      <div className="space-y-1">
-                        <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs">Reset Link Dispatched</h4>
-                        <p className="text-xs text-emerald-700 leading-relaxed">
-                          A password recovery email has been sent to <strong>{email}</strong>. Please check your inbox.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => { setShowResetForm(false); setResetSent(false); }}
-                        className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-xs uppercase hover:bg-emerald-700 transition-all"
-                      >
-                        Back to Sign In
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block text-left">Your Email</label>
-                        <input
-                          type="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="e.g. name@domain.com"
-                          className="w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-4 py-3 text-xs font-medium text-gray-900 focus:outline-hidden"
-                        />
-                      </div>
-                      {errorMessage && (
-                        <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs font-medium border border-red-100 text-left">
-                          {errorMessage}
-                        </div>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={isProcessing}
-                        className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition-all"
-                      >
-                        {isProcessing ? "Processing..." : "Send Reset Link"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setShowResetForm(false); setErrorMessage(''); }}
-                        className="w-full text-center text-xs font-bold text-gray-400 hover:text-gray-900 uppercase tracking-widest pt-1 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  )}
-                </form>
-              )}
-
-              {!showResetForm && (
-                <>
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-gray-200"></div>
-                    <span className="flex-shrink mx-4 text-gray-400 text-xs font-bold uppercase tracking-widest">or</span>
-                    <div className="flex-grow border-t border-gray-200"></div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 hover:border-gray-300 py-3 rounded-xl font-bold text-xs text-gray-800 transition-all shadow-xs cursor-pointer"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24">
-                      <path fill="#EA4335" d="M12.24 10.285V14.4h6.887c-.275 1.565-1.88 4.604-6.887 4.604-4.33 0-7.859-3.578-7.859-8s3.53-8 7.859-8c2.46 0 4.105 1.025 5.047 1.926l3.256-3.133C18.252 1.91 15.5.9 12.24.9 6.059.9 1 5.96 1 12.1s5.059 11.2 11.24 11.2c6.45 0 10.74-4.5 10.74-10.925 0-.742-.08-1.31-.177-1.787H12.24z"/>
-                    </svg>
-                    <span>Continue with Google</span>
-                  </button>
-                </>
-              )}
-            </div>
-          ) : (
-            /* STEP 2: 3-ROLE PLATFORM SELECTOR */
-            <div className="space-y-6">
-              <div className="text-center space-y-2">
-                <h1 className="text-2xl font-bold text-[#0F2934] font-display">
-                  Select Your Platform Role
-                </h1>
-                <p className="text-xs font-medium text-gray-500">
-                  Choose how you will participate in the HIDI relocation corridor network.
+                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                  Receive pre-screened client inquiries across global corridors under a compliant flat-fee monthly listing.
                 </p>
               </div>
-
-              <div className="space-y-3">
-                {/* OPTION 1: SEEKER */}
-                <button 
-                  onClick={() => {
-                    triggerToast("🟢 Role selected: Job Placement & Visa Seeker");
-                    onAuthComplete('seeker');
-                  }}
-                  className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#107A65] hover:bg-[#107A65]/5 transition-all flex items-start gap-4 group cursor-pointer"
-                >
-                  <div className="w-11 h-11 rounded-xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
-                    <Compass className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0F2934]">Job Placement & Visa Seeker</h3>
-                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                      Copy proven blueprints, get matched with experienced earners from your corridor, and connect with licensed visa lawyers.
-                    </p>
-                  </div>
-                </button>
-
-                {/* OPTION 2: EARNER */}
-                <button 
-                  onClick={() => {
-                    triggerToast("🟢 Role selected: Corridor Earner & Mentor");
-                    onAuthComplete('earner');
-                  }}
-                  className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#0F2934] hover:bg-gray-50 transition-all flex items-start gap-4 group cursor-pointer"
-                >
-                  <div className="w-11 h-11 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
-                    <Award className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner & Mentor</h3>
-                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                      Share your real relocation experience, publish your hiring blueprints, and earn money advising candidates from your home country.
-                    </p>
-                  </div>
-                </button>
-
-                {/* OPTION 3: LEGAL PARTNER */}
-                <button 
-                  onClick={() => {
-                    triggerToast("🟢 Role selected: Licensed Immigration Lawyer / Firm");
-                    onAuthComplete('legal_partner');
-                  }}
-                  className="w-full text-left p-5 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/40 hover:border-emerald-500 hover:bg-emerald-50 transition-all flex items-start gap-4 group cursor-pointer"
-                >
-                  <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
-                    <Scale className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-[#0F2934]">Licensed Immigration Partner</h3>
-                      <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-600 text-white rounded uppercase">Bar Verified</span>
-                    </div>
-                    <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                      Receive pre-screened client inquiries across global corridors under a compliant flat-fee monthly listing.
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
+            </button>
+          </div>
         </div>
       </motion.div>
     </div>
@@ -947,9 +609,8 @@ export function Onboarding() {
 
   if (!role) {
     return (
-      <SignupView 
+      <RoleSelectView
         onAuthComplete={(r) => setRole(r)}
-        onEmailAndIdInit={(e, id) => { setAuthEmail(e); setAuthUid(id); }}
         triggerToast={triggerToast}
       />
     );
