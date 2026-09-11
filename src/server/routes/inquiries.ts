@@ -49,6 +49,7 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
         subject: i.subject,
         message: i.message,
         status: i.status,
+        pipeline_stage: (i as { pipelineStage?: string | null }).pipelineStage || null,
         created_at: i.createdAt,
         updated_at: i.updatedAt,
       })),

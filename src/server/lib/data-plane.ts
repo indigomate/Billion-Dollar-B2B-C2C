@@ -1739,6 +1739,27 @@ export async function createPayoutRequest(opts: {
 
 // ─── Lawyer inquiries ─────────────────────────────────────────────────────────
 
+async function latestPipelineBySeekerIds(seekerIds: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(seekerIds.filter(Boolean))];
+  const map = new Map<string, string>();
+  if (unique.length === 0) return map;
+  const rows = await db
+    .select({
+      seekerId: engagements.seekerId,
+      pipelineStage: engagements.pipelineStage,
+      createdAt: engagements.createdAt,
+    })
+    .from(engagements)
+    .where(inArray(engagements.seekerId, unique))
+    .orderBy(desc(engagements.createdAt));
+  for (const row of rows) {
+    if (!map.has(row.seekerId) && row.pipelineStage) {
+      map.set(row.seekerId, row.pipelineStage);
+    }
+  }
+  return map;
+}
+
 export async function listInquiriesForUser(
   userId: string,
   role: "seeker" | "legal_partner"
@@ -1754,17 +1775,24 @@ export async function listInquiriesForUser(
       .leftJoin(profiles, eq(lawyerInquiries.seekerId, profiles.id))
       .where(or(eq(lawyerInquiries.lawyerId, userId), sql`${lawyerInquiries.lawyerId} IS NULL`))
       .orderBy(desc(lawyerInquiries.createdAt));
+    const stages = await latestPipelineBySeekerIds(rows.map((r) => r.inquiry.seekerId));
     return rows.map((r) => ({
       ...r.inquiry,
       seekerName: r.seekerName,
       seekerEmail: r.seekerEmail,
+      pipelineStage: stages.get(r.inquiry.seekerId) || null,
     }));
   }
-  return db
+  const rows = await db
     .select()
     .from(lawyerInquiries)
     .where(eq(lawyerInquiries.seekerId, userId))
     .orderBy(desc(lawyerInquiries.createdAt));
+  const stages = await latestPipelineBySeekerIds(rows.map((r) => r.seekerId));
+  return rows.map((r) => ({
+    ...r,
+    pipelineStage: stages.get(r.seekerId) || null,
+  }));
 }
 
 export async function createInquiry(opts: {

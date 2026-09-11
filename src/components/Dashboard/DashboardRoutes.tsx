@@ -11,7 +11,7 @@ import { SeekerLibrary } from "./seeker/SeekerLibrary";
 import { BlueprintWorkspace } from "./seeker/BlueprintWorkspace";
 import { SeekerWallet } from "./seeker/SeekerWallet";
 import { SeekerOpportunities } from "./seeker/SeekerOpportunities";
-import { SeekerJourney } from "./seeker/SeekerJourney";
+import { SeekerVault } from "./seeker/SeekerVault";
 import { EarnerOverview } from "./earner/EarnerOverview";
 import { EarnerBlueprints } from "./earner/EarnerBlueprints";
 import { EarnerQueue } from "./earner/EarnerQueue";
@@ -85,19 +85,12 @@ export function DashboardRoutes() {
             </RoleGuard>
           }
         />
-        <Route
-          path="journey"
-          element={
-            <RoleGuard allow={["seeker"]}>
-              <SeekerJourney />
-            </RoleGuard>
-          }
-        />
+        <Route path="journey" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="vault"
           element={
             <RoleGuard allow={["seeker"]}>
-              <SeekerJourney />
+              <SeekerVault />
             </RoleGuard>
           }
         />

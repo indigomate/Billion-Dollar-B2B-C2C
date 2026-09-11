@@ -119,9 +119,9 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
         {
           label: "Track",
           items: [
-            { to: "/dashboard/journey", label: "Career OS", icon: Archive },
             { to: "/dashboard/pipeline", label: "Pipeline", icon: ShieldCheck },
             { to: "/dashboard/library", label: "Workspace", icon: Bookmark },
+            { to: "/dashboard/vault", label: "Vault", icon: Archive },
           ],
         },
         {

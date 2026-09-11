@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Archive,
   ArrowRight,
   Briefcase,
   Compass,
@@ -10,10 +11,12 @@ import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
   PIPELINE_STAGES,
+  completeJourneyMilestone,
   fetchBlueprintMatches,
   fetchCareerJourney,
   fetchEngagementsByRole,
   fetchSpendingSummary,
+  patchCareerJourneyMode,
   type CareerJourneyPayload,
 } from "../../../lib/db-service";
 import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
@@ -24,8 +27,8 @@ import {
   readCorridorFromOnboarding,
 } from "../../../lib/corridor-profile";
 import { computeSeekerNextStep } from "../../../lib/seeker-next-step";
-import { JourneyPhaseStrip } from "./JourneyPhaseStrip";
-import { modeLabel } from "../../../lib/career-journey";
+import { isVaultKind, vaultKindLabel } from "../../../lib/career-journey";
+import { isLegalHandoffStage } from "../../../lib/corridor-loop";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { CountryFlag } from "../../ui/CountryFlag";
@@ -58,6 +61,9 @@ export function SeekerOverview() {
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [jobs, setJobs] = useState<LiveJob[]>([]);
   const [journey, setJourney] = useState<CareerJourneyPayload | null>(null);
+  const [landedRole, setLandedRole] = useState("");
+  const [landedCompany, setLandedCompany] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
 
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
   const unlocked = profile?.unlocked_blueprints || [];
@@ -83,6 +89,10 @@ export function SeekerOverview() {
       setEngagements(engs);
       setJobs(jobRes.jobs || []);
       setJourney(journeyRes);
+      if (journeyRes) {
+        setLandedRole(journeyRes.journey.landedRoleTitle || "");
+        setLandedCompany(journeyRes.journey.landedCompany || "");
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
@@ -120,17 +130,45 @@ export function SeekerOverview() {
     ]
   );
 
+  const onLanded = async () => {
+    setBusy("landed");
+    try {
+      const data = await patchCareerJourneyMode("first_90_days", {
+        landedRoleTitle: landedRole || undefined,
+        landedCompany: landedCompany || undefined,
+      });
+      setJourney(data);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not switch to first 90 days");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onCheckIn = async (id: string) => {
+    setBusy(id);
+    try {
+      const data = await completeJourneyMilestone(id, "Recorded from Home.");
+      setJourney(data);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Check-in failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const nextCheckIn = journey?.journey.mode === "first_90_days"
+    ? journey.resolved.milestones.find((m) => !m.done)
+    : null;
+  const recentVault = (journey?.vault || []).slice(0, 3);
+
   return (
     <div>
       <DataState loading={loading} error={error} onRetry={load}>
         <section className="rounded-[1.75rem] bg-gradient-to-br from-[var(--hidi-slate)] via-[#163845] to-[var(--hidi-teal)] text-white p-6 sm:p-8 mb-6 overflow-hidden relative">
           <div className="absolute -top-16 -right-10 w-56 h-56 rounded-full bg-white/5 pointer-events-none" />
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200/90 mb-2">
-            {journey
-              ? `${journey.resolved.phaseLabel} · ${modeLabel(journey.journey.mode)}`
-              : corridor.hasCorridor
-                ? "Your corridor"
-                : "Welcome to HIDI"}
+            {corridor.hasCorridor ? "Your corridor" : "Welcome to HIDI"}
           </p>
           <h1 className="text-2xl sm:text-4xl font-display tracking-tight leading-tight">
             {corridor.hasCorridor ? (
@@ -148,36 +186,24 @@ export function SeekerOverview() {
           </h1>
           <p className="mt-2 text-sm text-white/75 max-w-2xl leading-relaxed">
             {journey?.journey.mode === "first_90_days"
-              ? `First 90 days at ${journey.journey.landedCompany || "your new team"}. HIDI shifts from hunt mode to internal growth so you do not churn after the offer.`
+              ? `First 90 days at ${journey.journey.landedCompany || "your new team"}. Mentors still coach internally; licensed counsel owns the visa if it is still open.`
               : corridor.visaRoute
-                ? `${corridor.visaRoute}${corridor.track ? ` · ${corridor.track}` : ""}. A 3-month operating system on this corridor — not a pile of disconnected menus.`
-                : "HIDI is a 3-to-6-month career OS: audit, execute, then insure the landing."}
+                ? `${corridor.visaRoute}${corridor.track ? ` · ${corridor.track}` : ""}. Copy a hire, book the earner, then licensed counsel at offer.`
+                : "Jobs, a copied hire, a mentor, then counsel when the offer lands — one corridor loop."}
           </p>
 
           <div className="mt-6 rounded-2xl bg-black/20 border border-white/10 p-5">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300 mb-1.5">
               Do this next
             </p>
-            <h2 className="text-lg sm:text-xl font-display">
-              {journey?.journey.mode === "first_90_days"
-                ? journey.resolved.nextMilestone?.title || "Keep the 90-day loop honest"
-                : nextStep.title}
-            </h2>
-            <p className="mt-1.5 text-sm text-white/75 max-w-xl leading-relaxed">
-              {journey?.journey.mode === "first_90_days"
-                ? journey.resolved.nextMilestone?.body || journey.resolved.phaseBody
-                : nextStep.body}
-            </p>
+            <h2 className="text-lg sm:text-xl font-display">{nextStep.title}</h2>
+            <p className="mt-1.5 text-sm text-white/75 max-w-xl leading-relaxed">{nextStep.body}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
-                to={
-                  journey?.journey.mode === "first_90_days"
-                    ? journey.resolved.nextMilestone?.to || "/dashboard/journey"
-                    : nextStep.to
-                }
+                to={nextStep.to}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-400 text-[var(--hidi-slate)] text-sm font-bold hover:bg-emerald-300"
               >
-                {journey?.journey.mode === "first_90_days" ? "Open Career OS" : nextStep.cta}
+                {nextStep.cta}
                 <ArrowRight className="w-4 h-4" />
               </Link>
               {nextStep.secondaryCta && nextStep.secondaryTo ? (
@@ -192,19 +218,52 @@ export function SeekerOverview() {
           </div>
         </section>
 
-        {journey ? <JourneyPhaseStrip current={journey.resolved.phase} /> : null}
-
-        {journey?.resolved.recommendLanded ? (
-          <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+        {journey?.resolved.recommendLanded && journey.journey.mode !== "first_90_days" ? (
+          <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 space-y-3">
             <p className="text-sm text-emerald-950">
-              Offer on the pipeline — switch the OS to first-90-days so HIDI tracks internal growth, not another hunt.
+              Offer on the pipeline — HIDI can track your first 90 days at the company instead of another hunt.
+              Licensed counsel still owns the visa file.
             </p>
-            <Link
-              to="/dashboard/journey"
-              className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold"
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={landedRole}
+                onChange={(e) => setLandedRole(e.target.value)}
+                placeholder="Role landed"
+                className="rounded-lg border border-emerald-200 px-3 py-2 text-sm bg-white"
+              />
+              <input
+                value={landedCompany}
+                onChange={(e) => setLandedCompany(e.target.value)}
+                placeholder="Company"
+                className="rounded-lg border border-emerald-200 px-3 py-2 text-sm bg-white"
+              />
+              <button
+                type="button"
+                disabled={busy === "landed"}
+                onClick={() => void onLanded()}
+                className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                I landed — first 90 days
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {journey?.journey.mode === "first_90_days" && nextCheckIn ? (
+          <div className="mb-6 rounded-2xl border border-[var(--hidi-border)] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">First 90 days</p>
+              <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-0.5">{nextCheckIn.title}</p>
+              <p className="text-xs text-gray-500 mt-1 max-w-xl">{nextCheckIn.body}</p>
+            </div>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void onCheckIn(nextCheckIn.id)}
+              className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold disabled:opacity-50"
             >
-              Open Career OS
-            </Link>
+              Mark complete
+            </button>
           </div>
         ) : null}
 
@@ -213,6 +272,7 @@ export function SeekerOverview() {
             const currentIdx = PIPELINE_STAGES.indexOf(stage);
             const done = idx < currentIdx;
             const current = item === stage;
+            const legal = isLegalHandoffStage(item);
             return (
               <li
                 key={item}
@@ -226,6 +286,11 @@ export function SeekerOverview() {
               >
                 <p className="text-[10px] font-mono font-bold opacity-70">{String(idx + 1).padStart(2, "0")}</p>
                 <p className="text-xs font-semibold mt-0.5">{pipelineStageShortLabel(item)}</p>
+                {legal ? (
+                  <p className={`text-[9px] mt-1 font-semibold uppercase tracking-wider ${current ? "text-emerald-200" : "text-gray-400"}`}>
+                    Counsel
+                  </p>
+                ) : null}
               </li>
             );
           })}
@@ -358,6 +423,34 @@ export function SeekerOverview() {
           </section>
         </div>
 
+        <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-display inline-flex items-center gap-2">
+              <Archive className="w-4 h-4 text-[var(--hidi-teal)]" />
+              Vault memory
+            </h2>
+            <Link to="/dashboard/vault" className="text-xs font-semibold text-[var(--hidi-teal)]">
+              All artifacts
+            </Link>
+          </div>
+          {recentVault.length === 0 ? (
+            <p className="text-sm text-gray-500">
+              Deep reports, tailored CVs, and applies land here so they survive a stage change.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {recentVault.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-1.5 border-b border-gray-100 last:border-0">
+                  <p className="text-sm font-semibold text-[var(--hidi-slate)] truncate">{item.title}</p>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0">
+                    {isVaultKind(item.kind) ? vaultKindLabel(item.kind) : item.kind}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Plan & tokens</p>
@@ -368,10 +461,8 @@ export function SeekerOverview() {
               {plan.includedTokens.toLocaleString()} tokens / month
             </p>
             <p className="text-xs text-gray-500 mt-1 max-w-lg">
-              {plan.roadmapMonths}-month guided roadmap · {plan.includedTokens.toLocaleString()} tokens / month.
-              {planId === "free"
-                ? ` Starter is ${formatMonthlyPrice(SEEKER_PLANS.starter.priceCents)} for a focused sprint; Pro stretches the OS to 6 months.`
-                : " Artifacts stay in the Career Vault when you change phases."}
+              {plan.roadmapMonths}-month guided corridor · {plan.includedTokens.toLocaleString()} tokens / month
+              for job tools. Artifacts stay in the Vault.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
@@ -382,10 +473,11 @@ export function SeekerOverview() {
               {planId === "free" ? "See plans" : "Manage plan"}
             </Link>
             <Link
-              to="/dashboard/journey"
+              to="/dashboard/vault"
               className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm font-semibold text-gray-700 inline-flex items-center gap-1.5"
             >
-              Career OS
+              <Archive className="w-3.5 h-3.5" />
+              Vault
             </Link>
           </div>
         </div>

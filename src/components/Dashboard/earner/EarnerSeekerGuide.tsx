@@ -14,6 +14,7 @@ import {
   EARNER_STAGE_PLAYBOOK,
   PIPELINE_STAGE_LABELS,
 } from "../../../lib/blueprint-workspace-utils";
+import { corridorLoopLabel, isLegalHandoffStage } from "../../../lib/corridor-loop";
 import {
   EarnerBuyerDetail,
   fetchEarnerBuyerDetail,
@@ -168,10 +169,16 @@ export function EarnerSeekerGuide() {
                   {PIPELINE_STAGE_LABELS[pipelineStage] || pipelineStage.replace(/_/g, " ")}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">
-                  {guidance.length} guidance message{guidance.length === 1 ? "" : "s"} sent
+                  {corridorLoopLabel(pipelineStage)} · {guidance.length} guidance message{guidance.length === 1 ? "" : "s"} sent
                 </p>
               </div>
             </div>
+
+            {isLegalHandoffStage(pipelineStage) ? (
+              <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-950">
+                Offer / visa stage — send the seeker to licensed counsel. You can still review the offer; you do not file the visa.
+              </div>
+            ) : null}
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <div className="space-y-4">

@@ -19,6 +19,9 @@ import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
 import { navigate } from "../../../App";
 import { getApiUrl } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
+import { PIPELINE_STAGE_LABELS } from "../../../lib/blueprint-workspace-utils";
+import { isLegalHandoffStage } from "../../../lib/corridor-loop";
+import { asPipelineStage, readCorridorFromOnboarding } from "../../../lib/corridor-profile";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 import { EngagementReviewModal } from "./EngagementReviewModal";
 
@@ -66,6 +69,8 @@ export function SeekerConsultations() {
   );
 
   const hasPlus = profile?.subscription_status === "plus_subscriber";
+  const corridor = readCorridorFromOnboarding(profile?.onboardingData);
+  const latestStage = asPipelineStage(engagements[0]?.pipeline_stage);
   const insiderPrice = insiderChargeCents / 100;
 
   const selectedEarner = earners.find((e) => e.id === selectedEarnerId);
@@ -110,6 +115,12 @@ export function SeekerConsultations() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
+
+  useEffect(() => {
+    if (!counselCorridor && corridor.hasCorridor) {
+      setCounselCorridor(`${corridor.origin} → ${corridor.destination}`);
+    }
+  }, [corridor.hasCorridor, corridor.origin, corridor.destination, counselCorridor]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -200,7 +211,9 @@ export function SeekerConsultations() {
       await createInquiry({
         message: counselMsg.trim(),
         corridor: counselCorridor || undefined,
-        subject: "Counsel request",
+        subject: isLegalHandoffStage(latestStage)
+          ? `Counsel request · ${PIPELINE_STAGE_LABELS[latestStage]}`
+          : "Counsel request",
         lawyer_id: hasPlus && selectedLawyerId ? selectedLawyerId : undefined,
       });
       setCounselMsg("");
@@ -256,7 +269,7 @@ export function SeekerConsultations() {
     <div>
       <PageHeader
         title="Mentors in your corridor"
-        description="Book a 45-minute call with someone who already made this move. Paid sessions sit in escrow until they show up."
+        description="Book a 45-minute call with someone who already made this move. Earners coach the hunt; licensed counsel files the visa at offer."
       />
 
       <section className="mb-8">
@@ -528,7 +541,9 @@ export function SeekerConsultations() {
           </p>
         ) : null}
         <p className="text-xs text-gray-500 mb-4">
-          Route a compliance question to the legal partner network (separate from earner consultations).
+          {isLegalHandoffStage(latestStage)
+            ? `Pipeline is at ${PIPELINE_STAGE_LABELS[latestStage]}. Earners do not file visas — request counsel now.`
+            : "Earners coach CVs and interviews. Licensed partners file the visa. Request counsel at offer, or sooner for eligibility."}
         </p>
         <form onSubmit={requestCounsel} className="space-y-3">
           <input

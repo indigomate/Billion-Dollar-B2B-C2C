@@ -52,7 +52,7 @@ export function LawyerCorridors() {
     <div>
       <PageHeader
         title="Active corridors"
-        description="Toggle which relocation corridors your firm covers on HIDI."
+        description="Toggle which relocation corridors your firm covers — the same paths seekers and earners run."
         actions={
           <button
             type="button"

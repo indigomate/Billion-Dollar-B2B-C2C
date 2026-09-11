@@ -825,11 +825,14 @@ export async function fetchInquiries(): Promise<{
   inquiries: {
     id: string;
     seeker_id: string;
+    seeker_name?: string | null;
+    seeker_email?: string | null;
     lawyer_id?: string | null;
     corridor?: string | null;
     subject?: string | null;
     message: string;
     status: string;
+    pipeline_stage?: string | null;
     created_at?: string;
   }[];
   open_count: number;

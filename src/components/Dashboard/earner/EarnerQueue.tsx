@@ -63,7 +63,7 @@ export function EarnerQueue() {
     <div>
       <PageHeader
         title="Seeker consultations"
-        description="Manage booked seekers and advance their pipeline stages."
+        description="Advance the same pipeline seekers see on Home. Visa stages belong to licensed counsel — earners do not file."
         actions={
           <Link
             to="/dashboard/seekers"

@@ -1,7 +1,8 @@
 /**
- * 3-month career growth engine. Placement pipeline (engagements.pipeline_stage)
- * stays the 8-step corridor tracker. This module is the time-boxed OS:
- * Audit → Execution → Insurance, plus job-search vs first-90-days mode.
+ * Career journey engine used as Home memory (Vault + first-90-days prompt).
+ * Placement pipeline (engagements.pipeline_stage) stays the 8-step corridor
+ * tracker shared with earners and legal partners. Do not surface this as a
+ * second nav product beside Home.
  */
 
 export const JOURNEY_PHASES = ["audit", "execution", "insurance"] as const;
@@ -250,7 +251,7 @@ export function buildMilestones(facts: JourneyFacts, phase: JourneyPhase): Journ
       title: "Mock interview debrief",
       body: "Voice/video-style drill with a scored debrief saved to the Career Vault.",
       done: done.has("mock_interview"),
-      to: "/dashboard/journey",
+      to: "/dashboard/vault",
       tokenAction: "mock_interview",
     },
     {
@@ -259,7 +260,7 @@ export function buildMilestones(facts: JourneyFacts, phase: JourneyPhase): Journ
       title: "Recruiter targeting brief",
       body: "Hyper-custom outreach map for sponsors and in-house talent teams.",
       done: done.has("recruiter_targeting"),
-      to: "/dashboard/journey",
+      to: "/dashboard/vault",
       tokenAction: "recruiter_targeting",
     },
     {
@@ -276,7 +277,7 @@ export function buildMilestones(facts: JourneyFacts, phase: JourneyPhase): Journ
       title: "Day 30 check-in",
       body: "Manager expectations, 30-day artifacts, internal map.",
       done: done.has("day_30"),
-      to: "/dashboard/journey",
+      to: "/dashboard",
     },
     {
       id: "day_60",
@@ -284,7 +285,7 @@ export function buildMilestones(facts: JourneyFacts, phase: JourneyPhase): Journ
       title: "Day 60 check-in",
       body: "Scope, visibility, and promotion signals.",
       done: done.has("day_60"),
-      to: "/dashboard/journey",
+      to: "/dashboard",
     },
     {
       id: "day_90",
@@ -292,7 +293,7 @@ export function buildMilestones(facts: JourneyFacts, phase: JourneyPhase): Journ
       title: "Day 90 review",
       body: "Internal promotion brief or next corridor loop.",
       done: done.has("day_90"),
-      to: "/dashboard/journey",
+      to: "/dashboard",
     },
     {
       id: "market_refresh",

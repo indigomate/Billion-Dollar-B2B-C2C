@@ -15,10 +15,12 @@ import {
   type LegalMilestone,
   type WorkAuthStatus,
 } from '../../../../lib/legal-pathways';
+import { PIPELINE_STAGE_LABELS } from '../../../../lib/blueprint-workspace-utils';
+import { corridorLoopLabel, isLegalHandoffStage } from '../../../../lib/corridor-loop';
 import type { WorkspaceHook } from './useWorkspace';
 
 export function LegalTab({ ws }: { ws: WorkspaceHook }) {
-  const { workspace, blueprint, blueprintId } = ws;
+  const { workspace, blueprint, blueprintId, pipelineStage } = ws;
   const { profile } = useAuth();
   const [lawyers, setLawyers] = useState<
     Awaited<ReturnType<typeof fetchLegalPartners>>
@@ -109,7 +111,7 @@ export function LegalTab({ ws }: { ws: WorkspaceHook }) {
       const result = await createInquiry({
         message: `${counselMsg.trim()}\n\nWork auth: ${WORK_AUTH_LABELS[workspace.extras.work_auth_status || 'unknown']}\nChecklist progress: ${progress}%\nCompleted: ${checklistSummary || 'none yet'}`,
         corridor,
-        subject: `Counsel request — ${blueprint.title || blueprint.role_title}`,
+        subject: `Counsel request — ${blueprint.title || blueprint.role_title} · ${PIPELINE_STAGE_LABELS[pipelineStage] || pipelineStage}`,
         lawyer_id: hasPlus && selectedLawyerId ? selectedLawyerId : undefined,
         blueprint_id: blueprintId,
       });
@@ -251,6 +253,11 @@ export function LegalTab({ ws }: { ws: WorkspaceHook }) {
         className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 space-y-3"
       >
         <h3 className="text-sm font-semibold">Request licensed counsel</h3>
+        <p className="text-xs text-gray-500">
+          {isLegalHandoffStage(pipelineStage)
+            ? `Pipeline is at ${PIPELINE_STAGE_LABELS[pipelineStage] || pipelineStage} (${corridorLoopLabel(pipelineStage)}). Earners stop here — you need a licensed partner.`
+            : `Still ${PIPELINE_STAGE_LABELS[pipelineStage] || pipelineStage}. You can ask eligibility questions now; the visa file starts at offer.`}
+        </p>
         {!hasPlus ? (
           <p className="text-xs text-gray-500">
             Pathway subscribers can pick a verified lawyer.{' '}

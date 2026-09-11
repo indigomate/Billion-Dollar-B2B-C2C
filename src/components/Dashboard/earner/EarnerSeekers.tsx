@@ -5,6 +5,7 @@ import {
   APPLICATION_STATUS_LABELS,
   PIPELINE_STAGE_LABELS,
 } from "../../../lib/blueprint-workspace-utils";
+import { corridorLoopLabel, sortEarnerBuyersByAttention } from "../../../lib/corridor-loop";
 import {
   EarnerBuyerSummary,
   fetchEarnerBuyers,
@@ -34,7 +35,7 @@ export function EarnerSeekers() {
     setError(null);
     try {
       const data = await fetchEarnerBuyers();
-      setBuyers(data.buyers);
+      setBuyers(sortEarnerBuyersByAttention(data.buyers));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load buyers");
     } finally {
@@ -59,7 +60,7 @@ export function EarnerSeekers() {
     <div>
       <PageHeader
         title="Blueprint buyers"
-        description="Guide seekers step-by-step through their corridor journey after they unlock your blueprint."
+        description="Same 8-stage corridor as seeker Home. You coach the hunt; licensed counsel takes offer and visa."
       />
 
       <DataState
@@ -97,6 +98,9 @@ export function EarnerSeekers() {
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
                       {PIPELINE_STAGE_LABELS[b.pipeline_stage] || b.pipeline_stage.replace(/_/g, " ")}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-50 text-slate-600">
+                      {corridorLoopLabel(b.pipeline_stage)}
                     </span>
                     {b.guidance_count > 0 ? (
                       <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
