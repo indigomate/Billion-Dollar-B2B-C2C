@@ -1700,3 +1700,96 @@ export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {
     return dateB - dateA;
   });
 }
+
+export type CareerJourneyPayload = {
+  journey: {
+    id: string;
+    mode: "job_search" | "first_90_days";
+    phase: "audit" | "execution" | "insurance";
+    startedAt: string | null;
+    landedAt: string | null;
+    landedRoleTitle: string | null;
+    landedCompany: string | null;
+    marketValueScore: number;
+    originCountry: string | null;
+    destinationCountry: string | null;
+  };
+  resolved: {
+    phase: "audit" | "execution" | "insurance";
+    mode: "job_search" | "first_90_days";
+    day: number;
+    week: number;
+    phaseLabel: string;
+    phaseBody: string;
+    recommendLanded: boolean;
+    milestones: {
+      id: string;
+      phase: string;
+      title: string;
+      body: string;
+      done: boolean;
+      to?: string;
+      tokenAction?: string;
+    }[];
+    nextMilestone: { id: string; title: string; body: string; to?: string } | null;
+  };
+  vault: {
+    id: string;
+    kind: string;
+    title: string;
+    body: string;
+    tokenCost: number;
+    createdAt: string | null;
+  }[];
+};
+
+export async function fetchCareerJourney(): Promise<CareerJourneyPayload> {
+  const res = await fetch(getApiUrl("/api/journey"), { headers: await requireAuthHeaders(false) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load journey");
+  return data;
+}
+
+export async function patchCareerJourneyMode(
+  mode: "job_search" | "first_90_days",
+  extras?: { landedRoleTitle?: string; landedCompany?: string }
+): Promise<CareerJourneyPayload> {
+  const res = await fetch(getApiUrl("/api/journey"), {
+    method: "PATCH",
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ mode, ...extras }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to update journey");
+  return data;
+}
+
+export async function completeJourneyMilestone(id: string, notes?: string): Promise<CareerJourneyPayload> {
+  const res = await fetch(getApiUrl(`/api/journey/milestones/${id}`), {
+    method: "POST",
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ notes }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to save milestone");
+  return data;
+}
+
+export async function runJourneyAction(
+  action: "mock-interview" | "recruiter-targeting",
+  body?: Record<string, string>
+): Promise<{ artifact: { id: string; title: string; body: string }; tokenCost: number; spendable?: number }> {
+  const res = await fetch(getApiUrl(`/api/journey/actions/${action}`), {
+    method: "POST",
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 402) {
+    const err = new Error(String(data.message || data.error || "This action needs more tokens this period."));
+    (err as Error & { status: number }).status = 402;
+    throw err;
+  }
+  if (!res.ok) throw new Error(data.error || "Journey action failed");
+  return data;
+}

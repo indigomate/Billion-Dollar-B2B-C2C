@@ -10,6 +10,7 @@ describe("mobileMoreGroups", () => {
       assert.equal(leftover.includes(path), false, `${path} should not repeat in More`);
     }
     assert.ok(leftover.includes("/dashboard"));
+    assert.ok(leftover.includes("/dashboard/journey"));
     assert.ok(leftover.includes("/dashboard/wallet"));
     assert.ok(leftover.includes("/admin/waitlist"));
   });

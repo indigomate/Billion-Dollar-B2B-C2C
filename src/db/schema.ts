@@ -467,6 +467,60 @@ export const earnerPayoutLedger = pgTable(
   ]
 );
 
+export const careerJourneys = pgTable(
+  "career_journeys",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    seekerId: text("seeker_id")
+      .references(() => profiles.id)
+      .notNull(),
+    /** job_search | first_90_days */
+    mode: text("mode").notNull().default("job_search"),
+    /** audit | execution | insurance — recomputed on read, persisted for UI */
+    phase: text("phase").notNull().default("audit"),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    phaseStartedAt: timestamp("phase_started_at", { withTimezone: true }).defaultNow().notNull(),
+    landedAt: timestamp("landed_at", { withTimezone: true }),
+    landedRoleTitle: text("landed_role_title"),
+    landedCompany: text("landed_company"),
+    marketValueScore: integer("market_value_score"),
+    completedMilestones: text("completed_milestones").array().default([]),
+    originCountry: text("origin_country"),
+    destinationCountry: text("destination_country"),
+    status: text("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("career_journeys_seeker_uidx").on(t.seekerId),
+    index("career_journeys_seeker_id_idx").on(t.seekerId),
+  ]
+);
+
+export const careerVaultArtifacts = pgTable(
+  "career_vault_artifacts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    seekerId: text("seeker_id")
+      .references(() => profiles.id)
+      .notNull(),
+    journeyId: uuid("journey_id").references(() => careerJourneys.id),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    sourceType: text("source_type"),
+    sourceId: text("source_id"),
+    tokenCost: integer("token_cost").notNull().default(0),
+    metadata: jsonb("metadata").default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index("career_vault_seeker_id_idx").on(t.seekerId),
+    index("career_vault_journey_id_idx").on(t.journeyId),
+    index("career_vault_created_at_idx").on(t.createdAt),
+  ]
+);
+
 export const notifications = pgTable(
   'notifications',
   {

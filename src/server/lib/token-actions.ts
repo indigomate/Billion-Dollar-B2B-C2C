@@ -5,7 +5,9 @@ export type TokenActionId =
   | "tailored_cv"
   | "application_package"
   | "job_deep_match"
-  | "job_apply";
+  | "job_apply"
+  | "mock_interview"
+  | "recruiter_targeting";
 
 type TokenPackId = keyof typeof pricingTokens.token_packs;
 

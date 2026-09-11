@@ -8,6 +8,7 @@ import dotenv from "dotenv";
 
 import authRouter from "./src/server/routes/auth";
 import hidijobsRouter from "./src/server/routes/hidijobs";
+import journeyRouter from "./src/server/routes/journey";
 import billingRouter from "./src/server/routes/billing";
 import accountRouter from "./src/server/routes/account";
 import marketplaceRouter from "./src/server/routes/marketplace";
@@ -181,6 +182,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/jobs", hidijobsRouter);
+app.use("/api/journey", journeyRouter);
 app.use("/api/gemini", hidijobsRouter);
 app.use("/api/waitlist", authRouter);
 app.use("/api/auth", authRouter);

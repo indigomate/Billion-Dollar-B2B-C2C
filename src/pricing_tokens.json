@@ -54,6 +54,16 @@
       "tokens": 100,
       "label": "Apply via HIDI",
       "description": "Track application in your HIDI pipeline."
+    },
+    "mock_interview": {
+      "tokens": 80,
+      "label": "Mock interview debrief",
+      "description": "Voice/video-style interview drill with a scored debrief saved to the Career Vault."
+    },
+    "recruiter_targeting": {
+      "tokens": 60,
+      "label": "Recruiter targeting brief",
+      "description": "Hyper-custom sponsor and in-house recruiter map for one corridor."
     }
   }
 }

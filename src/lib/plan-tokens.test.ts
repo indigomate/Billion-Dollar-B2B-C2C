@@ -34,6 +34,8 @@ describe("plan token grants", () => {
     assert.equal(SEEKER_PLANS.pro.includedBlueprintUnlocks, 3);
     assert.equal(SEEKER_PLANS.premium.includedBlueprintUnlocks, 8);
     assert.equal(getActionCost("blueprint_unlock"), 600);
+    assert.equal(getActionCost("mock_interview"), 80);
+    assert.equal(getActionCost("recruiter_targeting"), 60);
   });
 });
 

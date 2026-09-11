@@ -54,10 +54,10 @@ export function Pricing() {
         {/* Header Section */}
         <div className="text-center mb-12">
           <h2 className="text-3xl md:text-5xl font-semibold text-[#0F2934] tracking-tight font-display">
-            Transparent pricing structure for every role.
+            A guided 3-to-6-month transformation — not a generic software fee.
           </h2>
           <p className="text-base text-gray-500 font-normal mt-3 max-w-xl mx-auto leading-relaxed">
-            No hidden fees, no surprise subscriptions, and full compliance with international legal ethics. Select your role to view exact pricing.
+            Audit the corridor, execute a compounding sprint, then keep Career Insurance after you land. Tokens meter the high-value AI actions inside the roadmap.
           </p>
 
           {/* Role Navigation Tabs */}
@@ -105,7 +105,7 @@ export function Pricing() {
               {seekerTiers.map((tier, index) => {
                 const isFeatured = Boolean(tier.featured);
                 const formattedPrice = formatUsdFromCents(tier.priceCents);
-                const billingBadge = "Monthly";
+                const billingBadge = `${tier.roadmapMonths}-month roadmap`;
 
                 return (
                   <motion.div 

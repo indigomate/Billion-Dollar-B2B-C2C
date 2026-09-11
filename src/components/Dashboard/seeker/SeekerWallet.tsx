@@ -133,13 +133,15 @@ export function SeekerWallet() {
     { id: "tailored_cv", label: pricingTokens.token_actions.tailored_cv.label, tokens: pricingTokens.token_actions.tailored_cv.tokens },
     { id: "application_package", label: pricingTokens.token_actions.application_package.label, tokens: pricingTokens.token_actions.application_package.tokens },
     { id: "job_apply", label: pricingTokens.token_actions.job_apply.label, tokens: pricingTokens.token_actions.job_apply.tokens },
+    { id: "mock_interview", label: pricingTokens.token_actions.mock_interview.label, tokens: pricingTokens.token_actions.mock_interview.tokens },
+    { id: "recruiter_targeting", label: pricingTokens.token_actions.recruiter_targeting.label, tokens: pricingTokens.token_actions.recruiter_targeting.tokens },
   ] as const;
 
   return (
     <div>
       <PageHeader
         title="Plan & tokens"
-        description="Your subscription grants tokens each billing period for job reports, CVs, and applies. Blueprints use a separate unlock allotment — or Stripe at the member price."
+        description="A 3-to-6-month guided roadmap. Your plan grants tokens each period for job reports, CVs, applies, mock interviews, and recruiter briefs. Blueprints use a separate unlock allotment."
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
@@ -166,7 +168,9 @@ export function SeekerWallet() {
                 {current.name}
                 {current.priceCents === 0 ? "" : ` · ${formatMonthlyPrice(current.priceCents)}`}
               </h2>
-              <p className="text-sm text-gray-600 mt-1">{describeTokenGrant(planId)} for job tools</p>
+              <p className="text-sm text-gray-600 mt-1">
+                {current.roadmapMonths}-month transformation · {describeTokenGrant(planId)}
+              </p>
             </div>
             <Link
               to="/dashboard/opportunities"
@@ -189,7 +193,7 @@ export function SeekerWallet() {
         <section className="mb-8 rounded-2xl border border-[var(--hidi-border)] bg-[#F7F8F8] p-5">
           <h2 className="text-lg font-display mb-1">What tokens buy</h2>
           <p className="text-xs text-gray-500 mb-4">
-            These costs stay the same on every plan. Your grant is how many you can run this month.
+            These costs stay the same on every plan. Your grant is how many you can run this month. Mock interviews and recruiter briefs are Phase 2 execution tools.
           </p>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {actions.map((action) => (

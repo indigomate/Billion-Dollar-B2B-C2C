@@ -18,6 +18,7 @@ import {
 } from "../lib/job-intelligence";
 import { debitTokens, buildUpgradePayload, InsufficientTokensError } from "../lib/token-spend";
 import { getActionCost } from "../lib/token-actions";
+import { saveVaultArtifact } from "../lib/career-journey-store";
 import { compareJobsByMatch } from "../../lib/job-feed";
 
 const router = Router();
@@ -188,6 +189,27 @@ router.post("/:id/insights", authenticateToken, async (req: AuthenticatedRequest
       throw err;
     }
 
+    await saveVaultArtifact({
+      seekerId: uid,
+      kind: "deep_report",
+      title: `Deep report · ${job.title}`,
+      body: [
+        `Match ${report.matchScore}%`,
+        "",
+        "Insights",
+        ...report.insights.map((i) => `• ${i}`),
+        "",
+        "Gaps",
+        ...report.gaps.map((g) => `• ${g}`),
+        "",
+        "CV tips",
+        ...report.cvTips.map((c) => `• ${c}`),
+      ].join("\n"),
+      sourceType: "job",
+      sourceId: job.id,
+      tokenCost: getActionCost("job_deep_match"),
+    }).catch((err) => console.warn("[JOURNEY] vault deep report failed", err));
+
     res.json({ ...report, tokenCost: getActionCost("job_deep_match") });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Insights failed" });
@@ -228,9 +250,19 @@ router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequ
     const prompt = buildTailoredCvPrompt(seekerProfile, job);
     if (!process.env.GEMINI_API_KEY) {
       const report = scoreJobForSeeker(seekerProfile, job);
+      const cvTips = report.cvTips;
+      await saveVaultArtifact({
+        seekerId: uid,
+        kind: "tailored_cv",
+        title: `Tailored CV · ${job.title}`,
+        body: cvTips.join("\n"),
+        sourceType: "job",
+        sourceId: job.id,
+        tokenCost: getActionCost("tailored_cv"),
+      }).catch((err) => console.warn("[JOURNEY] vault cv failed", err));
       return res.json({
         mode: "rules",
-        cvTips: report.cvTips,
+        cvTips,
         gaps: report.gaps,
       });
     }
@@ -244,6 +276,15 @@ router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequ
     if (result.mode === "queued") {
       return res.status(202).json({ status: "queued", jobId: result.jobId });
     }
+    await saveVaultArtifact({
+      seekerId: uid,
+      kind: "tailored_cv",
+      title: `Tailored CV · ${job.title}`,
+      body: result.text || "",
+      sourceType: "job",
+      sourceId: job.id,
+      tokenCost: getActionCost("tailored_cv"),
+    }).catch((err) => console.warn("[JOURNEY] vault cv failed", err));
     res.json({ text: result.text, jobId: result.jobId });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Tailored CV failed" });
@@ -295,6 +336,16 @@ router.post("/:id/apply", authenticateToken, async (req: AuthenticatedRequest, r
           .where(and(eq(jobApplications.seekerId, uid), eq(jobApplications.jobId, job.id)))
           .limit(1)
       )[0];
+
+    await saveVaultArtifact({
+      seekerId: uid,
+      kind: "application",
+      title: `Application · ${job.title}`,
+      body: `Tracked apply for ${job.title} at ${job.company || "Company"}. Complete submission on the employer site.`,
+      sourceType: "job",
+      sourceId: job.id,
+      tokenCost: getActionCost("job_apply"),
+    }).catch((err) => console.warn("[JOURNEY] vault apply failed", err));
 
     res.status(201).json({
       application: existing,

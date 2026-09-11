@@ -74,5 +74,7 @@ describe("catalog quotes", () => {
     assert.equal(SEEKER_PLANS.premium.includedTokens, 3000);
     assert.equal(SEEKER_PLANS.pro.tokenExempt, false);
     assert.equal(SEEKER_PLANS.premium.tokenExempt, false);
+    assert.equal(SEEKER_PLANS.free.roadmapMonths, 3);
+    assert.equal(SEEKER_PLANS.pro.roadmapMonths, 6);
   });
 });

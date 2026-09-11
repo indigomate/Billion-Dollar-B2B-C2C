@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  Bookmark,
   Briefcase,
   Compass,
   Users,
@@ -12,8 +11,10 @@ import {
   Engagement,
   PIPELINE_STAGES,
   fetchBlueprintMatches,
+  fetchCareerJourney,
   fetchEngagementsByRole,
   fetchSpendingSummary,
+  type CareerJourneyPayload,
 } from "../../../lib/db-service";
 import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
 import {
@@ -23,6 +24,8 @@ import {
   readCorridorFromOnboarding,
 } from "../../../lib/corridor-profile";
 import { computeSeekerNextStep } from "../../../lib/seeker-next-step";
+import { JourneyPhaseStrip } from "./JourneyPhaseStrip";
+import { modeLabel } from "../../../lib/career-journey";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { CountryFlag } from "../../ui/CountryFlag";
@@ -54,6 +57,7 @@ export function SeekerOverview() {
   >([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [jobs, setJobs] = useState<LiveJob[]>([]);
+  const [journey, setJourney] = useState<CareerJourneyPayload | null>(null);
 
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
   const unlocked = profile?.unlocked_blueprints || [];
@@ -64,7 +68,7 @@ export function SeekerOverview() {
     setLoading(true);
     setError(null);
     try {
-      const [spending, matchRes, engs, jobRes] = await Promise.all([
+      const [spending, matchRes, engs, jobRes, journeyRes] = await Promise.all([
         fetchSpendingSummary(),
         fetchBlueprintMatches(4),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
@@ -72,11 +76,13 @@ export function SeekerOverview() {
           location: corridor.destination || undefined,
           limit: 6,
         }).catch(() => ({ jobs: [] as LiveJob[] })),
+        fetchCareerJourney().catch(() => null),
       ]);
       setSummary(spending);
       setMatches(matchRes.matches || []);
       setEngagements(engs);
       setJobs(jobRes.jobs || []);
+      setJourney(journeyRes);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
@@ -120,7 +126,11 @@ export function SeekerOverview() {
         <section className="rounded-[1.75rem] bg-gradient-to-br from-[var(--hidi-slate)] via-[#163845] to-[var(--hidi-teal)] text-white p-6 sm:p-8 mb-6 overflow-hidden relative">
           <div className="absolute -top-16 -right-10 w-56 h-56 rounded-full bg-white/5 pointer-events-none" />
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200/90 mb-2">
-            {corridor.hasCorridor ? "Your corridor" : "Welcome to HIDI"}
+            {journey
+              ? `${journey.resolved.phaseLabel} · ${modeLabel(journey.journey.mode)}`
+              : corridor.hasCorridor
+                ? "Your corridor"
+                : "Welcome to HIDI"}
           </p>
           <h1 className="text-2xl sm:text-4xl font-display tracking-tight leading-tight">
             {corridor.hasCorridor ? (
@@ -137,23 +147,37 @@ export function SeekerOverview() {
             )}
           </h1>
           <p className="mt-2 text-sm text-white/75 max-w-2xl leading-relaxed">
-            {corridor.visaRoute
-              ? `${corridor.visaRoute}${corridor.track ? ` · ${corridor.track}` : ""}. Jobs, blueprints, and mentors all sit on this one route — not a pile of disconnected menus.`
-              : "HIDI is built around one corridor at a time: find the job, copy a hire, talk to a mentor."}
+            {journey?.journey.mode === "first_90_days"
+              ? `First 90 days at ${journey.journey.landedCompany || "your new team"}. HIDI shifts from hunt mode to internal growth so you do not churn after the offer.`
+              : corridor.visaRoute
+                ? `${corridor.visaRoute}${corridor.track ? ` · ${corridor.track}` : ""}. A 3-month operating system on this corridor — not a pile of disconnected menus.`
+                : "HIDI is a 3-to-6-month career OS: audit, execute, then insure the landing."}
           </p>
 
           <div className="mt-6 rounded-2xl bg-black/20 border border-white/10 p-5">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300 mb-1.5">
               Do this next
             </p>
-            <h2 className="text-lg sm:text-xl font-display">{nextStep.title}</h2>
-            <p className="mt-1.5 text-sm text-white/75 max-w-xl leading-relaxed">{nextStep.body}</p>
+            <h2 className="text-lg sm:text-xl font-display">
+              {journey?.journey.mode === "first_90_days"
+                ? journey.resolved.nextMilestone?.title || "Keep the 90-day loop honest"
+                : nextStep.title}
+            </h2>
+            <p className="mt-1.5 text-sm text-white/75 max-w-xl leading-relaxed">
+              {journey?.journey.mode === "first_90_days"
+                ? journey.resolved.nextMilestone?.body || journey.resolved.phaseBody
+                : nextStep.body}
+            </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
-                to={nextStep.to}
+                to={
+                  journey?.journey.mode === "first_90_days"
+                    ? journey.resolved.nextMilestone?.to || "/dashboard/journey"
+                    : nextStep.to
+                }
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-400 text-[var(--hidi-slate)] text-sm font-bold hover:bg-emerald-300"
               >
-                {nextStep.cta}
+                {journey?.journey.mode === "first_90_days" ? "Open Career OS" : nextStep.cta}
                 <ArrowRight className="w-4 h-4" />
               </Link>
               {nextStep.secondaryCta && nextStep.secondaryTo ? (
@@ -167,6 +191,22 @@ export function SeekerOverview() {
             </div>
           </div>
         </section>
+
+        {journey ? <JourneyPhaseStrip current={journey.resolved.phase} /> : null}
+
+        {journey?.resolved.recommendLanded ? (
+          <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-emerald-950">
+              Offer on the pipeline — switch the OS to first-90-days so HIDI tracks internal growth, not another hunt.
+            </p>
+            <Link
+              to="/dashboard/journey"
+              className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold"
+            >
+              Open Career OS
+            </Link>
+          </div>
+        ) : null}
 
         <ol className="flex gap-2 overflow-x-auto pb-2 mb-6 -mx-1 px-1">
           {PIPELINE_STAGES.map((item, idx) => {
@@ -328,9 +368,10 @@ export function SeekerOverview() {
               {plan.includedTokens.toLocaleString()} tokens / month
             </p>
             <p className="text-xs text-gray-500 mt-1 max-w-lg">
+              {plan.roadmapMonths}-month guided roadmap · {plan.includedTokens.toLocaleString()} tokens / month.
               {planId === "free"
-                ? `Free includes one working job loop each month. Starter is ${formatMonthlyPrice(SEEKER_PLANS.starter.priceCents)} for a focused hunt; Pro adds 3 blueprint unlocks.`
-                : `${plan.includedTokens.toLocaleString()} tokens and ${plan.includedBlueprintUnlocks} blueprint unlocks this period. Manage them in Plan & tokens.`}
+                ? ` Starter is ${formatMonthlyPrice(SEEKER_PLANS.starter.priceCents)} for a focused sprint; Pro stretches the OS to 6 months.`
+                : " Artifacts stay in the Career Vault when you change phases."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
@@ -341,11 +382,10 @@ export function SeekerOverview() {
               {planId === "free" ? "See plans" : "Manage plan"}
             </Link>
             <Link
-              to="/dashboard/library"
+              to="/dashboard/journey"
               className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm font-semibold text-gray-700 inline-flex items-center gap-1.5"
             >
-              <Bookmark className="w-4 h-4" />
-              Workspace
+              Career OS
             </Link>
           </div>
         </div>
