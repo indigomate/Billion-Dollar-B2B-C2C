@@ -8,6 +8,9 @@ import { enforceRateLimit } from '../../lib/rateLimiter';
 import { getApiUrl } from '../../lib/api-config';
 import { isAdminEmail } from '../../lib/admin';
 import { HidiLogo } from "../ui/HidiLogo";
+import { GoogleMark } from "./GoogleMark";
+import { destinationAfterProfile, friendlyAuthError, postAuthPath } from "../../lib/auth-flow";
+import { signInWithGoogle } from "../../lib/auth-google";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -273,17 +276,48 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       setAuthPending(false);
       console.error(err);
       const code = String(err?.code || "");
-      const friendly =
-        code === "auth/invalid-credential" || code === "auth/wrong-password"
+      const friendly = friendlyAuthError(err) || (
+        code === "auth/invalid-credential"
           ? "Invalid email or password."
-          : code === "auth/user-not-found"
-            ? "No account found for this email. Sign up first or check the address."
-            : code === "auth/too-many-requests"
-              ? "Too many attempts. Wait a minute and try again."
-              : code === "auth/operation-not-allowed"
-                ? "Email/password sign-in is disabled for this app. Contact support."
-                : err.message || "Credential authentication failed";
+          : err instanceof Error ? err.message : "Credential authentication failed"
+      );
       setLoginError(friendly);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setLoginError("");
+    try {
+      enforceRateLimit("auth_attempt", 5, 60 * 1000);
+    } catch (limitErr: unknown) {
+      setLoginError(limitErr instanceof Error ? limitErr.message : "Too many attempts.");
+      return;
+    }
+    setAuthPending(true);
+    try {
+      const result = await signInWithGoogle();
+      if (!result?.user) return;
+      localStorage.removeItem("hidi_api_token");
+      localStorage.removeItem("hidi_mock_user");
+      const token = await result.user.getIdToken();
+      let profileData: { isFirstTimeOnboarding?: boolean; role?: string } | null = null;
+      try {
+        const res = await fetch(getApiUrl("/api/account/me"), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) profileData = await res.json();
+      } catch {
+        /* new user */
+      }
+      const dest = destinationAfterProfile(profileData);
+      const next =
+        dest.to === "/dashboard" ? dest : { to: "/onboarding" as const, role: dest.role || role };
+      onClose();
+      setAuthPending(false);
+      navigate(postAuthPath(next));
+    } catch (err: unknown) {
+      setAuthPending(false);
+      setLoginError(friendlyAuthError(err));
     }
   };
 
@@ -440,6 +474,14 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                       Create account
                     </button>
                   </form>
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogle()}
+                    className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 hover:border-gray-300 py-3 rounded-xl font-semibold text-sm text-[#3c4043] transition-all"
+                  >
+                    <GoogleMark className="w-5 h-5 shrink-0" />
+                    Sign up with Google
+                  </button>
                   <div className="text-center">
                     <button 
                       onClick={() => setMode('login')}
@@ -572,6 +614,15 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
                       Secure Entry
                     </button>
                   </form>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogle()}
+                    className="mt-4 w-full flex items-center justify-center gap-3 bg-white border border-gray-200 hover:border-gray-300 py-3 rounded-xl font-semibold text-sm text-[#3c4043] transition-all"
+                  >
+                    <GoogleMark className="w-5 h-5 shrink-0" />
+                    Continue with Google
+                  </button>
 
                   <div className="mt-8 text-center">
                     <p className="text-sm font-medium text-gray-500">

@@ -2,7 +2,9 @@ import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
   signInWithPopup as fbSignInWithPopup, 
-  GoogleAuthProvider as fbGoogleAuthProvider, 
+  GoogleAuthProvider as fbGoogleAuthProvider,
+  signInWithRedirect as fbSignInWithRedirect,
+  getRedirectResult as fbGetRedirectResult,
   signOut as fbSignOut, 
   onAuthStateChanged as fbOnAuthStateChanged,
   createUserWithEmailAndPassword as fbCreateUserWithEmailAndPassword,
@@ -81,7 +83,9 @@ export {
 // Re-export standard Auth functions and classes
 export { 
   fbSignInWithPopup as signInWithPopup, 
-  fbGoogleAuthProvider as GoogleAuthProvider, 
+  fbGoogleAuthProvider as GoogleAuthProvider,
+  fbSignInWithRedirect as signInWithRedirect,
+  fbGetRedirectResult as getRedirectResult,
   fbSignOut as signOut, 
   fbOnAuthStateChanged as onAuthStateChanged,
   fbCreateUserWithEmailAndPassword as createUserWithEmailAndPassword,

@@ -32,7 +32,7 @@ import { BlueprintsHub } from "./components/seo/BlueprintsHub";
 import { BlueprintPublicPage } from "./components/seo/BlueprintPublicPage";
 import { BlogIndex } from "./components/seo/BlogIndex";
 import { BlogArticle } from "./components/seo/BlogArticle";
-import { AuthModal } from "./components/Auth/AuthModal";
+import { AuthScreen } from "./components/Auth/AuthScreen";
 
 import { useAuth } from "./hooks/useAuth";
 import { syncPendingWaitlist } from "./lib/db-service";
@@ -92,21 +92,12 @@ function LandingPage() {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/, "");
 
-  // If user is already signed in and landing on home or auth routes, route them to their workspace
-  if (isReady && user) {
-    if (path === "" || path === "/" || path === "/login" || path === "/signup" || path === "/auth") {
-      const destination = (profile && profile.isFirstTimeOnboarding === false) ? "/dashboard" : "/onboarding";
-      return <Navigate to={destination} replace />;
-    }
+  if (isReady && user && (path === "" || path === "/")) {
+    const destination = profile && profile.isFirstTimeOnboarding === false ? "/dashboard" : "/onboarding";
+    return <Navigate to={destination} replace />;
   }
 
-  const isAuthModalOpen = path === "/auth" || path === "/signup" || path === "/login";
-  const initialAuthMode = path === "/signup" ? "signup" : "login";
   const searchParams = new URLSearchParams(location.search);
-  const roleParam = searchParams.get("role");
-  const initialRole =
-    roleParam === "earner" || roleParam === "legal_partner" ? roleParam : "seeker";
-  // Persist pathway configurator picks for onboarding prefill
   if (typeof window !== "undefined") {
     const origin = searchParams.get("origin");
     const destination = searchParams.get("destination");
@@ -143,12 +134,6 @@ function LandingPage() {
           <Pricing />
         </main>
         <Footer />
-        <AuthModal 
-          isOpen={isAuthModalOpen} 
-          onClose={() => navigate("/")} 
-          initialMode={initialAuthMode}
-          initialRole={initialRole}
-        />
       </div>
     </SmoothScroll>
   );
@@ -180,7 +165,16 @@ function ProtectedDashboardGuard({ children }: { children: React.ReactNode }) {
 
 // Protected route guard for Onboarding
 function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, isReady } = useAuth();
+
+  if (!isReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F8F9FA] text-gray-500">
+        <Loader2 className="w-7 h-7 animate-spin" />
+        <p className="text-xs font-semibold uppercase tracking-wider">Loading…</p>
+      </div>
+    );
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -313,9 +307,9 @@ export default function App() {
         {/* Public Landing & Auth Modal routes */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/pricing" element={<LandingPage />} />
-        <Route path="/login" element={<LandingPage />} />
-        <Route path="/signup" element={<LandingPage />} />
-        <Route path="/auth" element={<LandingPage />} />
+        <Route path="/login" element={<AuthScreen />} />
+        <Route path="/signup" element={<AuthScreen />} />
+        <Route path="/auth" element={<Navigate to="/login" replace />} />
         <Route path="/blueprints" element={<BlueprintsHub />} />
         <Route path="/blueprints/:slug" element={<BlueprintPublicPage />} />
         <Route path="/blog" element={<BlogIndex />} />
