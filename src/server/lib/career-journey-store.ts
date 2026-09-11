@@ -252,7 +252,3 @@ export async function buildJourneyPayload(seekerId: string) {
     vault,
   };
 }
-
-export function assertPhase(value: string | null | undefined) {
-  return isJourneyPhase(value);
-}
