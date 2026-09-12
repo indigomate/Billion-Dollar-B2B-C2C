@@ -6,7 +6,7 @@ import {
   fetchMyBlueprints,
   uploadBlueprint,
 } from "../../../lib/db-service";
-import { getApiUrl } from "../../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { requireBearerHeaders } from "../../../lib/auth-token";
 import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
@@ -62,7 +62,7 @@ export function EarnerBlueprints() {
       let binary = "";
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
       const dataBase64 = btoa(binary);
-      const res = await fetch(getApiUrl("/api/uploads"), {
+      const res = await hidiFetch(getApiUrl("/api/uploads"), {
         method: "POST",
         headers: await requireBearerHeaders(),
         body: JSON.stringify({

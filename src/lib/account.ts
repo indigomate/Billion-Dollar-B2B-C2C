@@ -1,4 +1,4 @@
-import { getApiUrl } from './api-config';
+import { getApiUrl, hidiFetch } from './api-config';
 import { requireBearerHeaders } from './auth-token';
 
 export interface LiveJob {
@@ -72,7 +72,7 @@ export async function fetchLiveJobs(params?: {
   if (params?.remote) sp.set('remote', params.remote);
   if (params?.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString();
-  const res = await fetch(getApiUrl(`/api/jobs${qs ? `?${qs}` : ''}`), {
+  const res = await hidiFetch(getApiUrl(`/api/jobs${qs ? `?${qs}` : ''}`), {
     headers: await authHeaders(),
   });
   const data = await res.json();
@@ -81,7 +81,7 @@ export async function fetchLiveJobs(params?: {
 }
 
 export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceReport> {
-  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/insights`), {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/insights`), {
     method: 'POST',
     headers: await authHeaders(),
   });
@@ -91,7 +91,7 @@ export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceRe
 }
 
 export async function requestTailoredCv(jobId: string): Promise<{ text?: string; cvTips?: string[] }> {
-  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/tailored-cv`), {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/tailored-cv`), {
     method: 'POST',
     headers: await authHeaders(),
   });
@@ -101,7 +101,7 @@ export async function requestTailoredCv(jobId: string): Promise<{ text?: string;
 }
 
 export async function applyToJob(jobId: string): Promise<{ message?: string; applyUrl?: string }> {
-  const res = await fetch(getApiUrl(`/api/jobs/${jobId}/apply`), {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/apply`), {
     method: 'POST',
     headers: await authHeaders(),
   });
@@ -111,7 +111,7 @@ export async function applyToJob(jobId: string): Promise<{ message?: string; app
 }
 
 export async function exportAccountData(): Promise<Record<string, unknown>> {
-  const res = await fetch(getApiUrl('/api/account/export'), {
+  const res = await hidiFetch(getApiUrl('/api/account/export'), {
     headers: await authHeaders(),
   });
   const data = await res.json();
@@ -120,7 +120,7 @@ export async function exportAccountData(): Promise<Record<string, unknown>> {
 }
 
 export async function deleteAccount(confirmation: string): Promise<void> {
-  const res = await fetch(getApiUrl('/api/account/delete'), {
+  const res = await hidiFetch(getApiUrl('/api/account/delete'), {
     method: 'POST',
     headers: await authHeaders(),
     body: JSON.stringify({ confirmation }),

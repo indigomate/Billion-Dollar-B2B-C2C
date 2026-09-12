@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { navigate } from '../../App';
 import { auth } from '../../lib/supabaseClient';
-import { getApiUrl } from '../../lib/api-config';
+import { getApiUrl, hidiFetch } from '../../lib/api-config';
 import { getBearerToken } from '../../lib/auth-token';
 import { 
   ChevronRight, 
@@ -582,7 +582,7 @@ export function Onboarding() {
       try {
         const token = await getBearerToken();
         if (token) {
-          await fetch(getApiUrl('/api/account/me'), {
+          await hidiFetch(getApiUrl('/api/account/me'), {
             method: 'PATCH',
             headers: {
               Authorization: `Bearer ${token}`,

@@ -1,5 +1,5 @@
 import type { PlaybookSection, ProgressBreakdown, WorkspaceTabId } from './workspace-types';
-import { getApiUrl } from './api-config';
+import { getApiUrl, hidiFetch } from './api-config';
 import { authBearerHeaders, requireBearerHeaders } from './auth-token';
 
 export interface Profile {
@@ -258,7 +258,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage = 'Operati
 
 export async function fetchProfile(uid: string): Promise<Profile | null> {
   try {
-    const res = await fetch(getApiUrl('/api/account/me'), { headers: await requireAuthHeaders(false) });
+    const res = await hidiFetch(getApiUrl('/api/account/me'), { headers: await requireAuthHeaders(false) });
     if (!res.ok) return null;
     const data = await res.json();
     if (data.uid && data.uid !== uid) return null;
@@ -280,7 +280,7 @@ export async function fetchProfile(uid: string): Promise<Profile | null> {
 }
 
 export async function saveProfile(profile: Profile): Promise<void> {
-  const res = await fetch(getApiUrl('/api/account/me'), {
+  const res = await hidiFetch(getApiUrl('/api/account/me'), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -297,7 +297,7 @@ export async function saveProfile(profile: Profile): Promise<void> {
 
 export async function fetchAllActiveBlueprints(): Promise<IntakeBlueprint[]> {
   try {
-    const res = await fetch(getApiUrl('/api/marketplace/blueprints?limit=100'));
+    const res = await hidiFetch(getApiUrl('/api/marketplace/blueprints?limit=100'));
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.blueprints) ? data.blueprints : [];
@@ -308,7 +308,7 @@ export async function fetchAllActiveBlueprints(): Promise<IntakeBlueprint[]> {
 }
 
 export async function fetchBlueprintDetail(blueprintId: string): Promise<BlueprintDetail | null> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return null;
@@ -316,7 +316,7 @@ export async function fetchBlueprintDetail(blueprintId: string): Promise<Bluepri
 }
 
 export async function fetchBlueprintWorkspace(blueprintId: string): Promise<BlueprintWorkspaceData | null> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) {
@@ -328,7 +328,7 @@ export async function fetchBlueprintWorkspace(blueprintId: string): Promise<Blue
 }
 
 export async function fetchBlueprintContext(blueprintId: string): Promise<BlueprintContext | null> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/context`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/context`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) {
@@ -339,7 +339,7 @@ export async function fetchBlueprintContext(blueprintId: string): Promise<Bluepr
 }
 
 export async function fetchWorkspaceSummaries(): Promise<WorkspaceSummary[]> {
-  const res = await fetch(getApiUrl('/api/marketplace/workspaces/summary'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/workspaces/summary'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
@@ -355,7 +355,7 @@ export async function updateBlueprintWorkspace(
     }
   >
 ): Promise<BlueprintWorkspaceData> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(patch),
@@ -381,7 +381,7 @@ export async function askBlueprintAi(
   message?: string,
   cvDraft?: string
 ): Promise<{ text: string; workspace: BlueprintWorkspaceData; provider?: string }> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/ai`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/ai`), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ action, message, cv_draft: cvDraft }),
@@ -436,7 +436,7 @@ export async function fetchEarnerBuyers(): Promise<{
   buyers: EarnerBuyerSummary[];
   pipeline_stages: string[];
 }> {
-  const res = await fetch(getApiUrl('/api/marketplace/earner/buyers'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earner/buyers'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) {
@@ -468,7 +468,7 @@ export async function pushEarnerGuidance(opts: {
   pipeline_stage?: string;
   checklist_item?: string;
 }): Promise<{ guidance: EarnerGuidanceItem; workspace: BlueprintWorkspaceData }> {
-  const res = await fetch(getApiUrl('/api/marketplace/earner/guidance'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earner/guidance'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(opts),
@@ -488,7 +488,7 @@ export async function uploadBlueprint(
     industry_track?: string;
   }
 ): Promise<string> {
-  const res = await fetch(getApiUrl('/api/marketplace/blueprints'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/blueprints'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -512,7 +512,7 @@ export async function uploadBlueprint(
 
 export async function fetchEngagementsByRole(userId: string, role: 'seeker' | 'earner'): Promise<Engagement[]> {
   try {
-    const res = await fetch(getApiUrl(`/api/marketplace/engagements?role=${role}&limit=100`), {
+    const res = await hidiFetch(getApiUrl(`/api/marketplace/engagements?role=${role}&limit=100`), {
       headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
@@ -532,7 +532,7 @@ export async function recordEngagement(payload: {
   payment_method?: 'wallet' | 'none';
   amount_cents?: number;
 }): Promise<Engagement> {
-  const res = await fetch(getApiUrl('/api/marketplace/engagements'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/engagements'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
@@ -550,7 +550,7 @@ export async function startConsultationCheckout(payload: {
   booking_type?: string;
   sandbox?: boolean;
 }): Promise<{ checkoutUrl?: string; mode?: string; engagement_id?: string }> {
-  const res = await fetch(getApiUrl('/api/marketplace/engagements/checkout'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/engagements/checkout'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
@@ -564,7 +564,7 @@ export async function advanceEngagementPipeline(
   engagementId: string,
   pipeline_stage: PipelineStage
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ pipeline_stage }),
@@ -580,7 +580,7 @@ export async function submitEngagementReview(
   stars: number,
   feedback?: string
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -601,7 +601,7 @@ export async function updateMilestoneAndFeedback(
   feedback?: string | null,
   pipeline_stage?: string
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -617,7 +617,7 @@ export async function updateMilestoneAndFeedback(
 }
 
 export async function fetchMyBlueprints(): Promise<IntakeBlueprint[]> {
-  const res = await fetch(getApiUrl('/api/marketplace/blueprints?mine=1&limit=100'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/blueprints?mine=1&limit=100'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) {
@@ -629,7 +629,7 @@ export async function fetchMyBlueprints(): Promise<IntakeBlueprint[]> {
 }
 
 export async function archiveMyBlueprint(blueprintId: string): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/archive`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/archive`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
   });
@@ -638,7 +638,7 @@ export async function archiveMyBlueprint(blueprintId: string): Promise<void> {
 
 export async function fetchSavedBlueprints(): Promise<{ blueprint_id: string; created_at?: string }[]> {
   try {
-    const res = await fetch(getApiUrl('/api/marketplace/saved'), {
+    const res = await hidiFetch(getApiUrl('/api/marketplace/saved'), {
       headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
@@ -650,7 +650,7 @@ export async function fetchSavedBlueprints(): Promise<{ blueprint_id: string; cr
 }
 
 export async function saveBlueprintBookmark(blueprintId: string): Promise<void> {
-  const res = await fetch(getApiUrl('/api/marketplace/saved'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/saved'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ blueprint_id: blueprintId }),
@@ -659,7 +659,7 @@ export async function saveBlueprintBookmark(blueprintId: string): Promise<void> 
 }
 
 export async function unsaveBlueprintBookmark(blueprintId: string): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/marketplace/saved/${blueprintId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/saved/${blueprintId}`), {
     method: 'DELETE',
     headers: await requireAuthHeaders(false),
   });
@@ -668,7 +668,7 @@ export async function unsaveBlueprintBookmark(blueprintId: string): Promise<void
 
 export async function fetchEntitlements(): Promise<{ blueprint_id: string; created_at?: string }[]> {
   try {
-    const res = await fetch(getApiUrl('/api/marketplace/entitlements'), {
+    const res = await hidiFetch(getApiUrl('/api/marketplace/entitlements'), {
       headers: await requireAuthHeaders(false),
     });
     if (!res.ok) return [];
@@ -690,7 +690,7 @@ export async function topUpWallet(
   mode?: string;
   checkoutUrl?: string;
 }> {
-  const res = await fetch(getApiUrl('/api/wallet/topup'), {
+  const res = await hidiFetch(getApiUrl('/api/wallet/topup'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ pack, sandbox: opts?.sandbox === true }),
@@ -707,7 +707,7 @@ export async function purchaseWithWallet(opts: {
   blueprintTitle?: string;
   earnerId?: string;
 }): Promise<{ ok: boolean; balance_tokens?: number; blueprintId: string }> {
-  const res = await fetch(getApiUrl('/api/wallet/purchase'), {
+  const res = await hidiFetch(getApiUrl('/api/wallet/purchase'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(opts),
@@ -736,7 +736,7 @@ export async function fetchWallet(): Promise<{
   insider_sessions_included?: number;
   insider_sessions_remaining?: number;
 }> {
-  const res = await fetch(getApiUrl('/api/wallet'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/wallet'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load wallet');
   return res.json();
 }
@@ -752,7 +752,7 @@ export async function fetchWalletLedger(): Promise<
     reference_type?: string;
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/wallet/ledger'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/wallet/ledger'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load ledger');
   const data = await res.json();
   return Array.isArray(data.entries) ? data.entries : [];
@@ -765,7 +765,7 @@ export async function fetchEarningsSummary(): Promise<{
   platform_fee_cents: number;
   sales_count: number;
 }> {
-  const res = await fetch(getApiUrl('/api/marketplace/earnings'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earnings'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load earnings');
@@ -781,7 +781,7 @@ export async function fetchSpendingSummary(): Promise<{
   active_pipeline_count: number;
   saved_count: number;
 }> {
-  const res = await fetch(getApiUrl('/api/marketplace/spending'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/spending'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load spending summary');
@@ -795,7 +795,7 @@ export async function fetchPayoutSummary(): Promise<{
   pending_payout_cents: number;
   available: number;
 }> {
-  const res = await fetch(getApiUrl('/api/payouts/summary'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/payouts/summary'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load payout summary');
   return res.json();
 }
@@ -803,14 +803,14 @@ export async function fetchPayoutSummary(): Promise<{
 export async function fetchPayouts(): Promise<
   { id: string; amount_cents: number; amount: number; status: string; created_at?: string }[]
 > {
-  const res = await fetch(getApiUrl('/api/payouts'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/payouts'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load payouts');
   const data = await res.json();
   return Array.isArray(data.payouts) ? data.payouts : [];
 }
 
 export async function requestPayout(amountCents: number, notes?: string): Promise<void> {
-  const res = await fetch(getApiUrl('/api/payouts/request'), {
+  const res = await hidiFetch(getApiUrl('/api/payouts/request'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ amount_cents: amountCents, notes }),
@@ -834,7 +834,7 @@ export async function fetchInquiries(): Promise<{
   }[];
   open_count: number;
 }> {
-  const res = await fetch(getApiUrl('/api/inquiries'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/inquiries'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load inquiries');
   return res.json();
 }
@@ -846,7 +846,7 @@ export async function createInquiry(payload: {
   lawyer_id?: string;
   blueprint_id?: string;
 }): Promise<{ id: string }> {
-  const res = await fetch(getApiUrl('/api/inquiries'), {
+  const res = await hidiFetch(getApiUrl('/api/inquiries'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
@@ -867,7 +867,7 @@ export async function fetchLegalPartners(corridor?: string): Promise<
   }[]
 > {
   const q = corridor ? `?corridor=${encodeURIComponent(corridor)}` : '';
-  const res = await fetch(getApiUrl(`/api/inquiries/lawyers${q}`), {
+  const res = await hidiFetch(getApiUrl(`/api/inquiries/lawyers${q}`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load legal partners');
@@ -885,7 +885,7 @@ export async function startProductCheckout(opts: {
   cancelUrl?: string;
 }): Promise<{ checkoutUrl?: string | null; url?: string; mode?: string; sessionId?: string }> {
   const token = await requireAuthHeaders();
-  const res = await fetch(getApiUrl('/api/billing/checkout'), {
+  const res = await hidiFetch(getApiUrl('/api/billing/checkout'), {
     method: 'POST',
     headers: token,
     body: JSON.stringify(opts),
@@ -895,7 +895,7 @@ export async function startProductCheckout(opts: {
     return body;
   }
   if (body.mode === 'sandbox' && !body.checkoutUrl && !body.url) {
-    const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+    const sandboxRes = await hidiFetch(getApiUrl('/api/billing/confirm-sandbox'), {
       method: 'POST',
       headers: token,
       body: JSON.stringify({
@@ -921,7 +921,7 @@ export async function updateInquiryStatus(
   id: string,
   status: 'open' | 'accepted' | 'declined' | 'closed'
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/inquiries/${id}`), {
+  const res = await hidiFetch(getApiUrl(`/api/inquiries/${id}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ status }),
@@ -941,7 +941,7 @@ export async function fetchVerification(): Promise<{
   profile_verified?: boolean;
   badge_visible?: boolean;
 }> {
-  const res = await fetch(getApiUrl('/api/verification'), { headers: await requireAuthHeaders(false) });
+  const res = await hidiFetch(getApiUrl('/api/verification'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load verification');
   return res.json();
 }
@@ -952,7 +952,7 @@ export async function submitVerification(payload: {
   calendly_url?: string;
   bio?: string;
 }): Promise<void> {
-  const res = await fetch(getApiUrl('/api/verification'), {
+  const res = await hidiFetch(getApiUrl('/api/verification'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(payload),
@@ -971,7 +971,7 @@ export async function fetchBillingQuote(item: 'blueprint' | 'insider_session'): 
   };
   plan_id: string;
 }> {
-  const res = await fetch(getApiUrl(`/api/billing/quote?item=${item}`), {
+  const res = await hidiFetch(getApiUrl(`/api/billing/quote?item=${item}`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load price quote');
@@ -986,7 +986,7 @@ export async function fetchBillingStatus(): Promise<{
   [key: string]: unknown;
 }> {
   try {
-    const res = await fetch(getApiUrl('/api/billing/status'));
+    const res = await hidiFetch(getApiUrl('/api/billing/status'));
     if (!res.ok) return { sandbox: true };
     const data = await res.json();
     const stripe = Boolean(data?.providers?.stripe?.configured);
@@ -1016,7 +1016,7 @@ export async function fetchEarners(): Promise<
     scheduling_url?: string | null;
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/marketplace/earners'), {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earners'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
@@ -1037,7 +1037,7 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
   }[];
   recommendations?: string[];
 }> {
-  const res = await fetch(getApiUrl('/api/jobs/match'), {
+  const res = await hidiFetch(getApiUrl('/api/jobs/match'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ limit }),
@@ -1047,7 +1047,7 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
 }
 
 export async function startConnectOnboarding(): Promise<{ url: string }> {
-  const res = await fetch(getApiUrl('/api/payouts/connect/onboard'), {
+  const res = await hidiFetch(getApiUrl('/api/payouts/connect/onboard'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
   });
@@ -1066,7 +1066,7 @@ export async function fetchConversations(): Promise<
     other_user: { id: string; full_name: string; role: string };
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/chat/conversations'), {
+  const res = await hidiFetch(getApiUrl('/api/chat/conversations'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load conversations');
@@ -1079,7 +1079,7 @@ export async function startConversation(
   subject?: string,
   opts?: { blueprintId?: string; contextLabel?: string }
 ): Promise<{ id: string; blueprint_id?: string | null }> {
-  const res = await fetch(getApiUrl('/api/chat/conversations'), {
+  const res = await hidiFetch(getApiUrl('/api/chat/conversations'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -1100,7 +1100,7 @@ export async function uploadSeekerDocument(opts: {
   dataBase64: string;
   purpose?: string;
 }): Promise<{ url: string; provider: string }> {
-  const res = await fetch(getApiUrl('/api/uploads'), {
+  const res = await hidiFetch(getApiUrl('/api/uploads'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -1137,7 +1137,7 @@ export async function exportWorkspaceFromServer(
 export async function fetchMessages(
   conversationId: string
 ): Promise<{ id: string; sender_id: string; body: string; created_at?: string; mine: boolean }[]> {
-  const res = await fetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
+  const res = await hidiFetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load messages');
@@ -1146,7 +1146,7 @@ export async function fetchMessages(
 }
 
 export async function sendMessage(conversationId: string, body: string): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
+  const res = await hidiFetch(getApiUrl(`/api/chat/conversations/${conversationId}/messages`), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ body }),
@@ -1166,7 +1166,7 @@ export async function fetchAdminPendingPayouts(): Promise<
     stripe_connect_account_id?: string | null;
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/payouts/admin/pending'), {
+  const res = await hidiFetch(getApiUrl('/api/payouts/admin/pending'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
@@ -1186,7 +1186,7 @@ export async function fetchAdminPayoutHistory(): Promise<
     stripe_connect_account_id?: string | null;
   }[]
 > {
-  const res = await fetch(getApiUrl('/api/admin/payouts/history'), {
+  const res = await hidiFetch(getApiUrl('/api/admin/payouts/history'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
@@ -1217,7 +1217,7 @@ export interface AdminOverviewStats {
 }
 
 export async function fetchAdminOverview(): Promise<AdminOverviewStats> {
-  const res = await fetch(getApiUrl('/api/admin/overview'), {
+  const res = await hidiFetch(getApiUrl('/api/admin/overview'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load admin overview');
@@ -1238,7 +1238,7 @@ export interface AdminSaleRow {
 
 export async function fetchAdminSales(product?: string): Promise<AdminSaleRow[]> {
   const q = product ? `?product=${encodeURIComponent(product)}` : '';
-  const res = await fetch(getApiUrl(`/api/admin/sales${q}`), {
+  const res = await hidiFetch(getApiUrl(`/api/admin/sales${q}`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load sales');
@@ -1258,7 +1258,7 @@ export interface AdminSubscriptionRow {
 }
 
 export async function fetchAdminSubscriptions(): Promise<AdminSubscriptionRow[]> {
-  const res = await fetch(getApiUrl('/api/admin/subscriptions'), {
+  const res = await hidiFetch(getApiUrl('/api/admin/subscriptions'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load subscriptions');
@@ -1271,7 +1271,7 @@ export async function adminUpdateSubscription(
   status: 'free' | 'plus_subscriber' | string,
   plan?: string
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/admin/subscriptions/${userId}`), {
+  const res = await hidiFetch(getApiUrl(`/api/admin/subscriptions/${userId}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ status, plan }),
@@ -1286,7 +1286,7 @@ export async function adminSetCoreEarner(
   userId: string,
   opts: { isCoreEarner: boolean; monthlyGuaranteeAmountCents?: number | null }
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/admin/earners/${userId}/core`), {
+  const res = await hidiFetch(getApiUrl(`/api/admin/earners/${userId}/core`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
@@ -1315,7 +1315,7 @@ export interface AdminUserRow {
 }
 
 export async function fetchAdminUsers(q = ''): Promise<AdminUserRow[]> {
-  const res = await fetch(getApiUrl(`/api/admin/users?q=${encodeURIComponent(q)}`), {
+  const res = await hidiFetch(getApiUrl(`/api/admin/users?q=${encodeURIComponent(q)}`), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to search users');
@@ -1342,7 +1342,7 @@ export interface AdminEngagementRow {
 }
 
 export async function fetchAdminEngagements(): Promise<AdminEngagementRow[]> {
-  const res = await fetch(getApiUrl('/api/admin/engagements'), {
+  const res = await hidiFetch(getApiUrl('/api/admin/engagements'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) throw new Error('Failed to load engagements');
@@ -1354,7 +1354,7 @@ export async function createInsiderSessionCheckout(opts: {
   earnerId: string;
   schedulingUrl?: string;
 }): Promise<{ checkoutUrl: string | null; mode: string; engagementId?: string }> {
-  const res = await fetch(getApiUrl('/api/billing/insider-session'), {
+  const res = await hidiFetch(getApiUrl('/api/billing/insider-session'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(opts),
@@ -1367,7 +1367,7 @@ export async function createInsiderSessionCheckout(opts: {
 }
 
 export async function cancelPathwaySubscription(): Promise<void> {
-  const res = await fetch(getApiUrl('/api/billing/cancel-subscription'), {
+  const res = await hidiFetch(getApiUrl('/api/billing/cancel-subscription'), {
     method: 'POST',
     headers: await requireAuthHeaders(),
   });
@@ -1381,7 +1381,7 @@ export async function startPathwaySubscriptionCheckout(
   planId: string = 'pro'
 ): Promise<{ checkoutUrl: string | null; url?: string; mode: string }> {
   const headers = await requireAuthHeaders();
-  const res = await fetch(getApiUrl('/api/billing/checkout'), {
+  const res = await hidiFetch(getApiUrl('/api/billing/checkout'), {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -1392,7 +1392,7 @@ export async function startPathwaySubscriptionCheckout(
   });
   const body = await res.json().catch(() => ({}));
   if (body.mode === 'sandbox' && !body.checkoutUrl && !body.url) {
-    const sandboxRes = await fetch(getApiUrl('/api/billing/confirm-sandbox'), {
+    const sandboxRes = await hidiFetch(getApiUrl('/api/billing/confirm-sandbox'), {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -1416,7 +1416,7 @@ export async function adminUpdatePayout(
   status: string,
   opts?: { notes?: string; force_transfer?: boolean }
 ): Promise<void> {
-  const res = await fetch(getApiUrl(`/api/payouts/admin/${id}`), {
+  const res = await hidiFetch(getApiUrl(`/api/payouts/admin/${id}`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify({ status, ...opts }),
@@ -1485,7 +1485,7 @@ export async function syncPendingWaitlist(): Promise<void> {
       if (entry.syncedToDb && entry.emailSent) continue;
       try {
         const response = await withTimeout(
-          fetch(getApiUrl('/api/waitlist/join'), {
+          hidiFetch(getApiUrl('/api/waitlist/join'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1530,7 +1530,7 @@ const BASE_EARNERS = 142;
 
 export async function getWaitlistCounts(): Promise<{ seekerCount: number; earnerCount: number }> {
   try {
-    const res = await fetch(getApiUrl('/api/waitlist/counts'));
+    const res = await hidiFetch(getApiUrl('/api/waitlist/counts'));
     if (res.ok) {
       const data = await res.json();
       let seekerCount = Number(data.seekerCount) || BASE_SEEKERS;
@@ -1602,7 +1602,7 @@ export async function joinWaitlist(entry: WaitlistEntry): Promise<void> {
   addJoinedWaitlistEntry(fullEntry);
 
   try {
-    const response = await fetch(getApiUrl('/api/waitlist/join'), {
+    const response = await hidiFetch(getApiUrl('/api/waitlist/join'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1646,7 +1646,7 @@ export async function getWaitlistEntries(): Promise<WaitlistEntry[]> {
   const entriesMap = new Map<string, WaitlistEntry>();
 
   try {
-    const res = await fetch(getApiUrl('/api/waitlist/entries'), {
+    const res = await hidiFetch(getApiUrl('/api/waitlist/entries'), {
       headers: await requireAuthHeaders(false),
     });
     if (!res.ok) {

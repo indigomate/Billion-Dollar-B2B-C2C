@@ -180,6 +180,13 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Render health checks hit `/` — only claim it when this process is API-only.
+if (API_ONLY) {
+  app.get("/", (_req, res) => {
+    res.json({ status: "ok", service: "hidi-api", time: new Date().toISOString() });
+  });
+}
+
 app.use("/api/jobs", hidijobsRouter);
 app.use("/api/gemini", hidijobsRouter);
 app.use("/api/waitlist", authRouter);
@@ -245,13 +252,6 @@ function sendInjectedHtml(res: express.Response, html: string, pathname: string)
 }
 
 async function startServer() {
-  try {
-    await ensureSchemaPatches();
-  } catch (err) {
-    console.error("[SCHEMA] Failed to apply patches — continuing boot:", err);
-  }
-  startJobWorker();
-
   const distPath = path.join(process.cwd(), "dist");
   const isProduction = process.env.NODE_ENV === "production";
 
@@ -304,9 +304,23 @@ async function startServer() {
     });
   }
 
+  // Bind PORT before schema/DB work so Render health checks succeed and
+  // the dashboard is not stuck behind a hung migration.
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`[HIDI SECURE CORE] Server running on http://localhost:${PORT} (apiOnly=${API_ONLY})`);
   });
+
+  try {
+    await Promise.race([
+      ensureSchemaPatches(),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("schema patches timed out after 20s")), 20_000);
+      }),
+    ]);
+  } catch (err) {
+    console.error("[SCHEMA] Failed to apply patches — continuing boot:", err);
+  }
+  startJobWorker();
 }
 
 startServer();

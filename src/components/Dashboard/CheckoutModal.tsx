@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, Lock, ShieldCheck, Sparkles, X } from "lucide-react";
 import { CATALOG_ITEMS, formatUsdFromCents } from "../../config/pricing";
-import { getApiUrl } from "../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../lib/api-config";
 import { fetchBillingQuote, startProductCheckout } from "../../lib/db-service";
 import { PLAN_PAGE_PATH } from "../../lib/plan-tokens";
 import { Link } from "react-router-dom";
@@ -37,7 +37,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    fetch(getApiUrl("/api/billing/status"))
+    hidiFetch(getApiUrl("/api/billing/status"))
       .then((r) => r.json())
       .then((data) => {
         const stripe = Boolean(data?.providers?.stripe?.configured);

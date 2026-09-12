@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { getApiUrl } from "../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../lib/api-config";
 import { requireBearerHeaders } from "../../lib/auth-token";
 import { DataState, EmptyState, PageHeader } from "./shell/ui";
 
@@ -33,7 +33,7 @@ export function AdminVerificationDashboard({ embedded = false }: { embedded?: bo
         statusFilter === "pending"
           ? "/api/verification/admin/pending"
           : "/api/verification/admin/all";
-      const res = await fetch(getApiUrl(path), {
+      const res = await hidiFetch(getApiUrl(path), {
         headers: await requireBearerHeaders(false),
       });
       if (!res.ok) throw new Error("Failed to load verifications");
@@ -53,7 +53,7 @@ export function AdminVerificationDashboard({ embedded = false }: { embedded?: bo
   const review = async (id: string, status: "approved" | "rejected") => {
     setBusyId(id);
     try {
-      const res = await fetch(getApiUrl(`/api/verification/admin/${id}`), {
+      const res = await hidiFetch(getApiUrl(`/api/verification/admin/${id}`), {
         method: "PATCH",
         headers: await requireBearerHeaders(),
         body: JSON.stringify({

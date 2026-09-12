@@ -7,7 +7,7 @@ import {
 import { getWaitlistEntries, WaitlistEntry, getDbDiagnostics, DbConnectionDiagnostics } from "../../lib/db-service";
 import { useAuth } from "../../hooks/useAuth";
 import { navigate } from "../../App";
-import { getApiUrl } from "../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
 import { requireBearerHeaders } from "../../lib/auth-token";
 import { HidiLogo } from "../ui/HidiLogo";
@@ -34,7 +34,7 @@ export function AdminWaitlistDashboard({ embedded = false }: { embedded?: boolea
 
   const fetchEmailLogs = async () => {
     try {
-      const res = await fetch(getApiUrl("/api/waitlist/welcome-logs"), {
+      const res = await hidiFetch(getApiUrl("/api/waitlist/welcome-logs"), {
         headers: await requireBearerHeaders(false),
       });
       if (res.ok) {
@@ -49,7 +49,7 @@ export function AdminWaitlistDashboard({ embedded = false }: { embedded?: boolea
   const handleClearEmailLogs = async () => {
     if (window.confirm("Are you sure you want to clear all backend welcome email dispatch logs?")) {
       try {
-        const res = await fetch(getApiUrl("/api/waitlist/clear-logs"), { 
+        const res = await hidiFetch(getApiUrl("/api/waitlist/clear-logs"), { 
           method: "POST",
           headers: await requireBearerHeaders(false),
         });
@@ -533,7 +533,7 @@ export function AdminWaitlistDashboard({ embedded = false }: { embedded?: boolea
                         <button
                           onClick={async () => {
                             try {
-                              const res = await fetch(getApiUrl("/api/waitlist/invite"), {
+                              const res = await hidiFetch(getApiUrl("/api/waitlist/invite"), {
                                 method: "POST",
                                 headers: await requireBearerHeaders(),
                                 body: JSON.stringify({
