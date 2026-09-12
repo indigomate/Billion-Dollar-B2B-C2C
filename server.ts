@@ -22,6 +22,7 @@ import { createApiRateLimiter } from "./src/server/lib/rate-limit";
 import adminRouter from "./src/server/routes/admin";
 import internalCronRouter from "./src/server/routes/internal-cron";
 import { ensureSchemaPatches } from "./src/server/lib/ensure-schema";
+import { runMigrations } from "./src/db/migrate";
 import seoRouter from "./src/server/routes/seo";
 import { resolveSeoForPath, sitemapEntries } from "./src/seo/catalog";
 import { buildSitemapXml, injectSeoHtml } from "./src/seo/inject-html";
@@ -187,6 +188,10 @@ if (API_ONLY) {
   });
 }
 
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", service: "hidi-api", time: new Date().toISOString() });
+});
+
 app.use("/api/jobs", hidijobsRouter);
 app.use("/api/gemini", hidijobsRouter);
 app.use("/api/waitlist", authRouter);
@@ -310,6 +315,15 @@ async function startServer() {
     console.log(`[HIDI SECURE CORE] Server running on http://localhost:${PORT} (apiOnly=${API_ONLY})`);
   });
 
+  void finishBoot();
+}
+
+async function finishBoot() {
+  try {
+    await runMigrations();
+  } catch (err) {
+    console.error("[MIGRATION] continuing without completed migrate:", err);
+  }
   try {
     await Promise.race([
       ensureSchemaPatches(),

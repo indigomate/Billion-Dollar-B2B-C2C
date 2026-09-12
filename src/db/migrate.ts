@@ -7,7 +7,9 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-async function runMigrations() {
+const MIGRATE_TIMEOUT_MS = 25_000;
+
+export async function runMigrations(): Promise<void> {
   const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/hidi_db';
   console.log('[MIGRATION] Starting database migrations check...');
 
@@ -22,7 +24,6 @@ async function runMigrations() {
 
   const sql = postgres(connectionString, { max: 1, connect_timeout: 10, idle_timeout: 20 });
   const db = drizzle(sql);
-  const MIGRATE_TIMEOUT_MS = 25_000;
 
   try {
     console.log(`[MIGRATION] Checking folder: ${migrationsFolder}`);
@@ -33,13 +34,30 @@ async function runMigrations() {
       }),
     ]);
     console.log('[MIGRATION] Database migrations applied successfully.');
-  } catch (error: any) {
-    console.error('[MIGRATION ERROR] Failed to apply database migrations:', error?.message || error);
-    // Do not fail the process — the API must still bind PORT.
-    process.exitCode = 0;
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[MIGRATION ERROR] Failed to apply database migrations:', message);
   } finally {
-    await sql.end({ timeout: 5 });
+    try {
+      await Promise.race([
+        sql.end({ timeout: 5 }),
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 6_000);
+        }),
+      ]);
+    } catch (endErr) {
+      console.warn('[MIGRATION] sql.end failed:', endErr);
+    }
   }
 }
 
-runMigrations();
+const invokedAsCli = /migrate\.(ts|js|cjs|mjs)$/.test(process.argv[1] || '');
+if (invokedAsCli) {
+  runMigrations()
+    .then(() => process.exit(0))
+    .catch((error: unknown) => {
+      console.error('[MIGRATION ERROR]', error);
+      // Keep the API start chain alive even if CLI migrate fails.
+      process.exit(0);
+    });
+}

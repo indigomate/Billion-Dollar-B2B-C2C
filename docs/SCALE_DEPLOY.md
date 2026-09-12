@@ -33,4 +33,4 @@ BullMQ workers and Redis rate-limit store start inside the API process when `RED
 
 ## Migrations
 
-`npm start` / `start:api` run `db:migrate` first. Migration `0001_scale_data_plane` expands waitlist and adds marketplace tables.
+`npm start` / `start:api` bind PORT immediately, then run `db:migrate` and schema patches in the background so Render health checks and dashboard fetches are not blocked. Migration `0001_scale_data_plane` expands waitlist and adds marketplace tables. `npm run db:migrate` remains available as a manual CLI.
