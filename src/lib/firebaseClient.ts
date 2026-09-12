@@ -51,17 +51,6 @@ try {
 
 export const auth = getAuth(app);
 
-async function testConnection() {
-  try {
-    await fbGetDocFromServer(fbDoc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error("Please check your Firebase configuration.");
-    }
-  }
-}
-testConnection();
-
 // Re-export standard Firestore functions
 export { 
   fbDoc as doc, 

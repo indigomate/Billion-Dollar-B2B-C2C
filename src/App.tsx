@@ -9,8 +9,6 @@ import {
 } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Loader2 } from "lucide-react";
-import { HidiLogo } from "./components/ui/HidiLogo";
-
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { PartnerLogos } from "./components/PartnerLogos";
@@ -243,7 +241,7 @@ function NotFoundPage() {
 }
 
 export default function App() {
-  const { isReady, isAuthPending } = useAuth();
+  const { isAuthPending } = useAuth();
 
   useEffect(() => {
     // Attempt initial waitlist sync on mount
@@ -272,30 +270,6 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
     };
   }, []);
-
-  if (!isReady) {
-    return (
-      <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 font-sans relative">
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none" />
-        <div className="flex flex-col items-center space-y-6 relative z-10 text-center">
-          <div className="animate-pulse">
-            <HidiLogo size="lg" />
-          </div>
-          <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Securing Enterprise Connection...</p>
-          <div className="w-36 h-1 bg-gray-200 rounded-full overflow-hidden relative">
-            <div className="absolute top-0 left-0 h-full w-1/2 bg-gray-900 rounded-full animate-[loading-bar_1.2s_infinite_ease-in-out]" />
-          </div>
-        </div>
-        <style>{`
-          @keyframes loading-bar {
-            0% { left: -50%; width: 30%; }
-            50% { left: 25%; width: 50%; }
-            100% { left: 120%; width: 30%; }
-          }
-        `}</style>
-      </div>
-    );
-  }
 
   return (
     <BrowserRouter>
@@ -392,18 +366,15 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-gray-950/60 backdrop-blur-md z-[999] flex flex-col items-center justify-center p-6"
+            className="fixed inset-0 bg-gray-950/50 backdrop-blur-sm z-[999] flex flex-col items-center justify-center p-6"
             id="global-auth-loader"
           >
-            <div className="flex flex-col items-center space-y-6 text-center max-w-sm animate-fade-in">
-              <div className="relative flex items-center justify-center">
-                <div className="w-16 h-16 rounded-full border-4 border-gray-800 border-t-[#1ABC9C] animate-spin" />
-                <Loader2 className="absolute w-6 h-6 text-white animate-pulse" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-white font-bold tracking-wider text-sm uppercase">Securing Connection</h3>
-                <p className="text-gray-400 text-xs font-medium leading-relaxed">
-                  Verifying credentials and establishing a secure session with Firebase Auth...
+            <div className="flex flex-col items-center space-y-4 text-center max-w-xs">
+              <Loader2 className="w-8 h-8 text-white animate-spin" />
+              <div className="space-y-1">
+                <h3 className="text-white font-semibold text-sm">Continuing with Google</h3>
+                <p className="text-gray-300 text-xs font-medium leading-relaxed">
+                  Taking you back to HIDI…
                 </p>
               </div>
             </div>
