@@ -6,7 +6,7 @@ import {
   auth,
   onAuthStateChanged,
 } from "../lib/supabaseClient";
-import { getApiUrl } from "../lib/api-config";
+import { getApiUrl, hidiFetch } from "../lib/api-config";
 import { getBearerToken } from "../lib/auth-token";
 import { AUTH_PENDING_MAX_MS, PROFILE_CACHE_KEY, readCachedProfile } from "../lib/auth-flow";
 
@@ -48,7 +48,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
   const token = await getBearerToken();
   if (!token) return null;
-  const res = await fetch(getApiUrl("/api/account/me"), {
+  const res = await hidiFetch(getApiUrl("/api/account/me"), {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) return null;
@@ -75,7 +75,7 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
 async function patchProfileApi(updates: Record<string, unknown>): Promise<UserProfile | null> {
   const token = await getBearerToken();
   if (!token) return null;
-  const res = await fetch(getApiUrl("/api/account/me"), {
+  const res = await hidiFetch(getApiUrl("/api/account/me"), {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -182,9 +182,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      // GET /me already upserts a first-time row — don't add a blocking PATCH.
-      const profileData =
-        (await fetchProfileFromApi(userObj)) || firstTimeStub(userObj);
+      const apiProfile = await fetchProfileFromApi(userObj);
+      if (apiProfile) {
+        setProfile(apiProfile);
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(apiProfile));
+        return;
+      }
+      const cached = readCachedProfile();
+      if (cached && cached.uid === userObj.uid) {
+        setProfile(hydrateLocalProfile(userObj));
+        return;
+      }
+      const profileData = firstTimeStub(userObj);
       setProfile(profileData);
       localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profileData));
     } catch (err: unknown) {

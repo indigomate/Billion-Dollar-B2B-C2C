@@ -20,18 +20,25 @@ async function runMigrations() {
     return;
   }
 
-  const sql = postgres(connectionString, { max: 1 });
+  const sql = postgres(connectionString, { max: 1, connect_timeout: 10, idle_timeout: 20 });
   const db = drizzle(sql);
+  const MIGRATE_TIMEOUT_MS = 25_000;
 
   try {
     console.log(`[MIGRATION] Checking folder: ${migrationsFolder}`);
-    await migrate(db, { migrationsFolder });
+    await Promise.race([
+      migrate(db, { migrationsFolder }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error(`Timed out after ${MIGRATE_TIMEOUT_MS}ms`)), MIGRATE_TIMEOUT_MS);
+      }),
+    ]);
     console.log('[MIGRATION] Database migrations applied successfully.');
   } catch (error: any) {
     console.error('[MIGRATION ERROR] Failed to apply database migrations:', error?.message || error);
-    process.exitCode = 1;
+    // Do not fail the process — the API must still bind PORT.
+    process.exitCode = 0;
   } finally {
-    await sql.end();
+    await sql.end({ timeout: 5 });
   }
 }
 

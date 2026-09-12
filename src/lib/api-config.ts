@@ -18,3 +18,27 @@ export function getApiUrl(path: string): string {
   if (!API_BASE_URL) return cleanPath;
   return `${API_BASE_URL}${cleanPath}`;
 }
+
+/** Dashboard pages hang forever if the API never answers — cap every HIDI fetch. */
+export const API_FETCH_TIMEOUT_MS = 18000;
+
+export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const userSignal = init?.signal;
+  if (userSignal?.aborted) {
+    ctrl.abort();
+  } else {
+    userSignal?.addEventListener("abort", () => ctrl.abort(), { once: true });
+  }
+  const timer = setTimeout(() => ctrl.abort(), API_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: ctrl.signal });
+  } catch (err) {
+    if (ctrl.signal.aborted && !userSignal?.aborted) {
+      throw new Error("HIDI is taking too long to respond. Try again in a moment.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}

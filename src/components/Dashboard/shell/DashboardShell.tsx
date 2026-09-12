@@ -7,7 +7,7 @@ import { DashboardNav, DashboardRole } from "./DashboardNav";
 import { CorridorBar } from "./CorridorBar";
 import { MobileDock } from "./MobileDock";
 import { MobileMoreSheet } from "./MobileMoreSheet";
-import { getApiUrl } from "../../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
 import { startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
 
@@ -33,7 +33,7 @@ export function DashboardShell() {
       try {
         const token = await getBearerToken();
         if (!token) return;
-        const res = await fetch(getApiUrl("/api/billing/confirm-session"), {
+        const res = await hidiFetch(getApiUrl("/api/billing/confirm-session"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

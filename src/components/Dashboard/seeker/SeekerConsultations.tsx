@@ -17,7 +17,7 @@ import {
 } from "../../../lib/db-service";
 import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
 import { navigate } from "../../../App";
-import { getApiUrl } from "../../../lib/api-config";
+import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 import { EngagementReviewModal } from "./EngagementReviewModal";
@@ -121,7 +121,7 @@ export function SeekerConsultations() {
       try {
         const token = await getBearerToken();
         if (!token) return;
-        await fetch(getApiUrl("/api/billing/confirm-session"), {
+        await hidiFetch(getApiUrl("/api/billing/confirm-session"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
