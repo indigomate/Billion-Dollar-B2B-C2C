@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   destinationAfterProfile,
+  destinationForUid,
   friendlyAuthError,
   postAuthPath,
   prefersRedirectAuth,
+  isLikelyNewFirebaseUser,
+  withTimeout,
 } from "./auth-flow";
 
 describe("friendlyAuthError", () => {
@@ -42,6 +45,51 @@ describe("postAuthPath", () => {
     assert.equal(
       postAuthPath({ to: "/onboarding", role: "seeker" }, extra),
       "/onboarding?plan=pro&origin=Nigeria&role=seeker"
+    );
+  });
+});
+
+describe("destinationForUid", () => {
+  it("ignores a cached profile from a different user", () => {
+    assert.deepEqual(
+      destinationForUid("new-uid", { uid: "old-uid", isFirstTimeOnboarding: false, role: "earner" }),
+      { to: "/onboarding", role: undefined }
+    );
+  });
+
+  it("uses a matching cached profile", () => {
+    assert.deepEqual(
+      destinationForUid("same", { uid: "same", isFirstTimeOnboarding: false, role: "seeker" }),
+      { to: "/dashboard", role: "seeker" }
+    );
+  });
+});
+
+describe("withTimeout", () => {
+  it("returns the value when the promise wins", async () => {
+    const value = await withTimeout(Promise.resolve("ok"), 50);
+    assert.equal(value, "ok");
+  });
+
+  it("returns null when the timer wins", async () => {
+    const value = await withTimeout(new Promise<string>(() => undefined), 20);
+    assert.equal(value, null);
+  });
+});
+
+describe("isLikelyNewFirebaseUser", () => {
+  it("treats matching creation and last-sign-in times as a new account", () => {
+    assert.equal(
+      isLikelyNewFirebaseUser({
+        metadata: { creationTime: "t1", lastSignInTime: "t1" },
+      }),
+      true
+    );
+    assert.equal(
+      isLikelyNewFirebaseUser({
+        metadata: { creationTime: "t1", lastSignInTime: "t2" },
+      }),
+      false
     );
   });
 });

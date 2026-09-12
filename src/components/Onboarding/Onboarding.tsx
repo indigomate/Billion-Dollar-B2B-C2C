@@ -59,42 +59,42 @@ const RoleSelectView = ({
   triggerToast: (msg: string) => void;
 }) => {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      <div className="mb-8">
-        <HidiLogo size="lg" />
+    <div className="min-h-dvh bg-[#F7F8F8] flex flex-col items-center justify-start sm:justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto">
+      <div className="mb-5 sm:mb-6">
+        <HidiLogo size="md" />
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden"
+        className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden"
       >
-        <div className="p-7 sm:p-10 space-y-6">
-          <div className="text-center space-y-2">
-            <h1 className="text-2xl font-bold text-[#0F2934] font-display">
-              Select Your Platform Role
+        <div className="p-5 sm:p-7 space-y-4">
+          <div className="text-center space-y-1">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F2934] font-display">
+              How will you use HIDI?
             </h1>
             <p className="text-xs font-medium text-gray-500">
-              Choose how you will participate in the HIDI relocation corridor network.
+              You can change this later in account settings.
             </p>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <button
               type="button"
               onClick={() => {
                 triggerToast("🟢 Role selected: Job Placement & Visa Seeker");
                 onAuthComplete('seeker');
               }}
-              className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#107A65] hover:bg-[#107A65]/5 transition-all flex items-start gap-4 group cursor-pointer"
+              className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-gray-100 hover:border-[#107A65] hover:bg-[#107A65]/5 transition-all flex items-start gap-3 group cursor-pointer"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+              <div className="w-10 h-10 rounded-xl bg-[#107A65]/10 text-[#107A65] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
                 <Compass className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#0F2934]">Job Placement & Visa Seeker</h3>
-                <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                  Copy proven blueprints, get matched with experienced earners from your corridor, and connect with licensed visa lawyers.
+                <h3 className="text-sm font-bold text-[#0F2934]">Job Seeker</h3>
+                <p className="text-xs text-gray-500 mt-0.5 leading-snug">
+                  Copy proven blueprints and match with earners and licensed lawyers.
                 </p>
               </div>
             </button>
@@ -105,15 +105,15 @@ const RoleSelectView = ({
                 triggerToast("🟢 Role selected: Corridor Earner & Mentor");
                 onAuthComplete('earner');
               }}
-              className="w-full text-left p-5 rounded-2xl border-2 border-gray-100 hover:border-[#0F2934] hover:bg-gray-50 transition-all flex items-start gap-4 group cursor-pointer"
+              className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-gray-100 hover:border-[#0F2934] hover:bg-gray-50 transition-all flex items-start gap-3 group cursor-pointer"
             >
-              <div className="w-11 h-11 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
                 <Award className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner & Mentor</h3>
-                <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                  Share your real relocation experience, publish your hiring blueprints, and earn money advising candidates from your home country.
+                <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner</h3>
+                <p className="text-xs text-gray-500 mt-0.5 leading-snug">
+                  Share your relocation path and earn advising candidates from home.
                 </p>
               </div>
             </button>
@@ -124,18 +124,18 @@ const RoleSelectView = ({
                 triggerToast("🟢 Role selected: Licensed Immigration Lawyer / Firm");
                 onAuthComplete('legal_partner');
               }}
-              className="w-full text-left p-5 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/40 hover:border-emerald-500 hover:bg-emerald-50 transition-all flex items-start gap-4 group cursor-pointer"
+              className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/40 hover:border-emerald-500 hover:bg-emerald-50 transition-all flex items-start gap-3 group cursor-pointer"
             >
-              <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
                 <Scale className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-[#0F2934]">Licensed Immigration Partner</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-[#0F2934]">Licensed Lawyer</h3>
                   <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-600 text-white rounded uppercase">Bar Verified</span>
                 </div>
-                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                  Receive pre-screened client inquiries across global corridors under a compliant flat-fee monthly listing.
+                <p className="text-xs text-gray-600 mt-0.5 leading-snug">
+                  Receive pre-screened corridor inquiries on a flat-fee listing.
                 </p>
               </div>
             </button>
@@ -617,14 +617,14 @@ export function Onboarding() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+    <div className="min-h-dvh bg-[#F7F8F8] flex flex-col items-center justify-start sm:justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto">
       {toastMsg && <Toast message={toastMsg} onClose={() => setToastMsg(null)} />}
 
-      <div className="mb-8">
-        <HidiLogo size="lg" />
+      <div className="mb-5 sm:mb-6">
+        <HidiLogo size="md" />
       </div>
 
-      <div className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-gray-100 p-8 sm:p-10">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-gray-100 p-5 sm:p-8">
         {role === 'seeker' && (
           step === 1 ? (
             <SeekerStep1 onNext={(d) => { setFormData(d); setStep(2); }} data={formData} />

@@ -9,7 +9,7 @@ import { getApiUrl } from '../../lib/api-config';
 import { isAdminEmail } from '../../lib/admin';
 import { HidiLogo } from "../ui/HidiLogo";
 import { GoogleMark } from "./GoogleMark";
-import { destinationAfterProfile, friendlyAuthError, postAuthPath } from "../../lib/auth-flow";
+import { destinationAfterProfile, friendlyAuthError, postAuthPath, prefersRedirectAuth, readCachedProfile, withTimeout, AUTH_PROFILE_TIMEOUT_MS } from "../../lib/auth-flow";
 import { signInWithGoogle } from "../../lib/auth-google";
 
 interface AuthModalProps {
@@ -108,7 +108,6 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       return;
     }
 
-    setAuthPending(true);
     try {
       // Intercept administrator accounts — credentials verified server-side
       const lowerEmail = email.trim().toLowerCase();
@@ -184,92 +183,55 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       localStorage.removeItem('hidi_api_token');
       localStorage.removeItem('hidi_mock_user');
 
-      const activeUid = firebaseUser.uid;
-      
-      // Dispatch auth change event for global sync
-      window.dispatchEvent(new Event("hidi_auth_change"));
-
-      let existingProfile: any = null;
-      try {
-        const token = await firebaseUser.getIdToken();
-        const res = await fetch(getApiUrl('/api/account/me'), {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && !data.isFirstTimeOnboarding) {
-            existingProfile = {
-              uid: data.uid,
-              email: data.email,
-              fullName: data.fullName,
-              role: data.role,
-              accountType: data.role,
-              isFirstTimeOnboarding: false,
-            };
-          } else if (data && data.isFirstTimeOnboarding === false) {
-            existingProfile = data;
-          }
-        }
-      } catch (err) {
-        console.warn("Profile API fetch failed, checking local storage", err);
-      }
-      
-      if (!existingProfile) {
-        const localProfileStr = localStorage.getItem('hidi_user_profile');
-        if (localProfileStr) {
-          try {
-            const localProfile = JSON.parse(localProfileStr);
-            if (localProfile && localProfile.uid === activeUid && localProfile.isFirstTimeOnboarding === false) {
-              existingProfile = localProfile;
-            }
-          } catch (e) {
-            console.error("Local profile parse failed", e);
-          }
-        }
-      }
-
-      if (existingProfile && existingProfile.isFirstTimeOnboarding === false) {
-        localStorage.setItem('hidi_user_profile', JSON.stringify(existingProfile));
-        onClose();
-        setAuthPending(false);
-        navigate(`/dashboard?role=${existingProfile.role || existingProfile.account_type || 'seeker'}`);
-      } else {
+      if (mode === 'signup') {
         const profile = {
-          uid: activeUid,
-          email: email,
+          uid: firebaseUser.uid,
+          email,
           fullName: name || email.split('@')[0],
-          role: role,
+          role,
           accountType: role,
           isFirstTimeOnboarding: true,
           created_at: new Date().toISOString()
         };
-        
+        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+        window.dispatchEvent(new Event("hidi_auth_change"));
+        onClose();
+        navigate(`/onboarding?role=${role}&step=1&email=${encodeURIComponent(email)}`);
+        return;
+      }
+
+      const cached = readCachedProfile();
+      let existingProfile =
+        cached && cached.uid === firebaseUser.uid && cached.isFirstTimeOnboarding === false
+          ? cached
+          : null;
+
+      if (!existingProfile) {
         try {
           const token = await firebaseUser.getIdToken();
-          const res = await fetch(getApiUrl('/api/account/me'), {
-            method: 'PATCH',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email,
-              fullName: profile.fullName,
-              role,
-              isFirstTimeOnboarding: true,
+          const res = await withTimeout(
+            fetch(getApiUrl('/api/account/me'), {
+              headers: { Authorization: `Bearer ${token}` },
             }),
-          });
-          if (!res.ok) {
-            throw new Error('Failed to create secure user profile.');
+            AUTH_PROFILE_TIMEOUT_MS
+          );
+          if (res?.ok) {
+            const data = await res.json();
+            if (data && data.isFirstTimeOnboarding === false) {
+              existingProfile = data;
+            }
           }
         } catch (err) {
-          console.error("Failed to save user profile via API", err);
-          throw new Error("Failed to create secure user profile.");
+          console.warn("Profile API fetch failed, checking local storage", err);
         }
-        
-        localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-        onClose();
-        setAuthPending(false);
+      }
+
+      window.dispatchEvent(new Event("hidi_auth_change"));
+      onClose();
+      if (existingProfile && existingProfile.isFirstTimeOnboarding === false) {
+        localStorage.setItem('hidi_user_profile', JSON.stringify(existingProfile));
+        navigate(`/dashboard?role=${existingProfile.role || existingProfile.account_type || 'seeker'}`);
+      } else {
         navigate(`/onboarding?role=${role}&step=1&email=${encodeURIComponent(email)}`);
       }
     } catch (err: any) {
@@ -293,31 +255,42 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
       setLoginError(limitErr instanceof Error ? limitErr.message : "Too many attempts.");
       return;
     }
-    setAuthPending(true);
     try {
+      if (prefersRedirectAuth()) {
+        setAuthPending(true);
+        await signInWithGoogle();
+        return;
+      }
       const result = await signInWithGoogle();
       if (!result?.user) return;
       localStorage.removeItem("hidi_api_token");
       localStorage.removeItem("hidi_mock_user");
-      const token = await result.user.getIdToken();
-      let profileData: { isFirstTimeOnboarding?: boolean; role?: string } | null = null;
-      try {
-        const res = await fetch(getApiUrl("/api/account/me"), {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) profileData = await res.json();
-      } catch {
-        /* new user */
+      const cached = readCachedProfile();
+      let profileData =
+        cached && cached.uid === result.user.uid ? cached : null;
+      if (!profileData || profileData.isFirstTimeOnboarding !== false) {
+        try {
+          const token = await result.user.getIdToken();
+          const res = await withTimeout(
+            fetch(getApiUrl("/api/account/me"), {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            AUTH_PROFILE_TIMEOUT_MS
+          );
+          if (res?.ok) profileData = await res.json();
+        } catch {
+          /* new user */
+        }
       }
       const dest = destinationAfterProfile(profileData);
       const next =
         dest.to === "/dashboard" ? dest : { to: "/onboarding" as const, role: dest.role || role };
       onClose();
-      setAuthPending(false);
       navigate(postAuthPath(next));
     } catch (err: unknown) {
-      setAuthPending(false);
       setLoginError(friendlyAuthError(err));
+    } finally {
+      setAuthPending(false);
     }
   };
 
@@ -344,7 +317,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl relative z-10 overflow-hidden flex flex-col md:flex-row min-h-[600px]"
+            className="w-full max-w-4xl max-h-[min(640px,calc(100dvh-1.25rem))] bg-white rounded-2xl md:rounded-3xl shadow-2xl relative z-10 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row"
           >
             <button 
               onClick={onClose}
@@ -354,7 +327,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login', initialRole 
             </button>
 
             {/* Content Side */}
-            <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center">
+            <div className="w-full md:w-1/2 p-6 sm:p-8 md:p-10 flex flex-col justify-center overflow-y-auto">
               <div className="mb-8">
                 <button
                   type="button"

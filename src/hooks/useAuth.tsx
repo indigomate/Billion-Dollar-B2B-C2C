@@ -8,6 +8,7 @@ import {
 } from "../lib/supabaseClient";
 import { getApiUrl } from "../lib/api-config";
 import { getBearerToken } from "../lib/auth-token";
+import { AUTH_PENDING_MAX_MS, PROFILE_CACHE_KEY, readCachedProfile } from "../lib/auth-flow";
 
 export interface UserProfile {
   uid: string;
@@ -101,6 +102,32 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
   };
 }
 
+function firstTimeStub(userObj: { uid: string; email?: string | null; displayName?: string | null }): UserProfile {
+  return {
+    uid: userObj.uid,
+    email: userObj.email || "user@example.com",
+    role: "seeker",
+    fullName: userObj.displayName || "HIDI User",
+    isFirstTimeOnboarding: true,
+  };
+}
+
+function hydrateLocalProfile(userObj: { uid: string; email?: string | null; displayName?: string | null }): UserProfile {
+  const cached = readCachedProfile();
+  if (cached && cached.uid === userObj.uid) {
+    return {
+      ...firstTimeStub(userObj),
+      ...cached,
+      uid: userObj.uid,
+      email: String(cached.email || userObj.email || ""),
+      role: (cached.role as UserProfile["role"]) || "seeker",
+      fullName: String(cached.fullName || userObj.displayName || "HIDI User"),
+      isFirstTimeOnboarding: cached.isFirstTimeOnboarding !== false,
+    };
+  }
+  return firstTimeStub(userObj);
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<any | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -108,11 +135,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const [isAuthPending, setAuthPending] = useState(false);
 
+  useEffect(() => {
+    if (!isAuthPending) return;
+    const timer = window.setTimeout(() => setAuthPending(false), AUTH_PENDING_MAX_MS);
+    return () => window.clearTimeout(timer);
+  }, [isAuthPending]);
+
   const syncProfile = async (userObj: any) => {
     if (!userObj) {
       setUser(null);
       setProfile(null);
-      localStorage.removeItem("hidi_user_profile");
+      localStorage.removeItem(PROFILE_CACHE_KEY);
       return;
     }
 
@@ -137,61 +170,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const apiProfile = await fetchProfileFromApi(userObj);
         if (apiProfile) {
           setProfile(apiProfile);
-          localStorage.setItem("hidi_user_profile", JSON.stringify(apiProfile));
+          localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(apiProfile));
           return;
         }
       } catch {
         // fall through to mock admin profile
       }
       setProfile(adminProfile);
-      localStorage.setItem("hidi_user_profile", JSON.stringify(adminProfile));
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(adminProfile));
       return;
     }
 
     try {
-      let profileData = await fetchProfileFromApi(userObj);
-      if (!profileData) {
-        profileData = await patchProfileApi({
-          email: userObj.email || "user@example.com",
-          fullName: userObj.displayName || "HIDI User",
-          role: "seeker",
-          isFirstTimeOnboarding: true,
-        });
-      }
-      if (!profileData) {
-        profileData = {
-          uid: userObj.uid,
-          email: userObj.email || "user@example.com",
-          role: "seeker",
-          fullName: userObj.displayName || "HIDI User",
-          isFirstTimeOnboarding: true,
-        };
-      }
+      // GET /me already upserts a first-time row — don't add a blocking PATCH.
+      const profileData =
+        (await fetchProfileFromApi(userObj)) || firstTimeStub(userObj);
       setProfile(profileData);
-      localStorage.setItem("hidi_user_profile", JSON.stringify(profileData));
-    } catch (err: any) {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profileData));
+    } catch (err: unknown) {
       console.error("Failed to fetch profile", err);
-      const existingProfileStr = localStorage.getItem("hidi_user_profile");
-      if (existingProfileStr) {
-        try {
-          const parsed = JSON.parse(existingProfileStr);
-          if (parsed.uid === userObj.uid) {
-            setProfile(parsed);
-            return;
-          }
-        } catch (e) {
-          console.error("Failed to parse cached profile", e);
-        }
+      const cached = readCachedProfile();
+      if (cached && cached.uid === userObj.uid) {
+        setProfile({
+          ...firstTimeStub(userObj),
+          ...cached,
+          uid: userObj.uid,
+          email: String(cached.email || userObj.email || ""),
+          role: (cached.role as UserProfile["role"]) || "seeker",
+          fullName: String(cached.fullName || userObj.displayName || "HIDI User"),
+          isFirstTimeOnboarding: cached.isFirstTimeOnboarding !== false,
+        });
+        return;
       }
-      const tempProfile: UserProfile = {
-        uid: userObj.uid,
-        email: userObj.email || "user@example.com",
-        role: "seeker",
-        fullName: userObj.displayName || "HIDI User",
-        isFirstTimeOnboarding: false,
-      };
+      const tempProfile = firstTimeStub(userObj);
       setProfile(tempProfile);
-      localStorage.setItem("hidi_user_profile", JSON.stringify(tempProfile));
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(tempProfile));
     }
   };
 
@@ -220,13 +233,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } as UserProfile;
 
     setProfile(updatedProfile);
-    localStorage.setItem("hidi_user_profile", JSON.stringify(updatedProfile));
+    localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(updatedProfile));
 
     try {
       const saved = await patchProfileApi(safeUpdates);
       if (saved) {
         setProfile(saved);
-        localStorage.setItem("hidi_user_profile", JSON.stringify(saved));
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(saved));
       }
     } catch (err) {
       console.error("Failed to update profile in database:", err);
@@ -280,9 +293,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        await syncProfile(activeUser);
+        setUser(activeUser);
+        if (activeUser) {
+          setProfile(hydrateLocalProfile(activeUser));
+        } else {
+          setProfile(null);
+        }
         setLoading(false);
         setIsReady(true);
+        await syncProfile(activeUser);
       });
 
       const handleMockAuthChange = async () => {
