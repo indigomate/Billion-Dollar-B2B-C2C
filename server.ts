@@ -188,10 +188,6 @@ if (API_ONLY) {
   });
 }
 
-app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "hidi-api", time: new Date().toISOString() });
-});
-
 app.use("/api/jobs", hidijobsRouter);
 app.use("/api/gemini", hidijobsRouter);
 app.use("/api/waitlist", authRouter);
