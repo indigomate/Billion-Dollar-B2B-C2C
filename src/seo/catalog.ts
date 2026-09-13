@@ -292,6 +292,19 @@ const blueprintsHub: CatalogEntry = {
   ]),
 };
 
+const launchFilm: CatalogEntry = {
+  path: "/launch",
+  title: "HIDI launch film",
+  description:
+    "Watch HIDI: land a job abroad with verified corridor blueprints, mentors, and licensed visa partners.",
+  ogType: "website",
+  robots: NOINDEX_ROBOTS,
+  changefreq: "yearly",
+  priority: "0.1",
+  keywordIds: [],
+  jsonLd: graph([organizationNode()]),
+};
+
 const blogIndex: CatalogEntry = {
   path: "/blog",
   title: "Career playbooks and insider interview advice | HIDI Blog",
@@ -362,6 +375,7 @@ export const CATALOG: CatalogEntry[] = [
   }),
   blueprintsHub,
   blogIndex,
+  launchFilm,
   ...playbookEntries,
   ...articleEntries,
   ...INFO_PAGES.map((page) =>

@@ -25,5 +25,7 @@ Disallow: /earner/
 Disallow: /login
 Disallow: /signup
 Disallow: /auth
+Disallow: /launch
+Disallow: /launch/
 
 Sitemap: https://hidijobs.com/sitemap.xml

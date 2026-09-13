@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { 
   BrowserRouter, 
   Routes, 
@@ -31,10 +31,13 @@ import { BlueprintPublicPage } from "./components/seo/BlueprintPublicPage";
 import { BlogIndex } from "./components/seo/BlogIndex";
 import { BlogArticle } from "./components/seo/BlogArticle";
 import { AuthScreen } from "./components/Auth/AuthScreen";
-
 import { useAuth } from "./hooks/useAuth";
 import { syncPendingWaitlist } from "./lib/db-service";
 import { isAdminEmail } from "./lib/admin";
+
+const LaunchTrailer = lazy(() =>
+  import("./components/LaunchTrailer").then((mod) => ({ default: mod.LaunchTrailer }))
+);
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -335,6 +338,16 @@ export default function App() {
 
         {/* Public Waitlist */}
         <Route path="/waitlist" element={<Waitlist />} />
+
+        {/* 9:16 launch film — noindex marketing cut */}
+        <Route
+          path="/launch"
+          element={
+            <Suspense fallback={<div className="min-h-dvh bg-[#0F2934]" />}>
+              <LaunchTrailer />
+            </Suspense>
+          }
+        />
 
         {/* Legal Partner Network Page */}
         <Route path="/for-lawyers" element={<ForLawyers />} />

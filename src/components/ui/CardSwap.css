@@ -9,12 +9,13 @@
   transform: translate(-10px, 10px);
 }
 
-.card {
+.card-swap-container .card {
   position: absolute;
   top: 50%;
   left: 50%;
   border-radius: 24px;
   cursor: pointer;
+  overflow: hidden;
 
   transform-style: preserve-3d;
   will-change: transform;

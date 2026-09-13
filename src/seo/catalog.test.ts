@@ -43,6 +43,8 @@ describe("SEO catalog", () => {
     assert.equal(resolveSeoForPath("/dashboard/marketplace").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/not-a-real-page").robots, NOINDEX_ROBOTS);
     assert.match(resolveSeoForPath("/not-a-real-page").title, /Page not found/);
+    assert.equal(resolveSeoForPath("/launch").robots, NOINDEX_ROBOTS);
+    assert.match(resolveSeoForPath("/launch").title, /launch film/i);
   });
 
   it("omits login and dashboard from the sitemap", () => {
@@ -50,6 +52,7 @@ describe("SEO catalog", () => {
     assert.doesNotMatch(xml, /hidijobs\.com\/login/);
     assert.doesNotMatch(xml, /hidijobs\.com\/dashboard/);
     assert.doesNotMatch(xml, /hidijobs\.com\/signup/);
+    assert.doesNotMatch(xml, /hidijobs\.com\/launch/);
     assert.match(xml, /hidijobs\.com\/blueprints</);
     assert.match(xml, /hidijobs\.com\/blog</);
   });
