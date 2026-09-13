@@ -87,7 +87,7 @@ function shotFor(scene: SceneId): string | null {
   }
 }
 
-function PhoneShot({ src, alt, active }: { src: string; alt: string; active: boolean }) {
+function FullBleedShot({ src, alt, active }: { src: string; alt: string; active: boolean }) {
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
@@ -95,13 +95,13 @@ function PhoneShot({ src, alt, active }: { src: string; alt: string; active: boo
     if (!img) return;
     gsap.killTweensOf(img);
     if (!active) {
-      gsap.set(img, { scale: 1.06, y: 0 });
+      gsap.set(img, { scale: 1.04 });
       return;
     }
     gsap.fromTo(
       img,
-      { scale: 1.05, y: 16 },
-      { scale: 1.2, y: -28, duration: 4.6, ease: "power1.inOut" }
+      { scale: 1.02 },
+      { scale: 1.14, duration: 4.8, ease: "power1.inOut" }
     );
     return () => {
       gsap.killTweensOf(img);
@@ -109,8 +109,9 @@ function PhoneShot({ src, alt, active }: { src: string; alt: string; active: boo
   }, [active, src]);
 
   return (
-    <div className="launch-phone mx-auto">
-      <img ref={imgRef} src={src} alt={alt} />
+    <div className="absolute inset-0 overflow-hidden">
+      <img ref={imgRef} src={src} alt={alt} className="w-full h-full object-cover object-top" />
+      <div className="absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#0F2934] via-[#0F2934]/75 to-transparent" />
     </div>
   );
 }
@@ -161,16 +162,16 @@ export function LaunchTrailer() {
 
     let cursor = 0;
     SCENE_BEATS.forEach((beat, index) => {
-      tl.call(
-        () => {
-          if (index > 0) setWipeKey((key) => key + 1);
-          setScene(beat.id);
-        },
-        undefined,
-        cursor
-      );
+      if (index === 0) {
+        tl.call(() => setScene(beat.id), undefined, cursor);
+      } else {
+        tl.call(() => setWipeKey((key) => key + 1), undefined, cursor);
+        tl.call(() => setScene(beat.id), undefined, cursor + 0.32);
+      }
       cursor += beat.duration;
     });
+    // Hold the final CTA on screen; otherwise the timeline ends when CTA starts.
+    tl.to({}, { duration: 0.05 }, cursor);
 
     return () => {
       tl.kill();
@@ -199,20 +200,22 @@ export function LaunchTrailer() {
 
       <PixelTransition
         burstKey={wipeKey}
-        gridSize={10}
-        pixelColor="#107A65"
-        animationStepDuration={0.28}
-        className="pointer-events-none absolute inset-0 z-30"
-        style={{ paddingTop: 0, height: "100%" }}
+        gridSize={7}
+        pixelColor="#1ABC9C"
+        animationStepDuration={0.55}
+        className="pointer-events-none fixed inset-0 z-50 h-screen w-screen"
+        style={{ position: "fixed", inset: 0, zIndex: 50, paddingTop: 0, height: "100vh", width: "100vw" }}
       />
 
-      <div className="relative z-10 h-dvh w-full max-w-[430px] mx-auto px-5 pt-10 pb-8 flex flex-col">
-        <div className="flex items-center justify-between mb-6">
+      <div className="launch-frame">
+        {shot ? <FullBleedShot src={shot} alt={caption.title} active /> : null}
+
+        <div className="relative z-10 flex items-center justify-between mb-6">
           <HidiLogo tone="dark" size="md" />
           <span className="text-[10px] uppercase tracking-[0.22em] text-white/50">Launch</span>
         </div>
 
-        <div className="flex-1 flex items-center justify-center min-h-0">
+        <div className="relative z-10 flex-1 flex items-center justify-center min-h-0">
           {scene === "intro" ? (
             <div className="text-center px-2">
               <HidiLogo tone="dark" size="lg" className="justify-center mb-8" />
@@ -237,15 +240,14 @@ export function LaunchTrailer() {
             </div>
           ) : null}
 
-          {shot ? <PhoneShot src={shot} alt={caption.title} active /> : null}
-
           {scene === "swap" ? (
-            <div className="w-full h-[58vh] relative">
+            <div className="w-full h-[72vh] relative flex items-center justify-center overflow-visible">
+              <div className="origin-center scale-[1.55] sm:scale-[1.7]">
               <CardSwap
-                width={220}
-                height={400}
-                cardDistance={36}
-                verticalDistance={42}
+                width={300}
+                height={540}
+                cardDistance={40}
+                verticalDistance={46}
                 delay={1600}
                 pauseOnHover={false}
                 skewAmount={4}
@@ -261,6 +263,7 @@ export function LaunchTrailer() {
                   <img src="/launch/consult.jpg" alt="Book a mentor consultation" />
                 </Card>
               </CardSwap>
+              </div>
             </div>
           ) : null}
 
@@ -286,7 +289,7 @@ export function LaunchTrailer() {
           ) : null}
         </div>
 
-        <FadeContent key={scene} visible blur duration={0.55} className="mt-6 text-center min-h-[72px]">
+        <FadeContent key={scene} visible blur duration={0.55} className="relative z-10 mt-6 text-center min-h-[72px]">
           <p className="text-[10px] uppercase tracking-[0.2em] text-[#7dccb6] mb-1.5">{caption.kicker}</p>
           <p className="text-base font-display font-semibold text-white leading-snug">{caption.title}</p>
         </FadeContent>

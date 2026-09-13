@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, type CSSProperties } from 'react';
-import { gsap } from 'gsap';
+import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 
 /**
  * ReactBits Pixel Transition
  * https://www.reactbits.dev/animations/pixel-transition
  *
- * Adds a `burstKey` wipe so the launch film can dissolve between scenes
- * without hover. Hover/click behaviour from the original component is kept.
+ * Hover/click still swaps two layers. `burstKey` plays a full-screen pixel
+ * dissolve for the timed launch film.
  */
 interface PixelTransitionProps {
   firstContent?: React.ReactNode;
@@ -18,11 +19,11 @@ interface PixelTransitionProps {
   className?: string;
   style?: CSSProperties;
   aspectRatio?: string;
-  /** Controlled reveal of `secondContent`. */
   active?: boolean;
-  /** Increment to play a cover/uncover wipe (used by the launch trailer). */
   burstKey?: number;
 }
+
+type WipePhase = 'idle' | 'cover' | 'clear';
 
 const PixelTransition: React.FC<PixelTransitionProps> = ({
   firstContent,
@@ -37,123 +38,53 @@ const PixelTransition: React.FC<PixelTransitionProps> = ({
   active,
   burstKey,
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const pixelGridRef = useRef<HTMLDivElement>(null);
-  const activeRef = useRef<HTMLDivElement>(null);
-  const delayedCallRef = useRef<gsap.core.Tween | null>(null);
-  const isActiveRef = useRef(false);
+  const [hoverActive, setHoverActive] = useState(false);
+  const [wipePhase, setWipePhase] = useState<WipePhase>('idle');
   const lastBurstRef = useRef<number | undefined>(undefined);
+  const shown = typeof active === 'boolean' ? active : hoverActive;
 
-  useEffect(() => {
-    const pixelGridEl = pixelGridRef.current;
-    if (!pixelGridEl) return;
-
-    pixelGridEl.innerHTML = '';
-
-    for (let row = 0; row < gridSize; row++) {
-      for (let col = 0; col < gridSize; col++) {
-        const pixel = document.createElement('div');
-        pixel.classList.add('pixelated-image-card__pixel');
-        pixel.classList.add('absolute', 'hidden');
-        pixel.style.backgroundColor = pixelColor;
-
-        const size = 100 / gridSize;
-        pixel.style.width = `${size}%`;
-        pixel.style.height = `${size}%`;
-        pixel.style.left = `${col * size}%`;
-        pixel.style.top = `${row * size}%`;
-
-        pixelGridEl.appendChild(pixel);
-      }
-    }
-  }, [gridSize, pixelColor]);
-
-  const animatePixels = (activate: boolean, uncover = true): void => {
-    isActiveRef.current = activate;
-
-    const pixelGridEl = pixelGridRef.current;
-    const activeEl = activeRef.current;
-    if (!pixelGridEl) return;
-
-    const pixels = pixelGridEl.querySelectorAll<HTMLElement>('.pixelated-image-card__pixel');
-    if (!pixels.length) return;
-
-    gsap.killTweensOf(pixels);
-    if (delayedCallRef.current) {
-      delayedCallRef.current.kill();
-    }
-
-    gsap.set(pixels, { display: 'none' });
-
-    const totalPixels = pixels.length;
-    const staggerDuration = animationStepDuration / totalPixels;
-
-    gsap.to(pixels, {
-      display: 'block',
-      duration: 0,
-      stagger: {
-        each: staggerDuration,
-        from: 'random',
-      },
-    });
-
-    delayedCallRef.current = gsap.delayedCall(animationStepDuration, () => {
-      if (activeEl) {
-        activeEl.style.display = activate ? 'block' : 'none';
-        activeEl.style.pointerEvents = activate ? 'none' : '';
-      }
-    });
-
-    if (uncover) {
-      gsap.to(pixels, {
-        display: 'none',
-        duration: 0,
-        delay: animationStepDuration,
-        stagger: {
-          each: staggerDuration,
-          from: 'random',
-        },
-      });
-    }
-  };
-
-  useEffect(() => {
-    if (typeof active !== 'boolean') return;
-    if (active === isActiveRef.current) return;
-    animatePixels(active);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, animationStepDuration]);
+  const cells = useMemo(
+    () => Array.from({ length: gridSize * gridSize }, (_, index) => index),
+    [gridSize]
+  );
 
   useEffect(() => {
     if (burstKey === undefined) return;
-    if (lastBurstRef.current === undefined) {
+    if (lastBurstRef.current === burstKey) return;
+    if (lastBurstRef.current === undefined && burstKey === 0) {
       lastBurstRef.current = burstKey;
       return;
     }
-    if (lastBurstRef.current === burstKey) return;
     lastBurstRef.current = burstKey;
-    animatePixels(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setWipePhase('cover');
+    const coverMs = animationStepDuration * 1000;
+    const clearTimer = window.setTimeout(() => setWipePhase('clear'), coverMs);
+    const idleTimer = window.setTimeout(() => setWipePhase('idle'), coverMs * 2);
+    return () => {
+      window.clearTimeout(clearTimer);
+      window.clearTimeout(idleTimer);
+    };
   }, [burstKey, animationStepDuration]);
 
   const handleEnter = (): void => {
-    if (!isActiveRef.current) animatePixels(true);
+    if (!shown) setHoverActive(true);
   };
   const handleLeave = (): void => {
-    if (isActiveRef.current && !once) animatePixels(false);
+    if (shown && !once) setHoverActive(false);
   };
   const handleClick = (): void => {
-    if (!isActiveRef.current) animatePixels(true);
-    else if (isActiveRef.current && !once) animatePixels(false);
+    if (!shown) setHoverActive(true);
+    else if (shown && !once) setHoverActive(false);
   };
 
   const interactive = active === undefined && burstKey === undefined;
+  const overlay = wipePhase !== 'idle';
 
   return (
     <div
-      ref={containerRef}
-      className={`relative overflow-hidden ${className}`}
+      className={`overflow-hidden ${className}`}
       style={{
+        position: className.includes('fixed') || className.includes('absolute') ? undefined : 'relative',
         ...style,
         ...(firstContent || secondContent ? { paddingTop: aspectRatio } : undefined),
       }}
@@ -162,16 +93,44 @@ const PixelTransition: React.FC<PixelTransitionProps> = ({
       onClick={interactive ? handleClick : undefined}
     >
       {firstContent ? (
-        <div className="absolute inset-0 w-full h-full">{firstContent}</div>
+        <div className="absolute inset-0 w-full h-full" style={{ opacity: shown ? 0 : 1 }}>
+          {firstContent}
+        </div>
       ) : null}
-      <div
-        ref={activeRef}
-        className="absolute inset-0 w-full h-full"
-        style={{ display: 'none' }}
-      >
-        {secondContent}
-      </div>
-      <div ref={pixelGridRef} className="absolute inset-0 w-full h-full z-[3] pointer-events-none" />
+      {secondContent ? (
+        <div
+          className="absolute inset-0 w-full h-full"
+          style={{ opacity: shown ? 1 : 0, pointerEvents: shown ? 'none' : undefined }}
+        >
+          {secondContent}
+        </div>
+      ) : null}
+      {overlay && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[80] grid pointer-events-none p-[3px] gap-[3px]"
+              style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+            >
+              {cells.map((cell) => (
+                <motion.div
+                  key={`${burstKey}-${cell}`}
+                  initial={{ opacity: 0, scale: 0.2 }}
+                  animate={{
+                    opacity: wipePhase === 'cover' ? 1 : 0,
+                    scale: wipePhase === 'cover' ? 1 : 0.2,
+                  }}
+                  transition={{
+                    duration: 0.2,
+                    delay: Math.abs(Math.sin(cell * 12.9898 + cell * 0.37)) * 0.42,
+                  }}
+                  className="rounded-sm"
+                  style={{ backgroundColor: pixelColor }}
+                />
+              ))}
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 };
