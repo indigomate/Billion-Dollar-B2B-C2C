@@ -28,6 +28,14 @@ describe("SEO catalog", () => {
     assert.deepEqual(missing, []);
   });
 
+  it("stamps legal section roots so hard refresh does not 404", () => {
+    for (const path of ["/privacy", "/terms", "/support", "/security"]) {
+      const entry = CATALOG.find((item) => item.path === path);
+      assert.ok(entry, `missing catalog entry for ${path}`);
+      assert.equal(resolveSeoForPath(path).robots.includes("noindex"), false);
+    }
+  });
+
   it("keeps login and dashboard out of the indexable catalog", () => {
     const blocked = CATALOG.filter(
       (entry) =>

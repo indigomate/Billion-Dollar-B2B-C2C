@@ -151,10 +151,10 @@ export function CvBuilderPanel({
         }}
       >
         <Upload className="w-4 h-4 mx-auto mb-1 text-gray-500" />
-        Drop a .txt or .md file, or paste below. PDF/Word: paste the text.
+        Drop a .txt or .md file, or paste below. PDF/Word: copy the text into the box.
         <input
           type="file"
-          accept=".txt,.md,.text"
+          accept=".txt,.md,.text,.pdf,.doc,.docx"
           className="hidden"
           onChange={(e) => void onDropFiles(e.target.files)}
         />

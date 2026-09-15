@@ -14,8 +14,10 @@ import {
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
+  locationFilterTerms,
 } from "../lib/job-intelligence";
 import { compareJobsByMatch } from "../../lib/job-feed";
+import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
 import {
   postApplyHandler,
@@ -35,8 +37,8 @@ function mapJobRow(
     title: job.title,
     company: job.company || "Company",
     location: job.location || (job.remoteFlag ? "Remote" : "Unknown"),
-    url: job.applyUrl,
-    applyUrl: job.applyUrl,
+    url: usableApplyUrl(job.applyUrl) || "",
+    applyUrl: usableApplyUrl(job.applyUrl) || "",
     tags: job.tags ?? [],
     publishedAt: job.postedAt?.toISOString() ?? "",
     remote: job.remoteFlag,
@@ -69,7 +71,13 @@ async function queryJobsFromDb(opts: {
     );
   }
   if (opts.location) {
-    conditions.push(ilike(jobOpportunities.location, `%${opts.location}%`));
+    const terms = locationFilterTerms(opts.location);
+    const locationMatch = terms.map((term) => ilike(jobOpportunities.location, `%${term}%`));
+    if (locationMatch.length === 1) {
+      conditions.push(locationMatch[0]);
+    } else if (locationMatch.length > 1) {
+      conditions.push(or(...locationMatch));
+    }
   }
   if (opts.tag) {
     conditions.push(sql`${jobOpportunities.tags} @> ARRAY[${opts.tag}]::text[]`);

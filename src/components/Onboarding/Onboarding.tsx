@@ -581,25 +581,32 @@ export function Onboarding() {
     if (authUid) {
       try {
         const token = await getBearerToken();
-        if (token) {
-          await hidiFetch(getApiUrl('/api/account/me'), {
-            method: 'PATCH',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              email: profile.email,
-              role: profile.role,
-              onboardingData: updated,
-              isFirstTimeOnboarding: false,
-              fullName: updated.fullName || updated.name || undefined,
-              current_company: updated.company || updated.currentCompany || undefined,
-            }),
-          });
+        if (!token) {
+          throw new Error('Not signed in');
+        }
+        const res = await hidiFetch(getApiUrl('/api/account/me'), {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email: profile.email,
+            role: profile.role,
+            onboardingData: updated,
+            isFirstTimeOnboarding: false,
+            fullName: updated.fullName || updated.name || undefined,
+            current_company: updated.company || updated.currentCompany || undefined,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(typeof data.error === 'string' ? data.error : 'Could not save profile');
         }
       } catch (e) {
+        triggerToast('Could not save your profile. Check your connection and try again.');
         console.warn('Profile API write warning:', e);
+        return;
       }
     }
 

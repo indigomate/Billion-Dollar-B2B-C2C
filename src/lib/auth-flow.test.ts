@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  AUTH_PROFILE_TIMEOUT_MS,
   destinationAfterProfile,
   destinationForUid,
   friendlyAuthError,
@@ -74,6 +75,12 @@ describe("withTimeout", () => {
   it("returns null when the timer wins", async () => {
     const value = await withTimeout(new Promise<string>(() => undefined), 20);
     assert.equal(value, null);
+  });
+});
+
+describe("AUTH_PROFILE_TIMEOUT_MS", () => {
+  it("waits long enough for a cold Render API before assuming a returning user is new", () => {
+    assert.ok(AUTH_PROFILE_TIMEOUT_MS >= 8000);
   });
 });
 

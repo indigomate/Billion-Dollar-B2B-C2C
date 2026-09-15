@@ -1,6 +1,7 @@
 import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
 import { sql } from "drizzle-orm";
+import { isUsableApplyUrl } from "../../lib/placement/apply-url";
 
 export type NormalizedJob = {
   source: string;
@@ -31,7 +32,7 @@ export async function fetchArbeitnowJobs(): Promise<NormalizedJob[]> {
     company: job.company_name ? String(job.company_name) : null,
     location: job.location ? String(job.location) : null,
     remoteFlag: Boolean(job.remote),
-    applyUrl: String(job.url ?? "#"),
+    applyUrl: String(job.url ?? ""),
     description: job.description ? String(job.description) : null,
     tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
     postedAt: job.created_at
@@ -59,7 +60,7 @@ export async function fetchRemotiveJobs(): Promise<NormalizedJob[]> {
       ? String(job.candidate_required_location)
       : "Remote",
     remoteFlag: true,
-    applyUrl: String(job.url ?? job.job_url ?? "#"),
+    applyUrl: String(job.url ?? job.job_url ?? ""),
     description: job.description ? String(job.description) : null,
     tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
     postedAt: job.publication_date ? new Date(String(job.publication_date)) : null,
@@ -71,7 +72,7 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
 
   const batch = jobs.slice(0, MAX_ROWS_PER_RUN);
   for (const job of batch) {
-    if (!job.externalId || !job.applyUrl) continue;
+    if (!job.externalId || !isUsableApplyUrl(job.applyUrl)) continue;
     await db
       .insert(jobOpportunities)
       .values({

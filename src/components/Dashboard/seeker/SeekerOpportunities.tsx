@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
 import { fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
 import { fetchSavedReport, generateDeepReport } from "../../../lib/placement/api";
+import { usableApplyUrl } from "../../../lib/placement/apply-url";
 import type { SavedJobReport } from "../../../lib/placement/types";
 import { readCorridorFromOnboarding } from "../../../lib/corridor-profile";
 import { sortJobsByMatch } from "../../../lib/job-feed";
@@ -56,8 +57,7 @@ export function SeekerOpportunities() {
   }, [corridor.destination, locationTouched]);
 
   const q = useDebouncedValue(qInput, 300);
-  const debouncedLocation = useDebouncedValue(locationInput, 300);
-  const locationQuery = locationTouched ? debouncedLocation : "";
+  const locationQuery = useDebouncedValue(locationInput, 300);
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -135,7 +135,8 @@ export function SeekerOpportunities() {
   }, [panel, loadOrGenerateReport]);
 
   const openListing = (job: LiveJob) => {
-    if (job.url) window.open(job.url, "_blank", "noopener,noreferrer");
+    const url = usableApplyUrl(job.url);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const corridorLabel =
@@ -209,7 +210,7 @@ export function SeekerOpportunities() {
                 onClick={() => setFiltersOpen((prev) => !prev)}
                 aria-expanded={filtersOpen}
                 className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
-                  filtersOpen || tag || locationTouched
+                  filtersOpen || tag || locationQuery
                     ? "bg-gray-950 text-white border-gray-950"
                     : "bg-white text-gray-600 border-gray-200"
                 }`}

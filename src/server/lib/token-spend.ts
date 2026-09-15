@@ -54,6 +54,14 @@ export async function canAfford(seekerId: string, cost: number): Promise<boolean
   return splitTokenSpend(cost, budget).affordable;
 }
 
+export async function hasPaidForAction(
+  seekerId: string,
+  actionId: TokenActionId,
+  referenceId: string
+): Promise<boolean> {
+  return hasTokenSpendReference(seekerId, `${actionId}:${referenceId}`);
+}
+
 export async function debitTokens(opts: {
   seekerId: string;
   actionId: TokenActionId;

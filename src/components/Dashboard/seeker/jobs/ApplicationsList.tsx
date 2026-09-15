@@ -9,6 +9,7 @@ import {
   applicationStatusLabel,
 } from "../../../../lib/placement/application-status";
 import type { ApplicationStatus, JobApplicationRecord } from "../../../../lib/placement/types";
+import { usableApplyUrl } from "../../../../lib/placement/apply-url";
 import { EmptyState } from "../../shell/ui";
 
 export function ApplicationsList() {
@@ -33,8 +34,13 @@ export function ApplicationsList() {
   }, [load]);
 
   const onStatus = async (id: string, status: ApplicationStatus) => {
-    const updated = await updateJobApplicationStatus(id, status);
-    setRows((prev) => prev.map((row) => (row.id === id ? updated : row)));
+    try {
+      const updated = await updateJobApplicationStatus(id, status);
+      setRows((prev) => prev.map((row) => (row.id === id ? updated : row)));
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not update status");
+    }
   };
 
   if (loading) {
@@ -54,52 +60,55 @@ export function ApplicationsList() {
 
   return (
     <div className="space-y-3">
-      {rows.map((row) => (
-        <article key={row.id} className="bg-white border border-gray-200 rounded-2xl p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-semibold text-gray-950 leading-snug">{row.jobTitle || "Role"}</h2>
-              <p className="text-sm text-gray-500">
-                {row.company || "Company"}
-                {row.location ? ` · ${row.location}` : ""}
-              </p>
+      {rows.map((row) => {
+        const listingUrl = usableApplyUrl(row.applyUrl);
+        return (
+          <article key={row.id} className="bg-white border border-gray-200 rounded-2xl p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-semibold text-gray-950 leading-snug">{row.jobTitle || "Role"}</h2>
+                <p className="text-sm text-gray-500">
+                  {row.company || "Company"}
+                  {row.location ? ` · ${row.location}` : ""}
+                </p>
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--hidi-teal)] shrink-0">
+                {applicationStatusLabel(row.status)}
+              </span>
             </div>
-            <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--hidi-teal)] shrink-0">
-              {applicationStatusLabel(row.status)}
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label className="text-xs text-gray-500">
-              Status
-              <select
-                value={row.status}
-                onChange={(e) => void onStatus(row.id, e.target.value as ApplicationStatus)}
-                className="ml-2 rounded-lg border border-gray-200 px-2 py-1 text-xs bg-white"
-              >
-                {APPLICATION_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {row.applyUrl ? (
-              <a
-                href={row.applyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hidi-teal)]"
-              >
-                Open listing
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            ) : null}
-            <span className="text-[11px] text-gray-400">
-              {row.reportId ? "Report saved" : "No report"} · {row.cvId ? "CV saved" : "No CV"}
-            </span>
-          </div>
-        </article>
-      ))}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label className="text-xs text-gray-500">
+                Status
+                <select
+                  value={row.status}
+                  onChange={(e) => void onStatus(row.id, e.target.value as ApplicationStatus)}
+                  className="ml-2 rounded-lg border border-gray-200 px-2 py-1 text-xs bg-white"
+                >
+                  {APPLICATION_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {listingUrl ? (
+                <a
+                  href={listingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hidi-teal)]"
+                >
+                  Open listing
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              ) : null}
+              <span className="text-[11px] text-gray-400">
+                {row.reportId ? "Report saved" : "No report"} · {row.cvId ? "CV saved" : "No CV"}
+              </span>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

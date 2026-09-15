@@ -36,7 +36,7 @@ export function TokenPlanStrip() {
   const left = spendable ?? current.includedTokens;
   const copy =
     planId === "free"
-      ? `${included.toLocaleString()} tokens this month — reports, a CV, and one apply.`
+      ? `${left.toLocaleString()} of ${included.toLocaleString()} tokens left this month — reports, a CV, and one apply.`
       : `${current.name} · ${left.toLocaleString()} of ${included.toLocaleString()} tokens left this period.`;
 
   return (

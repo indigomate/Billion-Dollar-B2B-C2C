@@ -86,6 +86,26 @@ const WAITLIST_FAQS: FaqItem[] = [
 
 const INFO_PAGES: Array<{ path: string; title: string; description: string }> = [
   {
+    path: "/privacy",
+    title: "Privacy | HIDI",
+    description: "How HIDI handles seeker, earner, and blueprint data.",
+  },
+  {
+    path: "/terms",
+    title: "Terms | HIDI",
+    description: "Marketplace terms for tokens, escrow, and corridor placements.",
+  },
+  {
+    path: "/support",
+    title: "Support | HIDI",
+    description: "Escrow disputes, matching help, and the HIDI knowledge base.",
+  },
+  {
+    path: "/security",
+    title: "Security | HIDI",
+    description: "Verified earners, billing security, and anti-fraud checks.",
+  },
+  {
     path: "/privacy/anonymized-asset-protocol",
     title: "Anonymized Asset Protocol | HIDI",
     description: "How HIDI scrubs PII from expert CV blueprints before listing.",

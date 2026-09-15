@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ExternalLink, FileText, Loader2, ScrollText } from "lucide-react";
 import { confirmJobApply, fetchApplyKit } from "../../../../lib/placement/api";
+import { usableApplyUrl } from "../../../../lib/placement/apply-url";
 import { TokenPaywallError } from "../../../../lib/account";
 import type { ApplyKit } from "../../../../lib/placement/types";
 import pricingTokens from "../../../../pricing_tokens.json";
@@ -49,8 +50,9 @@ export function ApplyCockpit({
     try {
       const result = await confirmJobApply(jobId);
       setMessage(result.message || "Tracked in HIDI.");
-      if (result.applyUrl) {
-        window.open(result.applyUrl, "_blank", "noopener,noreferrer");
+      const opened = usableApplyUrl(result.applyUrl);
+      if (opened) {
+        window.open(opened, "_blank", "noopener,noreferrer");
       }
       onTracked();
       const refreshed = await fetchApplyKit(jobId);

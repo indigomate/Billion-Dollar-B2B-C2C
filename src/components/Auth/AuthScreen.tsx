@@ -164,9 +164,10 @@ export function AuthScreen() {
     }
     window.dispatchEvent(new Event("hidi_auth_change"));
     const dest = destinationForUid(firebaseUser.uid, hint);
-    const next =
-      dest.to === "/dashboard" ? dest : { to: "/onboarding" as const, role: dest.role || picked };
-    navigate(postAuthPath(next, carrySearch(location.search)));
+    if (dest.to === "/dashboard") {
+      navigate(postAuthPath(dest, carrySearch(location.search)));
+    }
+    // Returning user without a confirmed profile stays on login until useAuth syncs.
   };
 
   useEffect(() => {
@@ -325,6 +326,16 @@ export function AuthScreen() {
       : "Takes a few seconds. You pick your role next.";
 
   const busy = isProcessing || finishingGoogle;
+
+  if (user && !isReady) {
+    return (
+      <AuthLayout title="Signing you in" subtitle="Loading your HIDI profile…">
+        <div className="flex justify-center py-8">
+          <Loader2 className="w-6 h-6 animate-spin text-[#107A65]" />
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout title={title} subtitle={subtitle}>
