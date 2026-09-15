@@ -1,8 +1,10 @@
 import {
   getWalletBalanceTokens,
   addWalletLedgerEntry,
+  getProfileById,
   hasTokenSpendReference,
 } from "./data-plane";
+import { isUnlimitedTokenEmail } from "./test-accounts";
 import { getActionCost, getActionMeta, type TokenActionId } from "./token-actions";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../config/pricing";
 import { PLAN_PAGE_PATH, buildTokenBudget, splitTokenSpend, type TokenBudget } from "../../lib/plan-tokens";
@@ -37,14 +39,16 @@ export async function isProExempt(_seekerId: string): Promise<boolean> {
 }
 
 export async function getTokenBudgetForUser(seekerId: string): Promise<TokenBudget> {
-  const [usage, purchasedBalance] = await Promise.all([
+  const [usage, purchasedBalance, profile] = await Promise.all([
     getUsageSnapshot(seekerId),
     getWalletBalanceTokens(seekerId),
+    getProfileById(seekerId),
   ]);
   return buildTokenBudget({
     planId: usage.planId,
     tokensUsed: usage.tokensUsed,
     purchasedBalance,
+    unlimited: isUnlimitedTokenEmail(profile?.email),
   });
 }
 
@@ -85,6 +89,9 @@ export async function debitTokens(opts: {
   }
 
   const budget = await getTokenBudgetForUser(opts.seekerId);
+  if (budget.unlimited) {
+    return { debited: false, cost, fromIncluded: 0, fromPurchased: 0, proExempt: false };
+  }
   const split = splitTokenSpend(cost, budget);
   if (!split.affordable) {
     throw new InsufficientTokensError({
@@ -185,6 +192,7 @@ export async function getPlanTokenSummary(seekerId: string) {
     remaining_included: budget.remainingIncluded,
     purchased_balance: budget.purchasedBalance,
     spendable: budget.spendable,
+    unlimited_tokens: budget.unlimited,
     period_start: usage.periodStart,
     period_end: usage.periodEnd,
     blueprint_unlocks_included: plan.includedBlueprintUnlocks,

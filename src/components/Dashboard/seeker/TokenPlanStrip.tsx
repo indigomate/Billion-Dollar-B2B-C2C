@@ -16,6 +16,7 @@ export function TokenPlanStrip() {
   const current = SEEKER_PLANS[planId];
   const [spendable, setSpendable] = useState<number | null>(null);
   const [included, setIncluded] = useState(current.includedTokens);
+  const [unlimited, setUnlimited] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -24,6 +25,7 @@ export function TokenPlanStrip() {
         if (cancelled) return;
         setIncluded(Number(wallet.included_tokens ?? current.includedTokens));
         setSpendable(Number(wallet.spendable ?? wallet.remaining_included ?? current.includedTokens));
+        setUnlimited(Boolean(wallet.unlimited_tokens));
       })
       .catch(() => {
         if (!cancelled) setSpendable(current.includedTokens);
@@ -34,8 +36,9 @@ export function TokenPlanStrip() {
   }, [current.includedTokens, planId]);
 
   const left = spendable ?? current.includedTokens;
-  const copy =
-    planId === "free"
+  const copy = unlimited
+    ? "Unlimited tokens · QA account. Reports, CVs, and applies are not metered."
+    : planId === "free"
       ? `${left.toLocaleString()} of ${included.toLocaleString()} tokens left this month — reports, a CV, and one apply.`
       : `${current.name} · ${left.toLocaleString()} of ${included.toLocaleString()} tokens left this period.`;
 

@@ -50,6 +50,7 @@ export function SeekerWallet() {
   const [used, setUsed] = useState(0);
   const [purchased, setPurchased] = useState(0);
   const [spendable, setSpendable] = useState(current.includedTokens);
+  const [unlimited, setUnlimited] = useState(false);
   const [blueprintRemaining, setBlueprintRemaining] = useState(current.includedBlueprintUnlocks);
   const [sessionRemaining, setSessionRemaining] = useState(current.includedInsiderSessions);
   const [periodEnd, setPeriodEnd] = useState<string | null>(null);
@@ -67,6 +68,7 @@ export function SeekerWallet() {
       setUsed(Number(wallet.tokens_used ?? 0));
       setPurchased(Number(wallet.purchased_balance ?? 0));
       setSpendable(Number(wallet.spendable ?? wallet.balance ?? 0));
+      setUnlimited(Boolean(wallet.unlimited_tokens));
       setBlueprintRemaining(Number(wallet.blueprint_unlocks_remaining ?? current.includedBlueprintUnlocks));
       setSessionRemaining(Number(wallet.insider_sessions_remaining ?? current.includedInsiderSessions));
       setPeriodEnd(wallet.period_end ? String(wallet.period_end) : null);
@@ -147,8 +149,22 @@ export function SeekerWallet() {
         ) : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard label="This period" value={`${remainingIncluded.toLocaleString()} / ${included.toLocaleString()}`} hint="Included tokens left" />
-          <StatCard label="Spendable" value={spendable.toLocaleString()} hint={purchased > 0 ? `${purchased.toLocaleString()} leftover from old packs` : "Plan grant + leftover"} />
+          <StatCard
+            label="This period"
+            value={unlimited ? "Unlimited" : `${remainingIncluded.toLocaleString()} / ${included.toLocaleString()}`}
+            hint={unlimited ? "QA account — job tools are not metered" : "Included tokens left"}
+          />
+          <StatCard
+            label="Spendable"
+            value={unlimited ? "Unlimited" : spendable.toLocaleString()}
+            hint={
+              unlimited
+                ? "No token debits"
+                : purchased > 0
+                  ? `${purchased.toLocaleString()} leftover from old packs`
+                  : "Plan grant + leftover"
+            }
+          />
           <StatCard label="Blueprint unlocks" value={`${blueprintRemaining} left`} hint={`${unlocked} unlocked in library`} />
           <StatCard
             label="Insider Sessions"

@@ -10,6 +10,8 @@ export type TokenBudget = {
   remainingIncluded: number;
   purchasedBalance: number;
   spendable: number;
+  /** QA accounts: every job action is affordable and nothing is debited. */
+  unlimited: boolean;
 };
 
 export type TokenSpendSplit = {
@@ -30,6 +32,7 @@ export function buildTokenBudget(opts: {
   planId: SeekerPlanId;
   tokensUsed: number;
   purchasedBalance: number;
+  unlimited?: boolean;
 }): TokenBudget {
   const includedTokens = includedTokensForPlan(opts.planId);
   const remainingIncluded = remainingIncludedTokens(includedTokens, opts.tokensUsed);
@@ -41,10 +44,14 @@ export function buildTokenBudget(opts: {
     remainingIncluded,
     purchasedBalance,
     spendable: remainingIncluded + purchasedBalance,
+    unlimited: Boolean(opts.unlimited),
   };
 }
 
 export function splitTokenSpend(cost: number, budget: TokenBudget): TokenSpendSplit {
+  if (budget.unlimited) {
+    return { fromIncluded: 0, fromPurchased: 0, affordable: true };
+  }
   const need = Math.max(0, cost);
   const fromIncluded = Math.min(need, budget.remainingIncluded);
   const fromPurchased = need - fromIncluded;

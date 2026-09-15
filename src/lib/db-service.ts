@@ -729,6 +729,7 @@ export async function fetchWallet(): Promise<{
   tokens_used?: number;
   remaining_included?: number;
   spendable?: number;
+  unlimited_tokens?: boolean;
   period_start?: string;
   period_end?: string;
   blueprint_unlocks_included?: number;
