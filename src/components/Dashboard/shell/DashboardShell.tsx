@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Outlet, useNavigate, useSearchParams } from "react-router-dom";
+import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
@@ -7,6 +7,7 @@ import { DashboardNav, DashboardRole } from "./DashboardNav";
 import { CorridorBar } from "./CorridorBar";
 import { MobileDock } from "./MobileDock";
 import { MobileMoreSheet } from "./MobileMoreSheet";
+import { useDesktopLayout } from "./use-desktop-layout";
 import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
 import { startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
@@ -16,6 +17,8 @@ export function DashboardShell() {
   const [navOpen, setNavOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isDesktop = useDesktopLayout();
   const [purchaseNote, setPurchaseNote] = useState<string | null>(null);
 
   const role: DashboardRole =
@@ -110,9 +113,13 @@ export function DashboardShell() {
     };
   }, [searchParams, setSearchParams, isReady, profile]);
 
+  useEffect(() => {
+    setNavOpen(false);
+  }, [location.pathname]);
+
   return (
     <div className="hidi-app-shell bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
-      <DashboardNav role={role} userProfile={profile} />
+      {isDesktop ? <DashboardNav role={role} userProfile={profile} /> : null}
       <MobileMoreSheet role={role} isOpen={navOpen} onClose={() => setNavOpen(false)} />
 
       <div className="hidi-app-shell__main">
@@ -149,7 +156,7 @@ export function DashboardShell() {
             <Outlet context={{ role, profile }} />
           </motion.div>
         </main>
-        {role === "seeker" ? <MobileDock onMore={() => setNavOpen(true)} /> : null}
+        {role === "seeker" ? <MobileDock moreOpen={navOpen} onMore={() => setNavOpen(true)} /> : null}
       </div>
     </div>
   );

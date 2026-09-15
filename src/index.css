@@ -60,7 +60,9 @@ body {
 }
 
 .hidi-app-shell__sidebar {
-  display: flex;
+  /* Layout only — never set display here. Tailwind hidden/lg:flex and the
+     admin drawer translate must control visibility. A raw display:flex
+     overrides `hidden` and pins the desktop sidebar on phones. */
   flex-direction: column;
   height: 100%;
   min-height: 0;
@@ -68,6 +70,12 @@ body {
   overscroll-behavior: contain;
   flex-shrink: 0;
   background-color: #fff;
+}
+
+@media (max-width: 1023.98px) {
+  .hidi-app-shell__sidebar--desktop {
+    display: none !important;
+  }
 }
 
 .hidi-app-shell__main {

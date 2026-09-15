@@ -40,8 +40,8 @@ export function TokenPlanStrip() {
       : `${current.name} · ${left.toLocaleString()} of ${included.toLocaleString()} tokens left this period.`;
 
   return (
-    <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--hidi-border)] bg-white px-3 py-2">
-      <p className="text-xs text-gray-600 leading-snug min-w-0">{copy}</p>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-[var(--hidi-border)] bg-white px-3 py-2">
+      <p className="text-xs text-gray-600 leading-snug min-w-0 flex-1">{copy}</p>
       <Link
         to={PLAN_PAGE_PATH}
         className="text-xs font-semibold text-[var(--hidi-teal)] shrink-0 whitespace-nowrap"
