@@ -43,7 +43,7 @@ export function AdminShell() {
       ) : null}
 
       <aside
-        className={`hidi-app-shell__sidebar fixed inset-y-0 left-0 z-50 lg:relative lg:z-10 w-64 bg-white border-r border-[var(--hidi-border)] transition-transform lg:translate-x-0 lg:shrink-0 lg:h-full ${
+        className={`hidi-app-shell__sidebar flex flex-col fixed inset-y-0 left-0 z-50 lg:relative lg:z-10 w-64 bg-white border-r border-[var(--hidi-border)] transition-transform lg:translate-x-0 lg:shrink-0 lg:h-full ${
           navOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >

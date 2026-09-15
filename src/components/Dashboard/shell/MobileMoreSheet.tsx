@@ -74,6 +74,7 @@ export function MobileMoreSheet({
             role="dialog"
             aria-modal="true"
             aria-label="More"
+            id="hidi-more-sheet"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}

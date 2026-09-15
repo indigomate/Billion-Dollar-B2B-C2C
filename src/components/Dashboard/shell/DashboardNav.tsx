@@ -51,7 +51,7 @@ export function DashboardNav({
     role === "earner" ? "Corridor earner" : role === "legal_partner" ? "Legal partner" : "Your corridor";
 
   return (
-    <aside className="hidi-app-shell__sidebar hidden lg:flex relative w-[248px] shrink-0 bg-white border-r border-[var(--hidi-border)] lg:h-full">
+    <aside className="hidi-app-shell__sidebar hidi-app-shell__sidebar--desktop max-lg:hidden lg:flex relative w-[248px] shrink-0 bg-white border-r border-[var(--hidi-border)] lg:h-full">
       <div className="hidi-chrome-row flex items-center px-5 border-b border-[var(--hidi-border)]">
         <button
           type="button"

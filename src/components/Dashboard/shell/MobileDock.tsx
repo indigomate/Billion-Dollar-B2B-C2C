@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import { SEEKER_DOCK } from "./nav-config";
 
-export function MobileDock({ onMore }: { onMore: () => void }) {
+export function MobileDock({ onMore, moreOpen = false }: { onMore: () => void; moreOpen?: boolean }) {
   return (
     <nav
       className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--hidi-border)] bg-white/95 backdrop-blur-md safe-bottom safe-x"
@@ -33,7 +33,11 @@ export function MobileDock({ onMore }: { onMore: () => void }) {
           <button
             type="button"
             onClick={onMore}
-            className="w-full flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold min-h-14 text-gray-500 cursor-pointer"
+            aria-expanded={moreOpen}
+            aria-controls="hidi-more-sheet"
+            className={`w-full flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold min-h-14 cursor-pointer ${
+              moreOpen ? "text-[var(--hidi-teal)]" : "text-gray-500"
+            }`}
           >
             <MoreHorizontal className="w-5 h-5" />
             More
