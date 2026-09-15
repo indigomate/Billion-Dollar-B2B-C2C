@@ -67,6 +67,15 @@ describe("token spend split", () => {
     assert.equal(split.affordable, true);
   });
 
+  it("makes every action free for unlimited QA budgets without touching balances", () => {
+    const budget = buildTokenBudget({ planId: "free", tokensUsed: 150, purchasedBalance: 0, unlimited: true });
+    const split = splitTokenSpend(getActionCost("job_apply") * 50, budget);
+    assert.equal(split.affordable, true);
+    assert.equal(split.fromIncluded, 0);
+    assert.equal(split.fromPurchased, 0);
+    assert.equal(buildTokenBudget({ planId: "free", tokensUsed: 0, purchasedBalance: 0 }).unlimited, false);
+  });
+
   it("lets Starter complete a 10-report / 5-CV / 3-apply hunt", () => {
     const hunt =
       getActionCost("job_deep_match") * 10 +
