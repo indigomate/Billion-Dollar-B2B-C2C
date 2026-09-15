@@ -111,12 +111,12 @@ export function DashboardShell() {
   }, [searchParams, setSearchParams, isReady, profile]);
 
   return (
-    <div className="min-h-[100dvh] flex bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
+    <div className="hidi-app-shell bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
       <DashboardNav role={role} userProfile={profile} />
       <MobileMoreSheet role={role} isOpen={navOpen} onClose={() => setNavOpen(false)} />
 
-      <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
-        <header className="min-h-14 lg:min-h-16 flex items-center gap-3 px-3 sm:px-6 bg-[var(--hidi-slate)] sticky top-0 z-30 safe-top safe-x">
+      <div className="hidi-app-shell__main">
+        <header className="hidi-chrome-row flex items-center gap-3 px-3 sm:px-5 bg-[var(--hidi-slate)] z-20 safe-x">
           {role !== "seeker" ? (
             <button
               type="button"
@@ -134,7 +134,7 @@ export function DashboardShell() {
           )}
         </header>
 
-        <main className="flex-1 overflow-y-auto safe-bottom">
+        <main className="hidi-app-shell__scroll safe-bottom">
           {purchaseNote ? (
             <div className="mx-4 sm:mx-6 mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-sm text-emerald-800 font-medium">
               {purchaseNote}
