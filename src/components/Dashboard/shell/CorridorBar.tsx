@@ -31,11 +31,27 @@ export function CorridorBar({
         {corridor.hasCorridor ? (
           <Link to="/dashboard" className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 min-w-0">
             <p className="text-sm font-semibold text-white truncate flex items-center gap-2">
-              <CountryFlag isoOrName={corridor.origin} title={corridor.origin} size="sm" />
-              <span className="hidden sm:inline truncate">{corridor.origin}</span>
+              <span className="inline-flex items-center gap-2 rounded-lg bg-white/10 pl-1.5 pr-2.5 py-1 shrink-0">
+                <CountryFlag
+                  isoOrName={corridor.origin}
+                  title={corridor.origin}
+                  size="md"
+                  tone="dark"
+                  priority
+                />
+                <span className="hidden sm:inline truncate">{corridor.origin}</span>
+              </span>
               <ArrowRight className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <CountryFlag isoOrName={corridor.destination} title={corridor.destination} size="sm" />
-              <span className="truncate">{corridor.destination}</span>
+              <span className="inline-flex items-center gap-2 rounded-lg bg-white/10 pl-1.5 pr-2.5 py-1 min-w-0 shrink-0">
+                <CountryFlag
+                  isoOrName={corridor.destination}
+                  title={corridor.destination}
+                  size="md"
+                  tone="dark"
+                  priority
+                />
+                <span className="truncate">{corridor.destination}</span>
+              </span>
             </p>
             <span className="hidden md:inline text-white/30">·</span>
             <p className="hidden sm:block text-[11px] text-white/70 truncate">

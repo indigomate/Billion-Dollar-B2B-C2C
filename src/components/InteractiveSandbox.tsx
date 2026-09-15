@@ -395,10 +395,10 @@ export function InteractiveSandbox() {
 
           <div className="mb-4 rounded-xl bg-[#0F2934]/70 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs text-gray-300">
             <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <CountryFlag isoOrName={originCountry} size="sm" />
+            <CountryFlag isoOrName={originCountry} size="sm" tone="dark" />
             <span>{originCountry}</span>
             <span className="text-emerald-400">→</span>
-            <CountryFlag isoOrName={destinationCountry} size="sm" />
+            <CountryFlag isoOrName={destinationCountry} size="sm" tone="dark" />
             <span>{destinationCountry}</span>
             <span className="text-gray-500">·</span>
             <span className="text-gray-400 truncate">Primary route: {visaHint}</span>
@@ -498,12 +498,12 @@ export function InteractiveSandbox() {
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <CountryFlag isoOrName={corridor.name} size="xs" />
+                  <CountryFlag isoOrName={corridor.name} size="xs" tone="dark" />
                   {corridor.name}
                 </span>
                 <span className="text-gray-400 text-xs">➔</span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CountryFlag isoOrName={corridor.destName} size="xs" />
+                  <CountryFlag isoOrName={corridor.destName} size="xs" tone="dark" />
                   {corridor.destName}
                 </span>
               </button>
@@ -522,12 +522,12 @@ export function InteractiveSandbox() {
               </span>
               <h3 className="text-lg sm:text-2xl font-bold font-display text-white flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-2">
-                  <CountryFlag isoOrName={activeCorridor.name} size="md" />
+                  <CountryFlag isoOrName={activeCorridor.name} size="md" tone="dark" />
                   {activeCorridor.name}
                 </span>
                 <span className="text-emerald-400 text-sm sm:text-base">➔</span>
                 <span className="inline-flex items-center gap-2">
-                  <CountryFlag isoOrName={activeCorridor.destName} size="md" />
+                  <CountryFlag isoOrName={activeCorridor.destName} size="md" tone="dark" />
                   {activeCorridor.destName}
                 </span>
               </h3>

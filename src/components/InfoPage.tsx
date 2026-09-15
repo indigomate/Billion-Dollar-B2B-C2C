@@ -712,8 +712,8 @@ export function InfoPage() {
         <div className="flex flex-col lg:flex-row gap-10">
           
           {/* LEFT COLUMN: AUTO-LAYOUT PERSISTENT NAVIGATION SIDEBAR */}
-          <aside className="w-full lg:w-80 shrink-0 space-y-6" id="info-page-sidebar">
-            <div className="bg-white p-5 rounded-xl border border-gray-200 space-y-5 sticky top-24 shadow-xs">
+          <aside className="w-full lg:w-80 shrink-0 lg:sticky lg:top-24 lg:self-start lg:z-10 space-y-6" id="info-page-sidebar">
+            <div className="bg-white p-5 rounded-xl border border-gray-200 space-y-5 shadow-xs">
               <h3 className="text-xs font-medium text-gray-500 text-gray-400 tracking-normal pl-2">
                 Table of Contents
               </h3>

@@ -51,8 +51,8 @@ export function DashboardNav({
     role === "earner" ? "Corridor earner" : role === "legal_partner" ? "Legal partner" : "Your corridor";
 
   return (
-    <aside className="hidden lg:flex relative w-[248px] shrink-0 bg-white border-r border-[var(--hidi-border)] flex-col min-h-[100dvh] safe-top safe-bottom">
-      <div className="h-16 flex items-center px-5 border-b border-[var(--hidi-border)] shrink-0">
+    <aside className="hidi-app-shell__sidebar hidden lg:flex relative w-[248px] shrink-0 bg-white border-r border-[var(--hidi-border)] lg:h-full">
+      <div className="hidi-chrome-row flex items-center px-5 border-b border-[var(--hidi-border)]">
         <button
           type="button"
           onClick={() => navigate("/dashboard")}
@@ -65,7 +65,7 @@ export function DashboardNav({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3">
         {groups.map((group, groupIdx) => (
           <div key={group.label || `ungrouped-${groupIdx}`} className={groupIdx === 0 ? "" : "mt-3"}>
             {group.label ? (

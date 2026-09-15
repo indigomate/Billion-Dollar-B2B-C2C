@@ -68,8 +68,8 @@ export function WorkspaceShell({ ws, children }: { ws: WorkspaceHook; children: 
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6">
         <div className="space-y-4 min-w-0">{children}</div>
-        <aside className="space-y-4">
-          <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 sticky top-4">
+        <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start lg:z-10">
+          <div className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-3">
               Your corridor earner
             </p>

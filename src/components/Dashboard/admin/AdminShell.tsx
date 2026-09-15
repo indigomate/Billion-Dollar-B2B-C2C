@@ -32,7 +32,7 @@ export function AdminShell() {
   const [navOpen, setNavOpen] = useState(false);
 
   return (
-    <div className="min-h-[100dvh] flex bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
+    <div className="hidi-app-shell bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
       {navOpen ? (
         <button
           type="button"
@@ -43,11 +43,11 @@ export function AdminShell() {
       ) : null}
 
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-[100dvh] w-64 bg-white border-r border-[var(--hidi-border)] flex flex-col transition-transform lg:translate-x-0 ${
-          navOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`hidi-app-shell__sidebar fixed inset-y-0 left-0 z-50 lg:relative lg:z-10 w-64 bg-white border-r border-[var(--hidi-border)] transition-transform lg:translate-x-0 lg:shrink-0 lg:h-full ${
+          navOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-5 py-4 border-b border-[var(--hidi-border)] flex items-center justify-between">
+        <div className="hidi-chrome-row px-5 flex items-center justify-between border-b border-[var(--hidi-border)]">
           <div className="flex items-center gap-2">
             <HidiLogo size="sm" />
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--hidi-teal)]">
@@ -63,7 +63,7 @@ export function AdminShell() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-1">
           {NAV_ITEMS.map(({ to, label, icon: Icon, ...rest }) => (
             <NavLink
               key={to}
@@ -84,7 +84,7 @@ export function AdminShell() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[var(--hidi-border)] space-y-1">
+        <div className="p-3 border-t border-[var(--hidi-border)] space-y-1 shrink-0">
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
@@ -102,8 +102,8 @@ export function AdminShell() {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 flex items-center gap-3 px-4 border-b border-[var(--hidi-border)] bg-white/90 backdrop-blur sticky top-0 z-30">
+      <div className="hidi-app-shell__main">
+        <header className="hidi-chrome-row flex items-center gap-3 px-4 border-b border-[var(--hidi-border)] bg-white/90 backdrop-blur z-20">
           <button
             type="button"
             className="lg:hidden p-2 rounded-lg border border-[var(--hidi-border)] cursor-pointer"
@@ -115,8 +115,10 @@ export function AdminShell() {
             Platform operations
           </span>
         </header>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          <Outlet />
+        <main className="hidi-app-shell__scroll p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl w-full mx-auto">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
