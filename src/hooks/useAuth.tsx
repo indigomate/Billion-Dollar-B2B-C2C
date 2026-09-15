@@ -304,13 +304,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         setUser(activeUser);
         if (activeUser) {
-          setProfile(hydrateLocalProfile(activeUser));
+          const hydrated = hydrateLocalProfile(activeUser);
+          setProfile(hydrated);
+          setLoading(false);
+          // Cached finished profiles can route immediately; otherwise wait for /api/account/me
+          // so returning users are not sent to onboarding while the API is still loading.
+          setIsReady(hydrated.isFirstTimeOnboarding === false);
+          await syncProfile(activeUser);
+          setIsReady(true);
         } else {
           setProfile(null);
+          setLoading(false);
+          setIsReady(true);
         }
-        setLoading(false);
-        setIsReady(true);
-        await syncProfile(activeUser);
       });
 
       const handleMockAuthChange = async () => {

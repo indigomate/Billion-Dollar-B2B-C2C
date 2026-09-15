@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { debitTokens, InsufficientTokensError, buildUpgradePayload } from "../lib/token-spend";
 import pricingTokens from "../../pricing_tokens.json";
-import type { TokenActionId } from "../lib/token-actions";
+import { isPlacementTokenAction, type TokenActionId } from "../lib/token-actions";
 import { PLAN_PAGE_PATH } from "../../lib/plan-tokens";
 
 const router = Router();
@@ -25,6 +25,11 @@ router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: 
     const referenceId = String(req.body?.referenceId || "");
     if (!actionId || !referenceId) {
       return res.status(400).json({ error: "actionId and referenceId required" });
+    }
+    if (isPlacementTokenAction(actionId)) {
+      return res.status(400).json({
+        error: "Job token spends must go through /api/jobs (report, CV, or apply) so an artifact is saved.",
+      });
     }
 
     const result = await debitTokens({

@@ -131,7 +131,6 @@ export function SeekerWallet() {
   const actions = [
     { id: "job_deep_match", label: pricingTokens.token_actions.job_deep_match.label, tokens: pricingTokens.token_actions.job_deep_match.tokens },
     { id: "tailored_cv", label: pricingTokens.token_actions.tailored_cv.label, tokens: pricingTokens.token_actions.tailored_cv.tokens },
-    { id: "application_package", label: pricingTokens.token_actions.application_package.label, tokens: pricingTokens.token_actions.application_package.tokens },
     { id: "job_apply", label: pricingTokens.token_actions.job_apply.label, tokens: pricingTokens.token_actions.job_apply.tokens },
   ] as const;
 

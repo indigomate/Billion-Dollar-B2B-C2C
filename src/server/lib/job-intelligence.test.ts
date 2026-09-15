@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import type { jobOpportunities } from "../../db/schema";
 import {
   corridorKeywords,
+  jobLocationMatchesFilter,
+  locationFilterTerms,
   matchesCorridorKeyword,
   scoreJobForSeeker,
   type SeekerJobProfile,
@@ -47,6 +49,15 @@ describe("corridor keywords", () => {
     assert.equal(matchesCorridorKeyword("business development", "us"), false);
     assert.equal(matchesCorridorKeyword("USA · Remote", "usa"), true);
     assert.equal(matchesCorridorKeyword("developer in Berlin", "de"), false);
+  });
+});
+
+describe("location filter terms", () => {
+  it("lets a United States corridor match USA listings, not Berlin", () => {
+    assert.ok(locationFilterTerms("United States").some((t) => t.toLowerCase() === "usa"));
+    assert.equal(jobLocationMatchesFilter("USA", "United States"), true);
+    assert.equal(jobLocationMatchesFilter("New York, NY", "United States"), true);
+    assert.equal(jobLocationMatchesFilter("Berlin, Germany", "United States"), false);
   });
 });
 

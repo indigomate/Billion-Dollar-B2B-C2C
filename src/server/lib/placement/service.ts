@@ -1,9 +1,16 @@
 import { splitTokenSpend } from "../../../lib/plan-tokens";
+import { usableApplyUrl } from "../../../lib/placement/apply-url";
+import { shouldReuseSavedCv } from "../../../lib/placement/cv-reuse";
 import type { ApplyKit, ApplicationStatus, DeepReport, TailoredCvDocument } from "../../../lib/placement/types";
 import { getActionCost } from "../token-actions";
 import { getProfileById } from "../data-plane";
 import { profileFromOnboarding, type SeekerJobProfile } from "../job-intelligence";
-import { debitTokens, getTokenBudgetForUser, InsufficientTokensError } from "../token-spend";
+import {
+  debitTokens,
+  getTokenBudgetForUser,
+  hasPaidForAction,
+  InsufficientTokensError,
+} from "../token-spend";
 import { parseCvFromText } from "./cv-parse";
 import { generateDeepReport, generateTailoredCvDocument } from "./generate";
 import { buildFallbackReport } from "./report-fallback";
@@ -53,6 +60,16 @@ async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailo
   }
 }
 
+/** Skip the 402 check when this job was already paid — persist may have failed after debit. */
+async function assertAffordableUnlessPaid(
+  uid: string,
+  actionId: "job_deep_match" | "tailored_cv" | "job_apply",
+  jobId: string
+) {
+  if (await hasPaidForAction(uid, actionId, jobId)) return;
+  await assertAffordable(uid, actionId);
+}
+
 export async function getSavedReport(uid: string, jobId: string) {
   await requireJob(jobId);
   return findReport(uid, jobId);
@@ -65,7 +82,7 @@ export async function createDeepReport(uid: string, jobId: string) {
     return { saved: existing, reused: true, tokenCost: getActionCost("job_deep_match") };
   }
 
-  await assertAffordable(uid, "job_deep_match");
+  await assertAffordableUnlessPaid(uid, "job_deep_match", job.id);
   const profile = await seekerProfile(uid);
   const report = await generateDeepReport(profile, job);
   await debitTokens({
@@ -98,7 +115,7 @@ export async function parseJobCv(uid: string, jobId: string, sourceText: string)
 export async function generateJobCv(uid: string, jobId: string, sourceText?: string) {
   const job = await requireJob(jobId);
   const existing = await findCv(uid, jobId);
-  if (existing && !sourceText?.trim()) {
+  if (existing && shouldReuseSavedCv(existing.sourceText, sourceText)) {
     return { saved: existing, reused: true, tokenCost: getActionCost("tailored_cv") };
   }
 
@@ -108,7 +125,7 @@ export async function generateJobCv(uid: string, jobId: string, sourceText?: str
     throw new PlacementError("Drop your current CV and scan it before generating a tailored version.");
   }
 
-  await assertAffordable(uid, "tailored_cv");
+  await assertAffordableUnlessPaid(uid, "tailored_cv", job.id);
   const profile = await seekerProfile(uid);
   const parsed = parseCvFromText(text.slice(0, 50000));
   const savedReport = await findReport(uid, jobId);
@@ -154,12 +171,13 @@ export async function getApplyKit(uid: string, jobId: string): Promise<ApplyKit>
     findCv(uid, jobId),
     findApplication(uid, jobId),
   ]);
+  const applyUrl = usableApplyUrl(job.applyUrl) || "";
   return {
     jobId: job.id,
     title: job.title,
     company: job.company || "Company",
-    applyUrl: job.applyUrl,
-    listingAvailable: Boolean(job.applyUrl),
+    applyUrl,
+    listingAvailable: Boolean(applyUrl),
     report,
     cv,
     application,
@@ -183,7 +201,7 @@ export async function confirmApply(uid: string, jobId: string) {
     };
   }
 
-  await assertAffordable(uid, "job_apply");
+  await assertAffordableUnlessPaid(uid, "job_apply", jobId);
   await debitTokens({
     seekerId: uid,
     actionId: "job_apply",

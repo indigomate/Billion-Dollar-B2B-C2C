@@ -332,6 +332,14 @@ export default function App() {
             </ProtectedDashboardGuard>
           }
         />
+        <Route
+          path="/earner/dashboard/*"
+          element={
+            <ProtectedDashboardGuard>
+              <DashboardRoutes />
+            </ProtectedDashboardGuard>
+          }
+        />
 
         {/* Public Waitlist */}
         <Route path="/waitlist" element={<Waitlist />} />

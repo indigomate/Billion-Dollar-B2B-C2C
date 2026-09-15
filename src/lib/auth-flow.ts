@@ -49,7 +49,7 @@ export function friendlyAuthError(err: unknown): string {
 export const PROFILE_CACHE_KEY = "hidi_user_profile";
 export const SIGNUP_POLICY_CACHE_KEY = "hidi_signup_policy";
 /** Cap how long login waits on /api/account/me before sending the user onward. */
-export const AUTH_PROFILE_TIMEOUT_MS = 1800;
+export const AUTH_PROFILE_TIMEOUT_MS = 8000;
 /** Full-screen auth overlay must never stick on the next page. */
 export const AUTH_PENDING_MAX_MS = 6000;
 

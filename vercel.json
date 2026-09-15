@@ -49,6 +49,22 @@
       "destination": "/admin/index.html"
     },
     {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/support",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/security",
+      "destination": "/index.html"
+    },
+    {
       "source": "/seeker/:path*",
       "destination": "/seeker/index.html"
     },

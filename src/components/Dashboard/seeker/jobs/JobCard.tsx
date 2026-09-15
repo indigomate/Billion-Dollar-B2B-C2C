@@ -2,6 +2,7 @@ import React from "react";
 import { ExternalLink, FileText, Globe2, Loader2, Send } from "lucide-react";
 import type { LiveJob } from "../../../../lib/account";
 import { applicationStatusLabel, normalizeApplicationStatus } from "../../../../lib/placement/application-status";
+import { usableApplyUrl } from "../../../../lib/placement/apply-url";
 import pricingTokens from "../../../../pricing_tokens.json";
 
 export function JobCard({
@@ -19,7 +20,7 @@ export function JobCard({
   onCv: () => void;
   onApply: () => void;
 }) {
-  const listingUrl = job.url || "";
+  const listingUrl = usableApplyUrl(job.url) || "";
   const tracked = Boolean(job.applicationStatus);
   const statusLabel = job.applicationStatus
     ? applicationStatusLabel(normalizeApplicationStatus(job.applicationStatus))

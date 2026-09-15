@@ -79,6 +79,27 @@ export function matchesCorridorKeyword(haystack: string, keyword: string): boole
   return hay.includes(k);
 }
 
+/**
+ * Expand a Jobs location filter (often the onboarding destination country)
+ * into ILIKE terms so "United States" still matches listings labeled USA.
+ */
+export function locationFilterTerms(query: string): string[] {
+  const q = query.trim();
+  if (!q) return [];
+  const terms = new Set<string>([q]);
+  for (const key of corridorKeywords(q)) {
+    if (key.length >= 3) terms.add(key);
+  }
+  return Array.from(terms).slice(0, 12);
+}
+
+export function jobLocationMatchesFilter(jobLocation: string | null | undefined, query: string): boolean {
+  const terms = locationFilterTerms(query);
+  if (terms.length === 0) return true;
+  const hay = jobLocation || "";
+  return terms.some((term) => matchesCorridorKeyword(hay, term));
+}
+
 export function scoreJobForSeeker(
   profile: SeekerJobProfile,
   job: typeof jobOpportunities.$inferSelect
