@@ -14,6 +14,9 @@ export interface LiveJob {
   remote: boolean;
   source: string;
   matchScore?: number;
+  hasReport?: boolean;
+  hasCv?: boolean;
+  applicationStatus?: string | null;
   matchedBlueprintId?: string | null;
   matchedBlueprintTitle?: string | null;
 }

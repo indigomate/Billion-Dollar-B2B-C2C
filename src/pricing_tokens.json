@@ -38,7 +38,7 @@
     "tailored_cv": {
       "tokens": 20,
       "label": "Tailored CV",
-      "description": "CV adjustments for one job role."
+      "description": "Build a job-specific CV from your current one."
     },
     "application_package": {
       "tokens": 80,
@@ -48,12 +48,12 @@
     "job_deep_match": {
       "tokens": 10,
       "label": "Deep job match report",
-      "description": "Insights, visa gaps, and CV tips for one job."
+      "description": "Saved dossier: fit, visa, ATS keywords, and a CV rewrite brief."
     },
     "job_apply": {
       "tokens": 100,
       "label": "Apply via HIDI",
-      "description": "Track application in your HIDI pipeline."
+      "description": "Track this application and open the employer listing with your kit."
     }
   }
 }

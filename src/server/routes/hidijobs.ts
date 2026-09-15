@@ -5,7 +5,7 @@ import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
 import { db } from "../../db/index";
-import { jobApplications, jobOpportunities } from "../../db/schema";
+import { jobOpportunities } from "../../db/schema";
 import {
   countJobOpportunities,
   fetchRemotiveJobs,
@@ -13,18 +13,22 @@ import {
 } from "../lib/job-ingestion";
 import {
   scoreJobForSeeker,
-  buildTailoredCvPrompt,
   profileFromOnboarding,
 } from "../lib/job-intelligence";
-import { debitTokens, buildUpgradePayload, InsufficientTokensError } from "../lib/token-spend";
-import { getActionCost } from "../lib/token-actions";
 import { compareJobsByMatch } from "../../lib/job-feed";
+import { loadPlacementFlags } from "../lib/placement/store";
+import {
+  postApplyHandler,
+  postInsightsHandler,
+  postTailoredCvHandler,
+  registerJobPlacementRoutes,
+} from "./job-placement";
 
 const router = Router();
 
 function mapJobRow(
   job: typeof jobOpportunities.$inferSelect,
-  extras?: { matchScore?: number }
+  extras?: { matchScore?: number; hasReport?: boolean; hasCv?: boolean; applicationStatus?: string | null }
 ) {
   return {
     id: job.id,
@@ -40,6 +44,9 @@ function mapJobRow(
     source: job.source,
     description: job.description || "",
     matchScore: extras?.matchScore,
+    hasReport: extras?.hasReport ?? false,
+    hasCv: extras?.hasCv ?? false,
+    applicationStatus: extras?.applicationStatus ?? null,
   };
 }
 
@@ -116,6 +123,20 @@ async function listJobsHandler(req: Request, res: Response) {
     scored.sort(compareJobsByMatch);
     const jobs = scored.slice(0, limit);
 
+    if (uid) {
+      const flags = await loadPlacementFlags(
+        uid,
+        jobs.map((job) => job.id)
+      );
+      for (const job of jobs) {
+        const flag = flags[job.id];
+        if (!flag) continue;
+        job.hasReport = flag.hasReport;
+        job.hasCv = flag.hasCv;
+        job.applicationStatus = flag.applicationStatus;
+      }
+    }
+
     res.json({
       jobs,
       attribution: "Job data via Arbeitnow & Remotive",
@@ -130,6 +151,7 @@ async function listJobsHandler(req: Request, res: Response) {
 
 router.get("/public", listJobsHandler);
 router.get("/", optionalAuth, listJobsHandler);
+registerJobPlacementRoutes(router);
 
 router.get("/:id", optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -156,155 +178,9 @@ router.get("/:id", optionalAuth, async (req: AuthenticatedRequest, res: Response
   }
 });
 
-router.post("/:id/insights", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const uid = (req.user as any)?.uid || req.user?.sub;
-    if (!uid) return res.status(401).json({ error: "Unauthorized" });
-
-    const [job] = await db
-      .select()
-      .from(jobOpportunities)
-      .where(eq(jobOpportunities.id, req.params.id))
-      .limit(1);
-    if (!job) return res.status(404).json({ error: "Job not found" });
-
-    const profile = await getProfileById(uid);
-    const seekerProfile = profileFromOnboarding(
-      (profile?.onboardingData as Record<string, unknown>) ?? {}
-    );
-    const report = scoreJobForSeeker(seekerProfile, job);
-
-    try {
-      await debitTokens({
-        seekerId: uid,
-        actionId: "job_deep_match",
-        referenceId: job.id,
-        description: `Deep match report · ${job.title}`,
-      });
-    } catch (err: unknown) {
-      if (err instanceof InsufficientTokensError) {
-        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
-      }
-      throw err;
-    }
-
-    res.json({ ...report, tokenCost: getActionCost("job_deep_match") });
-  } catch (err: unknown) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Insights failed" });
-  }
-});
-
-router.post("/:id/tailored-cv", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const uid = (req.user as any)?.uid || req.user?.sub;
-    if (!uid) return res.status(401).json({ error: "Unauthorized" });
-
-    const [job] = await db
-      .select()
-      .from(jobOpportunities)
-      .where(eq(jobOpportunities.id, req.params.id))
-      .limit(1);
-    if (!job) return res.status(404).json({ error: "Job not found" });
-
-    const profile = await getProfileById(uid);
-    const seekerProfile = profileFromOnboarding(
-      (profile?.onboardingData as Record<string, unknown>) ?? {}
-    );
-
-    try {
-      await debitTokens({
-        seekerId: uid,
-        actionId: "tailored_cv",
-        referenceId: job.id,
-        description: `Tailored CV · ${job.title}`,
-      });
-    } catch (err: unknown) {
-      if (err instanceof InsufficientTokensError) {
-        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
-      }
-      throw err;
-    }
-
-    const prompt = buildTailoredCvPrompt(seekerProfile, job);
-    if (!process.env.GEMINI_API_KEY) {
-      const report = scoreJobForSeeker(seekerProfile, job);
-      return res.json({
-        mode: "rules",
-        cvTips: report.cvTips,
-        gaps: report.gaps,
-      });
-    }
-
-    const result = await enqueueOrRunGemini({
-      type: "gemini_analyze",
-      prompt,
-      userId: uid,
-    });
-
-    if (result.mode === "queued") {
-      return res.status(202).json({ status: "queued", jobId: result.jobId });
-    }
-    res.json({ text: result.text, jobId: result.jobId });
-  } catch (err: unknown) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Tailored CV failed" });
-  }
-});
-
-router.post("/:id/apply", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const uid = (req.user as any)?.uid || req.user?.sub;
-    if (!uid) return res.status(401).json({ error: "Unauthorized" });
-
-    const [job] = await db
-      .select()
-      .from(jobOpportunities)
-      .where(eq(jobOpportunities.id, req.params.id))
-      .limit(1);
-    if (!job) return res.status(404).json({ error: "Job not found" });
-
-    try {
-      await debitTokens({
-        seekerId: uid,
-        actionId: "job_apply",
-        referenceId: job.id,
-        description: `Apply via HIDI · ${job.title}`,
-      });
-    } catch (err: unknown) {
-      if (err instanceof InsufficientTokensError) {
-        return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
-      }
-      throw err;
-    }
-
-    const [application] = await db
-      .insert(jobApplications)
-      .values({
-        seekerId: uid,
-        jobId: job.id,
-        status: "submitted",
-      })
-      .onConflictDoNothing()
-      .returning();
-
-    const existing =
-      application ??
-      (
-        await db
-          .select()
-          .from(jobApplications)
-          .where(and(eq(jobApplications.seekerId, uid), eq(jobApplications.jobId, job.id)))
-          .limit(1)
-      )[0];
-
-    res.status(201).json({
-      application: existing,
-      applyUrl: job.applyUrl,
-      message: "Application tracked in HIDI. Complete submission on the employer site.",
-    });
-  } catch (err: unknown) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Apply failed" });
-  }
-});
+router.post("/:id/insights", authenticateToken, postInsightsHandler);
+router.post("/:id/tailored-cv", authenticateToken, postTailoredCvHandler);
+router.post("/:id/apply", authenticateToken, postApplyHandler);
 
 function sanitizePrompt(input: string): string {
   if (typeof input !== "string") return "";

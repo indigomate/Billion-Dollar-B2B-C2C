@@ -1,0 +1,108 @@
+import React from "react";
+import { ExternalLink, FileText, Globe2, Loader2, Send } from "lucide-react";
+import type { LiveJob } from "../../../../lib/account";
+import { applicationStatusLabel, normalizeApplicationStatus } from "../../../../lib/placement/application-status";
+import pricingTokens from "../../../../pricing_tokens.json";
+
+export function JobCard({
+  job,
+  busy,
+  onOpenListing,
+  onReport,
+  onCv,
+  onApply,
+}: {
+  job: LiveJob;
+  busy: string | null;
+  onOpenListing: () => void;
+  onReport: () => void;
+  onCv: () => void;
+  onApply: () => void;
+}) {
+  const listingUrl = job.url || "";
+  const tracked = Boolean(job.applicationStatus);
+  const statusLabel = job.applicationStatus
+    ? applicationStatusLabel(normalizeApplicationStatus(job.applicationStatus))
+    : null;
+
+  return (
+    <article className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-col">
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <h2 className="font-bold text-gray-950 text-base leading-snug min-w-0">{job.title}</h2>
+        {typeof job.matchScore === "number" ? (
+          <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full shrink-0">
+            {job.matchScore}%
+          </span>
+        ) : null}
+      </div>
+      <p className="text-sm text-gray-500">{job.company}</p>
+      <div className="flex items-center gap-2 text-xs text-gray-500 mt-2">
+        <Globe2 className="w-3.5 h-3.5 shrink-0" />
+        <span>
+          {job.location}
+          {job.remote ? " · Remote" : ""}
+        </span>
+      </div>
+      {job.tags?.length ? (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {job.tags.slice(0, 4).map((t) => (
+            <span key={t} className="text-[10px] bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
+              {t}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {statusLabel ? (
+        <p className="mt-2 text-[11px] font-semibold text-[var(--hidi-teal)]">In pipeline · {statusLabel}</p>
+      ) : null}
+
+      <div className="mt-auto pt-4 flex flex-col gap-2">
+        <button
+          type="button"
+          disabled={!listingUrl}
+          onClick={onOpenListing}
+          className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl border-2 border-[var(--hidi-teal)] text-[var(--hidi-teal)] hover:bg-emerald-50 disabled:opacity-40"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          Open listing
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={busy === `insights-${job.id}`}
+            onClick={onReport}
+            className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
+          >
+            {busy === `insights-${job.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+            {job.hasReport ? "View report" : `Deep report (${pricingTokens.token_actions.job_deep_match.tokens})`}
+          </button>
+          <button
+            type="button"
+            disabled={busy === `cv-${job.id}`}
+            onClick={onCv}
+            className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
+          >
+            {busy === `cv-${job.id}` ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileText className="w-3.5 h-3.5" />
+            )}
+            {job.hasCv ? "Edit CV" : `CV (${pricingTokens.token_actions.tailored_cv.tokens})`}
+          </button>
+        </div>
+        <button
+          type="button"
+          disabled={!listingUrl || busy === `apply-${job.id}`}
+          onClick={onApply}
+          className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl bg-gray-950 text-white hover:bg-gray-800 disabled:opacity-40"
+        >
+          {busy === `apply-${job.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+          {tracked
+            ? "Continue application"
+            : `Apply with HIDI (${pricingTokens.token_actions.job_apply.tokens})`}
+        </button>
+        <p className="text-[11px] text-gray-400">{job.source}</p>
+      </div>
+    </article>
+  );
+}

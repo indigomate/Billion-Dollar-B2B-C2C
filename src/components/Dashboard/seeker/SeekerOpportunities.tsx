@@ -1,27 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, FileText, Globe2, Loader2, Send, SlidersHorizontal } from "lucide-react";
+import { Loader2, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
-import {
-  fetchLiveJobs,
-  fetchJobInsights,
-  applyToJob,
-  requestTailoredCv,
-  TokenPaywallError,
-  type LiveJob,
-  type JobIntelligenceReport,
-} from "../../../lib/account";
+import { fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
+import { fetchSavedReport, generateDeepReport } from "../../../lib/placement/api";
+import type { SavedJobReport } from "../../../lib/placement/types";
 import { readCorridorFromOnboarding } from "../../../lib/corridor-profile";
 import { sortJobsByMatch } from "../../../lib/job-feed";
 import { PLAN_PAGE_PATH } from "../../../lib/plan-tokens";
-import pricingTokens from "../../../pricing_tokens.json";
 import { TokenPlanStrip } from "./TokenPlanStrip";
+import { ApplicationsList } from "./jobs/ApplicationsList";
+import { ApplyCockpit } from "./jobs/ApplyCockpit";
+import { CvBuilderPanel } from "./jobs/CvBuilderPanel";
+import { DeepReportView } from "./jobs/DeepReportView";
+import { JobCard } from "./jobs/JobCard";
+import { PlacementDrawer } from "./jobs/PlacementDrawer";
 
-type JobCardResult =
-  | { type: "report"; report: JobIntelligenceReport }
-  | { type: "cv"; text: string }
-  | { type: "apply"; message: string; applyUrl?: string }
-  | { type: "error"; message: string };
+type JobsTab = "listings" | "applications";
+type PanelKind = "report" | "cv" | "apply";
+type Panel = { kind: PanelKind; job: LiveJob };
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -32,70 +29,10 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-function JobResultPanel({ result }: { result: JobCardResult }) {
-  switch (result.type) {
-    case "report":
-      return (
-        <div className="mt-3 text-xs text-gray-600 border-t border-gray-100 pt-3 space-y-2">
-          <p className="font-semibold text-gray-800">Insights</p>
-          <ul className="list-disc pl-4 space-y-1">
-            {result.report.insights.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          {result.report.gaps.length ? (
-            <>
-              <p className="font-semibold text-amber-800">Gaps</p>
-              <ul className="list-disc pl-4 space-y-1 text-amber-900">
-                {result.report.gaps.map((gap) => (
-                  <li key={gap}>{gap}</li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          <p className="font-semibold text-gray-800">CV tips</p>
-          <ul className="list-disc pl-4 space-y-1">
-            {result.report.cvTips.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-        </div>
-      );
-    case "cv":
-      return (
-        <div className="mt-3 text-xs text-gray-700 border-t border-gray-100 pt-3 whitespace-pre-wrap leading-relaxed">
-          {result.text}
-        </div>
-      );
-    case "apply":
-      return (
-        <div className="mt-3 text-xs text-gray-700 border-t border-gray-100 pt-3 space-y-1">
-          <p>{result.message}</p>
-          {result.applyUrl ? (
-            <a
-              href={result.applyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[var(--hidi-teal)]"
-            >
-              Continue on listing
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          ) : null}
-        </div>
-      );
-    case "error":
-      return <p className="mt-3 text-xs text-red-600">{result.message}</p>;
-    default: {
-      const _exhaustive: never = result;
-      return _exhaustive;
-    }
-  }
-}
-
 export function SeekerOpportunities() {
   const { profile } = useAuth();
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
+  const [tab, setTab] = useState<JobsTab>("listings");
   const [jobs, setJobs] = useState<LiveJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,9 +42,12 @@ export function SeekerOpportunities() {
   const [tag, setTag] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [cardResults, setCardResults] = useState<Record<string, JobCardResult>>({});
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [savedReport, setSavedReport] = useState<SavedJobReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!locationTouched && corridor.destination) {
@@ -152,78 +92,50 @@ export function SeekerOpportunities() {
 
   const rankedJobs = useMemo(() => sortJobsByMatch(jobs), [jobs]);
 
-  const onInsights = async (job: LiveJob) => {
+  const patchJob = (jobId: string, patch: Partial<LiveJob>) => {
+    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, ...patch } : job)));
+  };
+
+  const loadOrGenerateReport = useCallback(async (job: LiveJob, forceGenerate: boolean) => {
+    setReportLoading(true);
+    setReportError(null);
     setActionLoading(`insights-${job.id}`);
     setPaywall(null);
     try {
-      const report = await fetchJobInsights(job.id);
-      setCardResults((prev) => ({ ...prev, [job.id]: { type: "report", report } }));
+      if (!forceGenerate) {
+        const existing = await fetchSavedReport(job.id);
+        if (existing) {
+          setSavedReport(existing);
+          patchJob(job.id, { hasReport: true });
+          return;
+        }
+      }
+      const created = await generateDeepReport(job.id);
+      setSavedReport(created);
+      patchJob(job.id, { hasReport: true });
     } catch (e: unknown) {
       if (e instanceof TokenPaywallError) {
         setPaywall(e.message);
       } else {
-        setCardResults((prev) => ({
-          ...prev,
-          [job.id]: { type: "error", message: e instanceof Error ? e.message : "Could not load report" },
-        }));
+        setReportError(e instanceof Error ? e.message : "Could not load report");
       }
     } finally {
+      setReportLoading(false);
       setActionLoading(null);
     }
-  };
+  }, []);
 
-  const onTailoredCv = async (job: LiveJob) => {
-    setActionLoading(`cv-${job.id}`);
-    setPaywall(null);
-    try {
-      const result = await requestTailoredCv(job.id);
-      const text = result.text?.trim() || (result.cvTips || []).join("\n");
-      setCardResults((prev) => ({
-        ...prev,
-        [job.id]: { type: "cv", text: text || "CV tips ready — no extra text returned." },
-      }));
-    } catch (e: unknown) {
-      if (e instanceof TokenPaywallError) {
-        setPaywall(e.message);
-      } else {
-        setCardResults((prev) => ({
-          ...prev,
-          [job.id]: { type: "error", message: e instanceof Error ? e.message : "Tailored CV failed" },
-        }));
-      }
-    } finally {
-      setActionLoading(null);
+  useEffect(() => {
+    if (!panel || panel.kind !== "report") {
+      setSavedReport(null);
+      setReportError(null);
+      return;
     }
-  };
+    void loadOrGenerateReport(panel.job, false);
+  }, [panel, loadOrGenerateReport]);
 
-  const onApply = async (job: LiveJob) => {
-    setActionLoading(`apply-${job.id}`);
-    setPaywall(null);
-    try {
-      const result = await applyToJob(job.id);
-      if (result.applyUrl) {
-        window.open(result.applyUrl, "_blank", "noopener,noreferrer");
-      }
-      setCardResults((prev) => ({
-        ...prev,
-        [job.id]: {
-          type: "apply",
-          message: result.message || "Application tracked in HIDI.",
-          applyUrl: result.applyUrl,
-        },
-      }));
-    } catch (e: unknown) {
-      if (e instanceof TokenPaywallError) {
-        setPaywall(e.message);
-      } else {
-        setCardResults((prev) => ({
-          ...prev,
-          [job.id]: { type: "error", message: e instanceof Error ? e.message : "Apply failed" },
-        }));
-      }
-    } finally {
-      setActionLoading(null);
-    }
+  const openListing = (job: LiveJob) => {
+    if (job.url) window.open(job.url, "_blank", "noopener,noreferrer");
   };
 
   const corridorLabel =
@@ -236,11 +148,26 @@ export function SeekerOpportunities() {
       <div className="mb-4">
         <h1 className="text-lg sm:text-xl font-display text-[var(--hidi-slate)] tracking-tight">Jobs</h1>
         <p className="mt-1 text-xs text-gray-500 leading-relaxed">
-          Live listings for {corridorLabel}. Match % is free. Reports, CVs, and applies use plan tokens.
+          Live listings for {corridorLabel}. Open listing is free. Then report → CV → apply with HIDI.
         </p>
       </div>
 
       <TokenPlanStrip />
+
+      <div className="mb-4 flex gap-1 rounded-xl bg-gray-100 p-1">
+        {(["listings", "applications"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
+              tab === id ? "bg-white text-gray-950 shadow-sm" : "text-gray-500"
+            }`}
+          >
+            {id === "listings" ? "Listings" : "Applications"}
+          </button>
+        ))}
+      </div>
 
       {paywall ? (
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -254,184 +181,158 @@ export function SeekerOpportunities() {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2 mb-4">
-        <div className="flex gap-2">
-          <input
-            value={qInput}
-            onChange={(e) => setQInput(e.target.value)}
-            placeholder="Search title, company…"
-            className="flex-1 min-w-0 rounded-xl border border-gray-200 px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => setRemoteOnly((prev) => !prev)}
-            className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${
-              remoteOnly
-                ? "bg-gray-950 text-white border-gray-950"
-                : "bg-white text-gray-600 border-gray-200"
-            }`}
-          >
-            Remote
-          </button>
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((prev) => !prev)}
-            aria-expanded={filtersOpen}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
-              filtersOpen || tag || locationTouched
-                ? "bg-gray-950 text-white border-gray-950"
-                : "bg-white text-gray-600 border-gray-200"
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            Filters
-          </button>
-        </div>
-        {filtersOpen ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-gray-100 bg-gray-50 p-2">
-            <input
-              value={locationInput}
-              onChange={(e) => {
-                setLocationTouched(true);
-                setLocationInput(e.target.value);
-              }}
-              placeholder={corridor.destination || "Location"}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
-            />
-            {tagOptions.length ? (
-              <div className="flex gap-2 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTag("")}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
-                    !tag ? "bg-gray-950 text-white border-gray-950" : "bg-white text-gray-500 border-gray-200"
-                  }`}
-                >
-                  All stacks
-                </button>
-                {tagOptions.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setTag(item)}
-                    className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
-                      tag === item
-                        ? "bg-gray-950 text-white border-gray-950"
-                        : "bg-white text-gray-500 border-gray-200"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
-        </div>
-      ) : error ? (
-        <p className="text-sm text-red-600">{error}</p>
-      ) : rankedJobs.length === 0 ? (
-        <p className="text-sm text-gray-500">No jobs yet — sync runs daily or ask admin to trigger cron.</p>
+      {tab === "applications" ? (
+        <ApplicationsList />
       ) : (
-        <div className="grid sm:grid-cols-2 gap-4">
-          {rankedJobs.map((job) => {
-            const result = cardResults[job.id];
-            return (
-              <article
-                key={job.id}
-                className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-col"
+        <>
+          <div className="flex flex-col gap-2 mb-4">
+            <div className="flex gap-2">
+              <input
+                value={qInput}
+                onChange={(e) => setQInput(e.target.value)}
+                placeholder="Search title, company…"
+                className="flex-1 min-w-0 rounded-xl border border-gray-200 px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setRemoteOnly((prev) => !prev)}
+                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                  remoteOnly
+                    ? "bg-gray-950 text-white border-gray-950"
+                    : "bg-white text-gray-600 border-gray-200"
+                }`}
               >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <h2 className="font-bold text-gray-950 text-base leading-snug min-w-0">{job.title}</h2>
-                  {typeof job.matchScore === "number" ? (
-                    <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full shrink-0">
-                      {job.matchScore}%
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-sm text-gray-500">{job.company}</p>
-                <div className="flex items-center gap-2 text-xs text-gray-500 mt-2">
-                  <Globe2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {job.location}
-                    {job.remote ? " · Remote" : ""}
-                  </span>
-                </div>
-                {job.tags?.length ? (
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {job.tags.slice(0, 4).map((t) => (
-                      <span key={t} className="text-[10px] bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
-                        {t}
-                      </span>
+                Remote
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((prev) => !prev)}
+                aria-expanded={filtersOpen}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                  filtersOpen || tag || locationTouched
+                    ? "bg-gray-950 text-white border-gray-950"
+                    : "bg-white text-gray-600 border-gray-200"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                Filters
+              </button>
+            </div>
+            {filtersOpen ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-gray-100 bg-gray-50 p-2">
+                <input
+                  value={locationInput}
+                  onChange={(e) => {
+                    setLocationTouched(true);
+                    setLocationInput(e.target.value);
+                  }}
+                  placeholder={corridor.destination || "Location"}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white"
+                />
+                {tagOptions.length ? (
+                  <div className="flex gap-2 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setTag("")}
+                      className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                        !tag ? "bg-gray-950 text-white border-gray-950" : "bg-white text-gray-500 border-gray-200"
+                      }`}
+                    >
+                      All stacks
+                    </button>
+                    {tagOptions.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setTag(item)}
+                        className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                          tag === item
+                            ? "bg-gray-950 text-white border-gray-950"
+                            : "bg-white text-gray-500 border-gray-200"
+                        }`}
+                      >
+                        {item}
+                      </button>
                     ))}
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+          </div>
 
-                {result ? <JobResultPanel result={result} /> : null}
-
-                <div className="mt-4 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    disabled={actionLoading === `apply-${job.id}`}
-                    onClick={() => void onApply(job)}
-                    className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl bg-gray-950 text-white hover:bg-gray-800"
-                  >
-                    {actionLoading === `apply-${job.id}` ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Send className="w-3.5 h-3.5" />
-                    )}
-                    Apply ({pricingTokens.token_actions.job_apply.tokens} tokens)
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={actionLoading === `insights-${job.id}`}
-                      onClick={() => void onInsights(job)}
-                      className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
-                    >
-                      {actionLoading === `insights-${job.id}` ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : null}
-                      Deep report ({pricingTokens.token_actions.job_deep_match.tokens})
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading === `cv-${job.id}`}
-                      onClick={() => void onTailoredCv(job)}
-                      className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
-                    >
-                      {actionLoading === `cv-${job.id}` ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <FileText className="w-3.5 h-3.5" />
-                      )}
-                      CV ({pricingTokens.token_actions.tailored_cv.tokens})
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-gray-400">
-                    {job.source}
-                    {" · "}
-                    <a
-                      href={job.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-gray-500 hover:text-gray-800"
-                    >
-                      Open listing
-                    </a>
-                  </p>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+            </div>
+          ) : error ? (
+            <p className="text-sm text-red-600">{error}</p>
+          ) : rankedJobs.length === 0 ? (
+            <p className="text-sm text-gray-500">No jobs yet — sync runs daily or ask admin to trigger cron.</p>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {rankedJobs.map((job) => (
+                <JobCard
+                  key={job.id}
+                  job={job}
+                  busy={actionLoading}
+                  onOpenListing={() => openListing(job)}
+                  onReport={() => setPanel({ kind: "report", job })}
+                  onCv={() => setPanel({ kind: "cv", job })}
+                  onApply={() => setPanel({ kind: "apply", job })}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
+
+      {panel?.kind === "report" ? (
+        <PlacementDrawer
+          title="Deep report"
+          subtitle={`${panel.job.title} · ${panel.job.company}`}
+          onClose={() => setPanel(null)}
+        >
+          <DeepReportView
+            jobTitle={panel.job.title}
+            company={panel.job.company}
+            saved={savedReport}
+            loading={reportLoading}
+            error={reportError}
+            onGenerate={() => void loadOrGenerateReport(panel.job, true)}
+          />
+        </PlacementDrawer>
+      ) : null}
+
+      {panel?.kind === "cv" ? (
+        <PlacementDrawer
+          title="CV builder"
+          subtitle={`${panel.job.title} · ${panel.job.company}`}
+          onClose={() => setPanel(null)}
+        >
+          <CvBuilderPanel
+            jobId={panel.job.id}
+            jobTitle={panel.job.title}
+            onPaywall={setPaywall}
+            onSaved={() => patchJob(panel.job.id, { hasCv: true })}
+          />
+        </PlacementDrawer>
+      ) : null}
+
+      {panel?.kind === "apply" ? (
+        <PlacementDrawer
+          title="Apply with HIDI"
+          subtitle={`${panel.job.title} · ${panel.job.company}`}
+          onClose={() => setPanel(null)}
+        >
+          <ApplyCockpit
+            jobId={panel.job.id}
+            onPaywall={setPaywall}
+            onOpenReport={() => setPanel({ kind: "report", job: panel.job })}
+            onOpenCv={() => setPanel({ kind: "cv", job: panel.job })}
+            onTracked={() => patchJob(panel.job.id, { applicationStatus: "applied" })}
+          />
+        </PlacementDrawer>
+      ) : null}
     </div>
   );
 }

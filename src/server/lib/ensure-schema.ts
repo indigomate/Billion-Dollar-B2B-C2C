@@ -117,6 +117,43 @@ export async function ensureSchemaPatches(): Promise<void> {
       created_at timestamptz DEFAULT now()
     )`,
     `CREATE INDEX IF NOT EXISTS notifications_user_id_idx ON notifications (user_id)`,
+    `CREATE TABLE IF NOT EXISTS job_reports (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seeker_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      job_id uuid NOT NULL REFERENCES job_opportunities(id) ON DELETE CASCADE,
+      match_score integer,
+      verdict text NOT NULL DEFAULT 'maybe',
+      payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+      markdown text NOT NULL DEFAULT '',
+      created_at timestamptz DEFAULT now(),
+      updated_at timestamptz DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS job_reports_seeker_job_uidx ON job_reports (seeker_id, job_id)`,
+    `CREATE INDEX IF NOT EXISTS job_reports_seeker_id_idx ON job_reports (seeker_id)`,
+    `CREATE TABLE IF NOT EXISTS job_cvs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seeker_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      job_id uuid NOT NULL REFERENCES job_opportunities(id) ON DELETE CASCADE,
+      source_text text NOT NULL DEFAULT '',
+      parsed jsonb DEFAULT '{}'::jsonb,
+      document jsonb NOT NULL DEFAULT '{}'::jsonb,
+      markdown text NOT NULL DEFAULT '',
+      created_at timestamptz DEFAULT now(),
+      updated_at timestamptz DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS job_cvs_seeker_job_uidx ON job_cvs (seeker_id, job_id)`,
+    `CREATE INDEX IF NOT EXISTS job_cvs_seeker_id_idx ON job_cvs (seeker_id)`,
+    `CREATE TABLE IF NOT EXISTS seeker_cv_vault (
+      seeker_id text PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+      source_text text NOT NULL,
+      parsed jsonb DEFAULT '{}'::jsonb,
+      updated_at timestamptz DEFAULT now()
+    )`,
+    `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS report_id uuid REFERENCES job_reports(id)`,
+    `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cv_id uuid REFERENCES job_cvs(id)`,
+    `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS apply_url text`,
+    `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS notes text`,
+    `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now()`,
   ];
 
   for (const sql of statements) {
