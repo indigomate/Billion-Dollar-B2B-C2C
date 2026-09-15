@@ -176,6 +176,29 @@ export async function runGeminiSync(
   }
 }
 
+/** Structured placement prompts — no advisor wrapper, larger context window. */
+export async function runGeminiRaw(
+  prompt: string,
+  maxChars = 24000
+): Promise<{ text?: string; error?: string }> {
+  if (!process.env.GEMINI_API_KEY) {
+    return { error: "Gemini API key not configured" };
+  }
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt.slice(0, maxChars) }] }],
+    });
+    return { text: response.text || "" };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : "Gemini failed" };
+  }
+}
+
 async function handleJob(job: Job<JobPayload>) {
   if (job.data.type === "waitlist_welcome") {
     await processWelcome(job.data);

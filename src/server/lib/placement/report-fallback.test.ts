@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { jobOpportunities } from "../../../db/schema";
+import { REPORT_DISCLAIMER } from "../../../lib/placement/types";
+import { buildFallbackReport, mergeDeepReport } from "./report-fallback";
+import type { SeekerJobProfile } from "../job-intelligence";
+
+type JobRow = typeof jobOpportunities.$inferSelect;
+
+function job(partial: Partial<JobRow> & Pick<JobRow, "title">): JobRow {
+  return {
+    id: "job-1",
+    source: "remotive",
+    externalId: "ext-1",
+    company: "Acme",
+    location: "USA",
+    remoteFlag: true,
+    applyUrl: "https://example.com/apply",
+    description: "Required: React. Preferred: GraphQL. Software engineer role.",
+    tags: ["javascript", "react"],
+    postedAt: new Date(),
+    createdAt: new Date(),
+    ...partial,
+  };
+}
+
+const profile: SeekerJobProfile = {
+  originCountry: "Uganda",
+  destinationCountry: "United States",
+  targetRole: "Software Engineer",
+  skills: ["javascript", "react"],
+  visaRoute: "H-1B",
+  remotePreference: "any",
+};
+
+describe("fallback deep report", () => {
+  it("fills every dossier section from the listing and profile", () => {
+    const report = buildFallbackReport(profile, job({ title: "Frontend Engineer" }));
+    assert.equal(report.generatedBy, "rules");
+    assert.ok(report.matchScore > 0);
+    assert.ok(report.atsKeywords.includes("react"));
+    assert.ok(report.visaAndSponsorship.some((line) => line.includes("H-1B")));
+    assert.ok(report.cvRewriteBrief.length > 0);
+    assert.ok(report.applicationChecklist.length > 0);
+    assert.equal(report.disclaimer, REPORT_DISCLAIMER);
+  });
+
+  it("keeps heuristic visa copy when the model omits that section", () => {
+    const base = buildFallbackReport(profile, job({ title: "Frontend Engineer" }));
+    const merged = mergeDeepReport(base, {
+      verdictSummary: "LLM summary",
+      visaAndSponsorship: [],
+    });
+    assert.equal(merged.verdictSummary, "LLM summary");
+    assert.deepEqual(merged.visaAndSponsorship, base.visaAndSponsorship);
+  });
+});

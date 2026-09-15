@@ -174,6 +174,61 @@ export const jobOpportunities = pgTable(
   ]
 );
 
+export const jobReports = pgTable(
+  'job_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    jobId: uuid('job_id')
+      .references(() => jobOpportunities.id)
+      .notNull(),
+    matchScore: integer('match_score'),
+    verdict: text('verdict').notNull().default('maybe'),
+    payload: jsonb('payload').notNull().default({}),
+    markdown: text('markdown').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_reports_seeker_job_uidx').on(t.seekerId, t.jobId),
+    index('job_reports_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const jobCvs = pgTable(
+  'job_cvs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    jobId: uuid('job_id')
+      .references(() => jobOpportunities.id)
+      .notNull(),
+    sourceText: text('source_text').notNull().default(''),
+    parsed: jsonb('parsed').default({}),
+    document: jsonb('document').notNull().default({}),
+    markdown: text('markdown').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_cvs_seeker_job_uidx').on(t.seekerId, t.jobId),
+    index('job_cvs_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const seekerCvVault = pgTable('seeker_cv_vault', {
+  seekerId: text('seeker_id')
+    .references(() => profiles.id)
+    .primaryKey(),
+  sourceText: text('source_text').notNull(),
+  parsed: jsonb('parsed').default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+});
+
 export const jobApplications = pgTable(
   'job_applications',
   {
@@ -184,8 +239,13 @@ export const jobApplications = pgTable(
     jobId: uuid('job_id')
       .references(() => jobOpportunities.id)
       .notNull(),
-    status: text('status').notNull().default('submitted'),
+    status: text('status').notNull().default('applied'),
+    reportId: uuid('report_id').references(() => jobReports.id),
+    cvId: uuid('cv_id').references(() => jobCvs.id),
+    applyUrl: text('apply_url'),
+    notes: text('notes'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [
     uniqueIndex('job_applications_seeker_job_uidx').on(t.seekerId, t.jobId),
