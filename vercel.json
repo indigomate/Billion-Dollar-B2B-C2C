@@ -73,8 +73,53 @@
       "destination": "/earner/index.html"
     },
     {
-      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|google[^/]*\\.html|blog(?:/|$)|blueprints(?:/|$)|pricing(?:/|$)|waitlist(?:/|$)|for-lawyers(?:/|$)|privacy(?:/|$)|terms(?:/|$)|support(?:/|$)|security(?:/|$)|login(?:/|$)|signup(?:/|$)|auth(?:/|$)|dashboard(?:/|$)|onboarding(?:/|$)|admin(?:/|$)|seeker(?:/|$)|earner(?:/|$)).*)",
+      "source": "/((?!api/|sitemap\\.xml|robots\\.txt|google[^/]*\\.html|blog(?:/|$)|blueprints(?:/|$)|pricing(?:/|$)|for-lawyers(?:/|$)|privacy(?:/|$)|terms(?:/|$)|support(?:/|$)|security(?:/|$)|login(?:/|$)|signup(?:/|$)|auth(?:/|$)|dashboard(?:/|$)|onboarding(?:/|$)|admin(?:/|$)|seeker(?:/|$)|earner(?:/|$)).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.(png|svg|ico|webp|jpg|jpeg|woff2?)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        }
+      ]
     }
   ]
 }

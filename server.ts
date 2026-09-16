@@ -27,6 +27,7 @@ import seoRouter from "./src/server/routes/seo";
 import { resolveSeoForPath, sitemapEntries } from "./src/seo/catalog";
 import { buildSitemapXml, injectSeoHtml } from "./src/seo/inject-html";
 import { canonicalPath } from "./src/seo/origin";
+import { queryClient } from "./src/db/index";
 
 dotenv.config();
 
@@ -178,9 +179,9 @@ app.get("/api/health", (req, res) => {
     time: new Date().toISOString(),
     routes: [
       "/api/health",
+      "/api/ready",
       "/api/jobs",
       "/api/gemini/analyze",
-      "/api/waitlist/*",
       "/api/auth/*",
       "/api/billing/*",
       "/api/account/*",
@@ -196,6 +197,25 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+/**
+ * Readiness: proves the database answers, not just that the process is up.
+ * Point Render's health check here so a booted-but-DB-less instance is not
+ * put into rotation.
+ */
+app.get("/api/ready", async (_req, res) => {
+  const startedAt = Date.now();
+  try {
+    await Promise.race([
+      queryClient`select 1`,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("db timeout")), 5000)),
+    ]);
+    res.json({ status: "ready", db: "ok", dbMs: Date.now() - startedAt, time: new Date().toISOString() });
+  } catch (err) {
+    console.error("[READY] database check failed:", err);
+    res.status(503).json({ status: "degraded", db: "unreachable", time: new Date().toISOString() });
+  }
+});
+
 // Render health checks hit `/` — only claim it when this process is API-only.
 if (API_ONLY) {
   app.get("/", (_req, res) => {
@@ -205,7 +225,6 @@ if (API_ONLY) {
 
 app.use("/api/jobs", hidijobsRouter);
 app.use("/api/gemini", hidijobsRouter);
-app.use("/api/waitlist", authRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/account", accountRouter);
@@ -222,6 +241,11 @@ app.use("/api/admin", adminRouter);
 app.use("/api/email", authRouter);
 app.use("/api/webhooks", billingRouter);
 app.use("/api/seo", seoRouter);
+
+// Unknown API paths answer JSON, never Express's default HTML page.
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "API route not found" });
+});
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error("[API] Unhandled error:", err);
