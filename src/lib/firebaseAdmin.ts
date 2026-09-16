@@ -86,7 +86,9 @@ export async function verifyIdTokenAdmin(token: string): Promise<DecodedIdToken 
   const adminApp = initAdminApp();
   if (!adminApp) return null;
   try {
-    return await getAuth(adminApp).verifyIdToken(token, true);
+    // No revocation check: that flag adds a Firebase round-trip to every API
+    // call. Signature + expiry are still verified locally (tokens live 1h).
+    return await getAuth(adminApp).verifyIdToken(token);
   } catch {
     return null;
   }

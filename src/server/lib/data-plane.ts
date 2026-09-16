@@ -1633,36 +1633,31 @@ export async function getEarnerEarningsSummary(earnerId: string) {
 }
 
 export async function getSeekerSpendingSummary(seekerId: string) {
-  const salesRows = await db.select().from(sales).where(eq(sales.seekerId, seekerId));
+  const [salesRows, escrowRows, walletBalanceCents, [entCount], engRows, [savedCountRow]] =
+    await Promise.all([
+      db.select().from(sales).where(eq(sales.seekerId, seekerId)),
+      db.select().from(escrow).where(eq(escrow.seekerId, seekerId)),
+      getWalletBalanceCents(seekerId),
+      db.select({ count: count() }).from(entitlements).where(eq(entitlements.seekerId, seekerId)),
+      db.select().from(engagements).where(eq(engagements.seekerId, seekerId)),
+      db.select({ count: count() }).from(savedBlueprints).where(eq(savedBlueprints.seekerId, seekerId)),
+    ]);
+
   let totalSpentCents = 0;
   for (const s of salesRows) {
     totalSpentCents += Math.round(Number(s.amount) * 100);
   }
 
-  const escrowRows = await db.select().from(escrow).where(eq(escrow.seekerId, seekerId));
   let inEscrowCents = 0;
   for (const e of escrowRows) {
     if (e.status === "held_in_escrow") inEscrowCents += e.amountCents;
   }
 
-  const walletBalanceCents = await getWalletBalanceCents(seekerId);
-
-  const [entCount] = await db
-    .select({ count: count() })
-    .from(entitlements)
-    .where(eq(entitlements.seekerId, seekerId));
   const unlockedCount = Number(entCount?.count ?? 0);
-
-  const engRows = await db.select().from(engagements).where(eq(engagements.seekerId, seekerId));
   const consultationCount = engRows.length;
   const activePipelineCount = engRows.filter(
     (e) => e.pipelineStage !== "visa_approved" && e.status !== "completed"
   ).length;
-
-  const [savedCountRow] = await db
-    .select({ count: count() })
-    .from(savedBlueprints)
-    .where(eq(savedBlueprints.seekerId, seekerId));
   const savedCount = Number(savedCountRow?.count ?? 0);
 
   return {

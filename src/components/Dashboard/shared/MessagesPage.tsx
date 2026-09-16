@@ -14,6 +14,8 @@ import { DataState, EmptyState, PageHeader } from "../shell/ui";
 
 type DirectoryPerson = { id: string; full_name: string; subtitle?: string };
 
+const MESSAGE_POLL_MS = 30000;
+
 export function MessagesPage() {
   const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -115,10 +117,17 @@ export function MessagesPage() {
     fetchMessages(activeId)
       .then(setMessages)
       .catch((e) => setError(e?.message || "Failed to load thread"));
-    const t = setInterval(() => {
+    // Polling every 8s was the single biggest drain on the API rate bucket.
+    const poll = () => {
+      if (document.visibilityState === "hidden") return;
       fetchMessages(activeId).then(setMessages).catch(() => {});
-    }, 8000);
-    return () => clearInterval(t);
+    };
+    const t = setInterval(poll, MESSAGE_POLL_MS);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", poll);
+    };
   }, [activeId, setSearchParams]);
 
   const send = async (e: React.FormEvent) => {

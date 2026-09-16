@@ -22,6 +22,24 @@ export function getApiUrl(path: string): string {
 /** Dashboard pages hang forever if the API never answers — cap every HIDI fetch. */
 export const API_FETCH_TIMEOUT_MS = 18000;
 
+/** Transient API states worth one quiet retry: rate-limited, or the host is waking from idle. */
+const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
+const RETRY_DELAY_MS = 1500;
+const MAX_RETRY_AFTER_MS = 5000;
+
+function isReadMethod(init?: RequestInit): boolean {
+  const method = (init?.method || "GET").toUpperCase();
+  return method === "GET" || method === "HEAD";
+}
+
+function retryDelayFor(res: Response): number {
+  const header = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.min(header * 1000, MAX_RETRY_AFTER_MS);
+  return RETRY_DELAY_MS;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
   const userSignal = init?.signal;
@@ -32,6 +50,13 @@ export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): P
   }
   const timer = setTimeout(() => ctrl.abort(), API_FETCH_TIMEOUT_MS);
   try {
+    const first = await fetch(input, { ...init, signal: ctrl.signal });
+    // Only idempotent reads are retried; a POST that hit 503 may have run.
+    if (!RETRYABLE_STATUS.has(first.status) || !isReadMethod(init) || ctrl.signal.aborted) {
+      return first;
+    }
+    await sleep(retryDelayFor(first));
+    if (ctrl.signal.aborted) return first;
     return await fetch(input, { ...init, signal: ctrl.signal });
   } catch (err) {
     if (ctrl.signal.aborted && !userSignal?.aborted) {
