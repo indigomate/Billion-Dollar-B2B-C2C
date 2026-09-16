@@ -67,8 +67,8 @@ export function EarnerVerification() {
   return (
     <div>
       <PageHeader
-        title="Verification"
-        description="Submit credentials to request the HIDI Vetted badge (PRD §5)."
+        title="Earner credentials"
+        description="LinkedIn, CV, and a short bio. Reviewers use these alongside your blueprint submission; approval adds the HIDI Vetted badge to your listings."
       />
 
       <div className="mb-6 p-4 rounded-2xl border border-amber-200 bg-amber-50 flex gap-3">
