@@ -31,13 +31,31 @@ type Earner = {
   badge_visible?: boolean;
   consultation_rate_cents?: number | null;
   scheduling_url?: string | null;
+  accepting_bookings?: boolean;
 };
 
 function escrowLabel(status?: string | null, amountCents?: number): string {
   if (!status || status === "free" || !amountCents) return "Free booking";
   if (status === "held_in_escrow") return "Held in escrow";
   if (status === "released") return "Released";
+  if (status === "refunded") return "Refunded to wallet";
+  if (status === "refund_pending") return "Refund in progress";
   return status.replace(/_/g, " ");
+}
+
+/** Session bookings wait on the earner; blueprint engagements never do. */
+function bookingStatusChip(status?: string, bookingType?: string): { label: string; cls: string } | null {
+  if (bookingType === "blueprint_purchase" || bookingType === "blueprint_workspace") return null;
+  switch (status) {
+    case "pending":
+      return { label: "Waiting for earner", cls: "bg-amber-50 text-amber-800" };
+    case "accepted":
+      return { label: "Accepted", cls: "bg-emerald-50 text-emerald-800" };
+    case "declined":
+      return { label: "Declined", cls: "bg-rose-50 text-rose-700" };
+    default:
+      return null;
+  }
 }
 
 export function SeekerConsultations() {
@@ -68,7 +86,9 @@ export function SeekerConsultations() {
   const hasPlus = profile?.subscription_status === "plus_subscriber";
   const insiderPrice = insiderChargeCents / 100;
 
+  const bookableEarners = earners.filter((e) => e.accepting_bookings !== false);
   const selectedEarner = earners.find((e) => e.id === selectedEarnerId);
+  const selectedPaused = selectedEarner?.accepting_bookings === false;
   const sessionRateCents = selectedEarner?.consultation_rate_cents ?? 0;
   const isPaidSession = sessionRateCents > 0;
 
@@ -98,7 +118,8 @@ export function SeekerConsultations() {
             : formatUsdFromCents(sessionQuote.quote.chargeCents)
         );
       }
-      if (!selectedEarnerId && guides[0]) setSelectedEarnerId(guides[0].id);
+      const firstBookable = guides.find((g) => g.accepting_bookings !== false) || guides[0];
+      if (!selectedEarnerId && firstBookable) setSelectedEarnerId(firstBookable.id);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load consultations");
     } finally {
@@ -276,6 +297,11 @@ export function SeekerConsultations() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold">{earner.full_name}</p>
+                      {earner.accepting_bookings === false ? (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                          Not taking bookings
+                        </span>
+                      ) : null}
                       {earner.profile_verified && earner.badge_visible ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full">
                           <ShieldCheck className="w-3 h-3" />
@@ -336,7 +362,7 @@ export function SeekerConsultations() {
               onChange={(e) => setSelectedEarnerId(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
             >
-              {earners.map((e) => (
+              {bookableEarners.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.full_name}
                   {e.consultation_rate_cents
@@ -359,9 +385,14 @@ export function SeekerConsultations() {
               </p>
             )}
 
+            {selectedPaused ? (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {selectedEarner?.full_name} isn't taking new sessions right now. Pick another earner or message them.
+              </p>
+            ) : null}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || selectedPaused}
               className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "Booking…" : isPaidSession ? "Book & hold in escrow" : "Book consultation"}
@@ -410,9 +441,20 @@ export function SeekerConsultations() {
                     {eng.booking_type || "Consultation"} · Stage:{" "}
                     {eng.pipeline_stage || eng.milestone_status}
                   </p>
-                  <span className="inline-block mt-2 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                    {escrowLabel(eng.escrow_status, eng.escrow_amount_cents)}
-                  </span>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {bookingStatusChip(eng.status, eng.booking_type) ? (
+                      <span
+                        className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          bookingStatusChip(eng.status, eng.booking_type)!.cls
+                        }`}
+                      >
+                        {bookingStatusChip(eng.status, eng.booking_type)!.label}
+                      </span>
+                    ) : null}
+                    <span className="inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                      {escrowLabel(eng.escrow_status, eng.escrow_amount_cents)}
+                    </span>
+                  </div>
                   {eng.review_stars ? (
                     <p className="text-xs text-amber-700 mt-2 flex items-center gap-1">
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
