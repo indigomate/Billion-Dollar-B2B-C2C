@@ -93,6 +93,45 @@ router.get("/", authenticateToken, async (req: AuthenticatedRequest, res: Respon
 });
 
 /** Create Stripe Connect Express account + onboarding link */
+/**
+ * Live Connect state so the earner sees what Stripe still needs (ID, bank
+ * account) instead of a green tick that hides an unfinished onboarding.
+ */
+router.get("/connect/status", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const gate = await requireEarner(uid);
+    if ("error" in gate && gate.error) {
+      return res.status(gate.status).json({ error: gate.error });
+    }
+    const accountId = gate.profile!.stripeConnectAccountId;
+    if (!accountId) {
+      return res.json({ linked: false, payouts_enabled: false, details_submitted: false, requirements: [] });
+    }
+    const stripe = await getStripe();
+    if (!stripe) {
+      return res.json({ linked: true, payouts_enabled: false, details_submitted: false, requirements: [], stripe_configured: false });
+    }
+    const account = await stripe.accounts.retrieve(accountId);
+    const due = [
+      ...(account.requirements?.currently_due || []),
+      ...(account.requirements?.past_due || []),
+    ];
+    res.json({
+      linked: true,
+      stripe_configured: true,
+      payouts_enabled: Boolean(account.payouts_enabled),
+      details_submitted: Boolean(account.details_submitted),
+      requirements: Array.from(new Set(due)),
+      disabled_reason: account.requirements?.disabled_reason || null,
+    });
+  } catch (err: any) {
+    console.error("[PAYOUTS] connect status failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load Connect status" });
+  }
+});
+
 router.post("/connect/onboard", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
