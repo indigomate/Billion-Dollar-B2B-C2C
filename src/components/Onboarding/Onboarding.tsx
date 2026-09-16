@@ -471,10 +471,17 @@ const EarnerStep1 = ({ onNext, data }: StepProps) => {
 // --- LEGAL PARTNER ONBOARDING FLOW ---
 
 const LawyerStep1 = ({ onNext, data }: StepProps) => {
-  const [managingAttorney, setManagingAttorney] = useState(data.managingAttorney || '');
-  const [firmName, setFirmName] = useState(data.firmName || '');
-  const [barNumber, setBarNumber] = useState(data.barNumber || '');
-  const [jurisdiction, setJurisdiction] = useState(data.jurisdiction || 'United Kingdom (SRA Registered)');
+  const prefill = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('hidi_lawyer_prefill') || '{}') as Record<string, string>;
+    } catch {
+      return {} as Record<string, string>;
+    }
+  })();
+  const [managingAttorney, setManagingAttorney] = useState(data.managingAttorney || prefill.managingAttorney || '');
+  const [firmName, setFirmName] = useState(data.firmName || prefill.firmName || '');
+  const [barNumber, setBarNumber] = useState(data.barNumber || prefill.barNumber || '');
+  const [jurisdiction, setJurisdiction] = useState(data.jurisdiction || prefill.jurisdiction || 'United Kingdom (SRA Registered)');
 
   return (
     <div className="space-y-6 text-left">
@@ -607,20 +614,19 @@ export function Onboarding() {
     const updated = { ...formData, ...stepData };
     setFormData(updated);
 
-    // Save final profile & navigate to dashboard
+    const uid = authUid || auth.currentUser?.uid || '';
     const profile = {
-      uid: authUid || `user_${Date.now()}`,
-      email: updated.email || authEmail || 'user@hidi.io',
+      uid: uid || `user_${Date.now()}`,
+      email: updated.email || authEmail || auth.currentUser?.email || 'user@hidi.io',
       role: role || 'seeker',
       onboardingData: updated,
       isFirstTimeOnboarding: false,
       createdAt: new Date().toISOString()
     };
 
-    localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
-    window.dispatchEvent(new Event('hidi_auth_change'));
-
-    if (authUid) {
+    // Persist server-side first. Marking onboarding complete locally before the
+    // API confirms would bounce the user into a dashboard with no saved profile.
+    if (uid) {
       try {
         const token = await getBearerToken();
         if (!token) {
@@ -652,6 +658,8 @@ export function Onboarding() {
       }
     }
 
+    localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+    window.dispatchEvent(new Event('hidi_auth_change'));
     triggerToast(`🎉 Profile configured! Welcome to HIDI.`);
     navigate(`/dashboard?role=${role}`);
   };
@@ -674,9 +682,18 @@ export function Onboarding() {
       </div>
 
       <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-gray-100 p-5 sm:p-8">
+        {step === 1 ? (
+          <button
+            type="button"
+            onClick={() => setRole(null)}
+            className="mb-4 text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-gray-900 cursor-pointer"
+          >
+            ← Change role
+          </button>
+        ) : null}
         {role === 'seeker' && (
           step === 1 ? (
-            <SeekerStep1 onNext={(d) => { setFormData(d); setStep(2); }} data={formData} />
+            <SeekerStep1 onNext={(d) => { setFormData((prev: any) => ({ ...prev, ...d })); setStep(2); }} data={formData} />
           ) : (
             <SeekerStep2 onNext={handleNextStep} onBack={() => setStep(1)} data={formData} />
           )
