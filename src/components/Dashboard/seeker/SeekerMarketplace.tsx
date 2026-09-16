@@ -181,6 +181,22 @@ export function SeekerMarketplace() {
                 {b.description_text ? (
                   <p className="mt-3 text-sm text-gray-600 line-clamp-3">{b.description_text}</p>
                 ) : null}
+                {b.submission && (b.submission.visa_route || b.submission.year_placed || b.submission.timeline_weeks) ? (
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {[
+                      b.submission.visa_route,
+                      b.submission.year_placed ? `Placed ${b.submission.year_placed}` : null,
+                      b.submission.timeline_weeks ? `${b.submission.timeline_weeks} wks to offer` : null,
+                      b.submission.sponsorship_required ? "Visa sponsored" : null,
+                    ]
+                      .filter((v): v is string => Boolean(v))
+                      .map((chip) => (
+                        <li key={chip} className="px-2 py-0.5 rounded-md bg-gray-100 text-[11px] font-semibold text-gray-700">
+                          {chip}
+                        </li>
+                      ))}
+                  </ul>
+                ) : null}
                 <div className="mt-auto pt-5 flex items-center justify-between gap-3">
                   <span className="text-sm font-semibold tabular-nums">
                     {owned ? "Unlocked" : quoteCovered ? "Included in plan" : quoteLabel}

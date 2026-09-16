@@ -9,6 +9,7 @@ import { AdminRevenueDashboard } from './AdminRevenueDashboard';
 import { AdminSubscriptionsDashboard } from './AdminSubscriptionsDashboard';
 import { AdminUsersDashboard } from './AdminUsersDashboard';
 import { AdminEngagementsDashboard } from './AdminEngagementsDashboard';
+import { AdminBlueprintReviewDashboard } from './AdminBlueprintReviewDashboard';
 
 export function AdminRoutes() {
   return (
@@ -16,6 +17,7 @@ export function AdminRoutes() {
       <Route element={<AdminShell />}>
         <Route index element={<AdminOverview />} />
         <Route path="waitlist" element={<AdminWaitlistDashboard embedded />} />
+        <Route path="blueprints" element={<AdminBlueprintReviewDashboard />} />
         <Route path="verification" element={<AdminVerificationDashboard embedded />} />
         <Route path="payouts" element={<AdminPayoutsDashboard embedded />} />
         <Route path="revenue" element={<AdminRevenueDashboard />} />
