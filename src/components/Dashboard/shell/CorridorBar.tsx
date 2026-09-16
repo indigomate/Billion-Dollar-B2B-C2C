@@ -30,28 +30,28 @@ export function CorridorBar({
       <div className="min-w-0 flex-1">
         {corridor.hasCorridor ? (
           <Link to="/dashboard" className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 min-w-0">
-            <p className="text-sm font-semibold text-white truncate flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-lg bg-white/10 pl-1.5 pr-2.5 py-1 shrink-0">
-                <CountryFlag
-                  isoOrName={corridor.origin}
-                  title={corridor.origin}
-                  size="md"
-                  tone="dark"
-                  priority
-                />
-                <span className="hidden sm:inline truncate">{corridor.origin}</span>
-              </span>
+            {/* Phones get flags only in one pill; country names appear from `sm` up. */}
+            <p
+              className="text-sm font-semibold text-white inline-flex items-center gap-2 rounded-lg bg-white/10 px-2 py-1 self-start min-w-0 max-w-full"
+              aria-label={`${corridor.origin} to ${corridor.destination}`}
+            >
+              <CountryFlag
+                isoOrName={corridor.origin}
+                title={corridor.origin}
+                size="md"
+                tone="dark"
+                priority
+              />
+              <span className="hidden sm:inline truncate">{corridor.origin}</span>
               <ArrowRight className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span className="inline-flex items-center gap-2 rounded-lg bg-white/10 pl-1.5 pr-2.5 py-1 min-w-0 shrink-0">
-                <CountryFlag
-                  isoOrName={corridor.destination}
-                  title={corridor.destination}
-                  size="md"
-                  tone="dark"
-                  priority
-                />
-                <span className="truncate">{corridor.destination}</span>
-              </span>
+              <CountryFlag
+                isoOrName={corridor.destination}
+                title={corridor.destination}
+                size="md"
+                tone="dark"
+                priority
+              />
+              <span className="hidden sm:inline truncate">{corridor.destination}</span>
             </p>
             <span className="hidden md:inline text-white/30">·</span>
             <p className="hidden sm:block text-[11px] text-white/70 truncate">
