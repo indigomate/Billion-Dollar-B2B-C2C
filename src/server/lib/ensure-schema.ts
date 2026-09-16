@@ -154,6 +154,11 @@ export async function ensureSchemaPatches(): Promise<void> {
     `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS apply_url text`,
     `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS notes text`,
     `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now()`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS submission jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS reviewer_notes text`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS submitted_at timestamptz DEFAULT now()`,
+    `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS reviewed_at timestamptz`,
+    `ALTER TABLE intake_blueprints ALTER COLUMN status SET DEFAULT 'pending'`,
   ];
 
   for (const sql of statements) {

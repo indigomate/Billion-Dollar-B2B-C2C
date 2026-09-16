@@ -9,7 +9,9 @@ import {
   listAllPayoutsHistory,
   listEntitlementBlueprintIds,
   listEntitlementsDetailed,
+  listBlueprintsForReview,
   logAdminAction,
+  reviewBlueprint,
   setSubscriptionStatusPg,
   getProfileById,
 } from "../lib/data-plane";
@@ -203,6 +205,75 @@ router.patch("/earners/:userId/core", requireAdmin, async (req: AuthenticatedReq
     });
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to update core earner" });
+  }
+});
+
+router.get("/blueprints", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const status = String(req.query.status || "pending") === "all" ? "all" : "pending";
+    const limit = Math.min(parseInt(String(req.query.limit || "100"), 10) || 100, 200);
+    const rows = await listBlueprintsForReview(status, limit);
+    const onboarding = (raw: unknown) => (raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {});
+    res.json({
+      blueprints: rows.map((r) => {
+        const od = onboarding(r.earnerOnboarding);
+        return {
+          blueprint_id: r.blueprint.id,
+          title: r.blueprint.title,
+          role_title: r.blueprint.roleTitle,
+          company_name: r.blueprint.companyName,
+          destination_country: r.blueprint.targetCountry,
+          industry_track: r.blueprint.industryTrack,
+          description_text: r.blueprint.descriptionText,
+          token_price: r.blueprint.tokenPrice,
+          blueprint_document_url: r.blueprint.documentUrl,
+          document_text_chars: r.blueprint.documentText?.length ?? 0,
+          playbook_section_count: Array.isArray(r.blueprint.playbookSections) ? r.blueprint.playbookSections.length : 0,
+          status: r.blueprint.status,
+          submission: r.blueprint.submission ?? {},
+          reviewer_notes: r.blueprint.reviewerNotes,
+          submitted_at: r.blueprint.submittedAt,
+          reviewed_at: r.blueprint.reviewedAt,
+          earner: {
+            id: r.blueprint.earnerId,
+            full_name: r.earnerName,
+            email: r.earnerEmail,
+            company: r.earnerCompany,
+            verified: Boolean(r.earnerVerified),
+            current_country: od.currentCountry ?? null,
+            role_title: od.roleTitle ?? null,
+            visa_route: od.visaRouteUsed ?? null,
+          },
+        };
+      }),
+    });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to list blueprints" });
+  }
+});
+
+router.patch("/blueprints/:id/review", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const decision = String(req.body?.decision || "");
+    if (decision !== "approved" && decision !== "rejected") {
+      return res.status(400).json({ error: "decision must be approved or rejected" });
+    }
+    const notes = typeof req.body?.reviewer_notes === "string" ? req.body.reviewer_notes : "";
+    if (decision === "rejected" && notes.trim().length < 10) {
+      return res.status(400).json({ error: "Tell the earner what to change (at least 10 characters)." });
+    }
+    const row = await reviewBlueprint({ id: req.params.id, decision, reviewerNotes: notes });
+    if (!row) return res.status(404).json({ error: "No pending blueprint with that id" });
+    await logAdminAction({
+      actorEmail: adminEmail(req),
+      action: decision === "approved" ? "approve_blueprint" : "reject_blueprint",
+      targetType: "blueprint",
+      targetId: row.id,
+      metadata: { earner_id: row.earnerId, title: row.title, reviewer_notes: notes.trim() || null },
+    });
+    res.json({ ok: true, blueprint_id: row.id, status: row.status, earner_id: row.earnerId });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to review blueprint" });
   }
 });
 

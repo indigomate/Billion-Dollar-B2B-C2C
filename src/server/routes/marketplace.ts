@@ -36,6 +36,7 @@ import {
   listWorkspaceSummaries,
   pushEarnerGuidance,
   releaseEscrowForEngagement,
+  resubmitBlueprint,
   saveBlueprint,
   seekerHasBlueprintEntitlement,
   unsaveBlueprint,
@@ -53,6 +54,11 @@ import { getBlueprintDocumentText, findRelevantExcerpts, ingestBlueprintDocument
 import { parseBlueprintMarkdown } from "../lib/blueprint-content-parser";
 import { exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
 import { matchCandidateToBlueprints } from "../lib/matching";
+import {
+  hasBlueprintErrors,
+  validateBlueprintSubmission,
+  type BlueprintSubmission,
+} from "../../lib/blueprint-submission";
 
 const router = Router();
 
@@ -125,7 +131,24 @@ async function finalizeConsultationBooking(opts: {
   return createConsultationEngagementWithEscrow(opts);
 }
 
-function mapBlueprint(b: any) {
+/** Seeker-facing shape. The proof link is reviewer-only and never leaves the server here. */
+function publicSubmission(raw: unknown): Partial<BlueprintSubmission> {
+  const s = (raw && typeof raw === "object" ? raw : {}) as Partial<BlueprintSubmission>;
+  return {
+    origin_country: s.origin_country,
+    visa_route: s.visa_route,
+    year_placed: s.year_placed,
+    experience_level: s.experience_level,
+    work_mode: s.work_mode,
+    salary_band: s.salary_band,
+    timeline_weeks: s.timeline_weeks,
+    whats_inside: Array.isArray(s.whats_inside) ? s.whats_inside : [],
+    sponsorship_required: s.sponsorship_required,
+  };
+}
+
+function mapBlueprint(b: any, opts: { includePrivate?: boolean } = {}) {
+  const submission = (b.submission && typeof b.submission === "object" ? b.submission : {}) as Partial<BlueprintSubmission>;
   return {
     blueprint_id: b.id,
     guide_id: b.earnerId,
@@ -140,11 +163,47 @@ function mapBlueprint(b: any) {
     industry_track: b.industryTrack,
     token_price: b.tokenPrice,
     created_at: b.createdAt,
+    submitted_at: b.submittedAt ?? null,
+    reviewed_at: b.reviewedAt ?? null,
+    submission: opts.includePrivate ? submission : publicSubmission(submission),
+    ...(opts.includePrivate ? { reviewer_notes: b.reviewerNotes ?? null } : {}),
     playbook_sections: Array.isArray(b.playbookSections)
       ? b.playbookSections
       : Array.isArray(b.playbook_sections)
         ? b.playbook_sections
         : [],
+  };
+}
+
+/** Validates the earner payload; returns 400 details or the clean write input. */
+function parseBlueprintBody(body: any) {
+  const b = body || {};
+  const { errors, submission, price } = validateBlueprintSubmission({
+    role_title: String(b.role_title ?? b.title ?? ""),
+    company_name: String(b.company_name ?? ""),
+    destination_country: String(b.destination_country ?? ""),
+    industry_track: String(b.industry_track ?? ""),
+    description_text: String(b.description_text ?? ""),
+    token_price: b.token_price ?? "",
+    blueprint_document_url: String(b.blueprint_document_url ?? ""),
+    submission: b.submission && typeof b.submission === "object" ? b.submission : {},
+  });
+  if (hasBlueprintErrors(errors)) return { errors, input: null };
+  const roleTitle = String(b.role_title ?? b.title).trim();
+  return {
+    errors,
+    input: {
+      title: roleTitle,
+      roleTitle,
+      companyName: String(b.company_name).trim(),
+      targetCountry: String(b.destination_country).trim(),
+      documentUrl: String(b.blueprint_document_url).trim(),
+      descriptionText: String(b.description_text).trim(),
+      industryTrack: String(b.industry_track).trim(),
+      tokenPrice: price.toFixed(2),
+      submission,
+      sponsorshipRequired: submission.sponsorship_required,
+    },
   };
 }
 
@@ -172,7 +231,7 @@ router.get("/blueprints", async (req, res: Response) => {
       includeArchived: mine,
     });
     res.json({
-      blueprints: items.map(mapBlueprint),
+      blueprints: items.map((b) => mapBlueprint(b, { includePrivate: mine })),
       nextCursor,
     });
   } catch (err: any) {
@@ -189,11 +248,16 @@ router.get("/blueprints/:id", authenticateToken, async (req: AuthenticatedReques
     const row = await getBlueprintById(req.params.id);
     if (!row) return res.status(404).json({ error: "Blueprint not found" });
 
+    const isOwner = row.earnerId === uid;
     const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
+    // Unreviewed and rejected listings are invisible to everyone but their author.
+    if ((row.status === "pending" || row.status === "rejected") && !isOwner) {
+      return res.status(404).json({ error: "Blueprint not found" });
+    }
     const earner = await getProfileById(row.earnerId);
     const od = (earner?.onboardingData || {}) as Record<string, unknown>;
 
-    const base = mapBlueprint(row);
+    const base = mapBlueprint(row, { includePrivate: isOwner });
     res.json({
       ...base,
       owned,
@@ -945,34 +1009,43 @@ router.post("/blueprints", authenticateToken, async (req: AuthenticatedRequest, 
       accountType: "earner",
     });
 
-    const {
-      title,
-      role_title,
-      company_name,
-      destination_country,
-      blueprint_document_url,
-      description_text,
-      industry_track,
-      token_price,
-    } = req.body || {};
+    const { errors, input } = parseBlueprintBody(req.body);
+    if (!input) {
+      return res.status(400).json({
+        error: "Your blueprint is missing details reviewers need. Fix the highlighted fields.",
+        field_errors: errors,
+      });
+    }
 
-    const resolvedTitle = title || role_title || "Placement Blueprint";
-    const row = await createBlueprint({
-      earnerId: uid,
-      title: resolvedTitle,
-      roleTitle: role_title || resolvedTitle,
-      companyName: company_name,
-      targetCountry: destination_country || "global",
-      documentUrl: blueprint_document_url,
-      descriptionText: description_text,
-      industryTrack: industry_track || "general",
-      tokenPrice: token_price ? String(token_price) : undefined,
-    });
-
-    res.status(201).json(mapBlueprint(row));
+    const row = await createBlueprint({ earnerId: uid, ...input });
+    res.status(201).json(mapBlueprint(row, { includePrivate: true }));
   } catch (err: any) {
     console.error("[MARKET] create blueprint failed:", err);
     res.status(500).json({ error: err?.message || "Failed to create blueprint" });
+  }
+});
+
+router.put("/blueprints/:id", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+
+    const { errors, input } = parseBlueprintBody(req.body);
+    if (!input) {
+      return res.status(400).json({
+        error: "Your blueprint is missing details reviewers need. Fix the highlighted fields.",
+        field_errors: errors,
+      });
+    }
+
+    const row = await resubmitBlueprint({ id: req.params.id, earnerId: uid, ...input });
+    if (!row) return res.status(404).json({ error: "Blueprint not found" });
+    res.json(mapBlueprint(row, { includePrivate: true }));
+  } catch (err: any) {
+    const message = err?.message || "Failed to update blueprint";
+    const status = /under review or needing changes/i.test(message) ? 409 : 500;
+    if (status === 500) console.error("[MARKET] update blueprint failed:", err);
+    res.status(status).json({ error: message });
   }
 });
 

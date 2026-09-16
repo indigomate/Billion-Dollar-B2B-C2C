@@ -5,6 +5,7 @@ import {
   getProfileById,
   listWalletLedger,
   listEntitlementBlueprintIds,
+  isBlueprintPurchasable,
 } from "../lib/data-plane";
 import { getActionMeta, isPlacementTokenAction } from "../lib/token-actions";
 import {
@@ -118,6 +119,9 @@ router.post("/purchase", authenticateToken, async (req: AuthenticatedRequest, re
     const blueprintTitle = String(req.body?.blueprintTitle || "HIDI Blueprint").trim();
     const earnerId = String(req.body?.earnerId || "marketplace").trim();
     if (!blueprintId) return res.status(400).json({ error: "blueprintId required" });
+    if (!(await isBlueprintPurchasable(blueprintId))) {
+      return res.status(404).json({ error: "This blueprint is not available in the marketplace." });
+    }
 
     const owned = await listEntitlementBlueprintIds(uid);
 

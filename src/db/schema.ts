@@ -73,7 +73,13 @@ export const intakeBlueprints = pgTable(
     documentText: text('document_text'),
     isAnonymized: boolean('is_anonymized').default(true),
     tokenPrice: numeric('token_price', { precision: 10, scale: 2 }).default('0.00'),
-    status: text('status').notNull().default('active'), // active | archived | pending
+    /** pending (awaiting manual review) | active | rejected | archived */
+    status: text('status').notNull().default('pending'),
+    /** Structured placement facts + private proof link (see lib/blueprint-submission) */
+    submission: jsonb('submission').default({}),
+    reviewerNotes: text('reviewer_notes'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [

@@ -4,6 +4,8 @@ import crypto from "crypto";
 import { calcWeightedProgress } from "../../lib/workspace-progress";
 import type { ProgressBreakdown } from "../../lib/workspace-types";
 import { resolveLegalChecklist } from "../../lib/legal-pathways";
+import { isEditableBlueprintStatus, type BlueprintSubmission } from "../../lib/blueprint-submission";
+import { ingestBlueprintDocument } from "./blueprint-document";
 import { db } from "../../db/index";
 import { resolveSeekerPlan, isTokenExemptProfile, legacyStatusForPlan } from "../../lib/subscription-plan";
 import type { SubscriptionPlanId } from "../../config/pricing";
@@ -1158,8 +1160,7 @@ export async function updateBlueprintPlaybookSections(
     .where(eqIntakeBlueprintId(blueprintId));
 }
 
-export async function createBlueprint(opts: {
-  earnerId: string;
+type BlueprintWriteInput = {
   title: string;
   descriptionText?: string;
   industryTrack?: string;
@@ -1168,7 +1169,12 @@ export async function createBlueprint(opts: {
   roleTitle?: string;
   documentUrl?: string;
   tokenPrice?: string;
-}) {
+  submission?: BlueprintSubmission;
+  sponsorshipRequired?: boolean;
+};
+
+/** Every new blueprint waits for a manual admin decision before seekers can see it. */
+export async function createBlueprint(opts: BlueprintWriteInput & { earnerId: string }) {
   const [row] = await db
     .insert(intakeBlueprints)
     .values({
@@ -1181,16 +1187,131 @@ export async function createBlueprint(opts: {
       roleTitle: opts.roleTitle || null,
       documentUrl: opts.documentUrl || null,
       tokenPrice: opts.tokenPrice || "0.00",
-      status: "active",
+      submission: opts.submission ?? {},
+      sponsorshipRequired: opts.sponsorshipRequired ?? false,
+      status: "pending",
+      submittedAt: new Date(),
     })
     .returning();
   if (row && opts.documentUrl) {
-    const { ingestBlueprintDocument } = await import("./blueprint-document");
     await ingestBlueprintDocument({
       blueprintId: row.id,
       documentUrl: opts.documentUrl,
     }).catch((err) => console.warn("[BLUEPRINT] document ingest skipped:", err));
   }
+  return row;
+}
+
+/**
+ * Earner edits a pending or rejected blueprint. Any edit re-enters the review
+ * queue so a rejected listing cannot go live by editing around the decision.
+ */
+export async function resubmitBlueprint(opts: BlueprintWriteInput & { id: string; earnerId: string }) {
+  const [existing] = await db
+    .select({ status: intakeBlueprints.status, documentUrl: intakeBlueprints.documentUrl })
+    .from(intakeBlueprints)
+    .where(and(eqIntakeBlueprintId(opts.id), eq(intakeBlueprints.earnerId, opts.earnerId)))
+    .limit(1);
+  if (!existing) return null;
+  if (!isEditableBlueprintStatus(existing.status)) {
+    throw new Error("Only blueprints under review or needing changes can be edited");
+  }
+  const [row] = await db
+    .update(intakeBlueprints)
+    .set({
+      title: opts.title,
+      descriptionText: opts.descriptionText || null,
+      industryTrack: opts.industryTrack || "general",
+      targetCountry: opts.targetCountry || "global",
+      companyName: opts.companyName || null,
+      roleTitle: opts.roleTitle || null,
+      documentUrl: opts.documentUrl || null,
+      tokenPrice: opts.tokenPrice || "0.00",
+      submission: opts.submission ?? {},
+      sponsorshipRequired: opts.sponsorshipRequired ?? false,
+      status: "pending",
+      reviewerNotes: null,
+      reviewedAt: null,
+      submittedAt: new Date(),
+    })
+    .where(and(eqIntakeBlueprintId(opts.id), eq(intakeBlueprints.earnerId, opts.earnerId)))
+    .returning();
+  if (row && opts.documentUrl && opts.documentUrl !== existing.documentUrl) {
+    await ingestBlueprintDocument({
+      blueprintId: row.id,
+      documentUrl: opts.documentUrl,
+    }).catch((err) => console.warn("[BLUEPRINT] document ingest skipped:", err));
+  }
+  return row;
+}
+
+/** Only approved listings can be unlocked; blocks direct-ID purchases of unreviewed ones. */
+export async function isBlueprintPurchasable(blueprintId: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(blueprintId)) return false;
+  const [row] = await db
+    .select({ status: intakeBlueprints.status })
+    .from(intakeBlueprints)
+    .where(eqIntakeBlueprintId(blueprintId))
+    .limit(1);
+  return row?.status === "active";
+}
+
+export async function listBlueprintsForReview(status: "pending" | "all", limit = 100) {
+  const conditions = status === "pending" ? [eq(intakeBlueprints.status, "pending")] : [];
+  return db
+    .select({
+      blueprint: intakeBlueprints,
+      earnerName: profiles.fullName,
+      earnerEmail: profiles.email,
+      earnerCompany: profiles.currentCompany,
+      earnerVerified: profiles.profileVerified,
+      earnerOnboarding: profiles.onboardingData,
+    })
+    .from(intakeBlueprints)
+    .leftJoin(profiles, eq(intakeBlueprints.earnerId, profiles.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(intakeBlueprints.submittedAt), desc(intakeBlueprints.createdAt))
+    .limit(Math.min(limit, 200));
+}
+
+/**
+ * Admin decision. Approval is also the manual confirmation of the earner:
+ * the first approved blueprint flips their profile to verified.
+ */
+export async function reviewBlueprint(opts: {
+  id: string;
+  decision: "approved" | "rejected";
+  reviewerNotes?: string;
+}) {
+  const [row] = await db
+    .update(intakeBlueprints)
+    .set({
+      status: opts.decision === "approved" ? "active" : "rejected",
+      reviewerNotes: opts.reviewerNotes?.trim() || null,
+      reviewedAt: new Date(),
+    })
+    .where(and(eqIntakeBlueprintId(opts.id), eq(intakeBlueprints.status, "pending")))
+    .returning();
+  if (!row) return null;
+
+  if (opts.decision === "approved") {
+    await db
+      .update(profiles)
+      .set({ profileVerified: true, badgeVisible: true, updatedAt: new Date() })
+      .where(eq(profiles.id, row.earnerId));
+  }
+
+  await createNotification({
+    userId: row.earnerId,
+    type: opts.decision === "approved" ? "blueprint_approved" : "blueprint_rejected",
+    title:
+      opts.decision === "approved"
+        ? `"${row.title}" is live in the marketplace`
+        : `"${row.title}" needs changes before it can go live`,
+    body: opts.reviewerNotes?.trim() || undefined,
+    metadata: { blueprint_id: row.id },
+  }).catch((err) => console.warn("[BLUEPRINT] notification skipped:", err));
+
   return row;
 }
 
@@ -2192,6 +2313,10 @@ export async function getAdminOverviewStats() {
     .select({ c: count() })
     .from(verificationSubmissions)
     .where(eq(verificationSubmissions.status, "pending"));
+  const [pendingBlueprints] = await db
+    .select({ c: count() })
+    .from(intakeBlueprints)
+    .where(eq(intakeBlueprints.status, "pending"));
   const [pendingPayouts] = await db
     .select({ c: count() })
     .from(payoutRequests)
@@ -2235,6 +2360,7 @@ export async function getAdminOverviewStats() {
     waitlist_seekers: Number(seekerWaitlist?.c || 0),
     waitlist_earners: Number(earnerWaitlist?.c || 0),
     pending_verifications: Number(pendingVerifications?.c || 0),
+    pending_blueprints: Number(pendingBlueprints?.c || 0),
     pending_payouts: Number(pendingPayouts?.c || 0),
     active_subscribers: Number(activeSubscribers?.c || 0),
     open_engagements: Number(openEngagements?.c || 0),
