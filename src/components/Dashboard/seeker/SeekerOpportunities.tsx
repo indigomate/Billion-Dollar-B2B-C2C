@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
-import { fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
+import { useSearchParams } from "react-router-dom";
+import { fetchLiveJob, fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
 import {
   fetchSavedReport,
   generateDeepReport,
@@ -54,6 +55,33 @@ export function SeekerOpportunities() {
   const [packageLetter, setPackageLetter] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Deep link from the CV studio / tracker: /dashboard/opportunities?job=<id>&panel=cv
+  useEffect(() => {
+    const jobId = searchParams.get("job");
+    if (!jobId) return;
+    const kind = searchParams.get("panel");
+    const panelKind: PanelKind = kind === "report" || kind === "apply" || kind === "package" ? kind : "cv";
+    let cancelled = false;
+    void fetchLiveJob(jobId)
+      .then((job) => {
+        if (cancelled || !job) return;
+        setJobs((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev]));
+        setPanel({ kind: panelKind, job });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete("job");
+        next.delete("panel");
+        setSearchParams(next, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams.get("job")]);
   const [savedReport, setSavedReport] = useState<SavedJobReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);

@@ -1,23 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, Loader2, Printer, Upload } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Download, FileText, Loader2, Printer } from "lucide-react";
 import {
   fetchJobCv,
   generateJobCv,
   parseJobCv,
   saveJobCv,
 } from "../../../../lib/placement/api";
+import { fetchMasterCv, pasteMasterCv } from "../../../../lib/cv/api";
+import { cvHasContent } from "../../../../lib/cv/health";
+import type { MasterCv } from "../../../../lib/cv/types";
 import { cvToMarkdown, cvToPrintableHtml } from "../../../../lib/placement/cv-markdown";
 import { downloadTextFile, openPrintableHtml, slugFilePart } from "../../../../lib/placement/download";
 import { TokenPaywallError } from "../../../../lib/account";
+import { relativeTime } from "../../../../lib/notification-routes";
 import type { ParsedCv, SavedJobCv, TailoredCvDocument } from "../../../../lib/placement/types";
-
-async function readDroppedFile(file: File): Promise<string> {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".pdf") || name.endsWith(".doc") || name.endsWith(".docx")) {
-    throw new Error("Paste the text from your PDF or Word file — file parse for those formats is not enabled yet.");
-  }
-  return file.text();
-}
+import { CvDropZone } from "../cv/CvDropZone";
 
 export function CvBuilderPanel({
   jobId,
@@ -33,21 +31,27 @@ export function CvBuilderPanel({
   const [sourceText, setSourceText] = useState("");
   const [parsed, setParsed] = useState<ParsedCv | null>(null);
   const [cv, setCv] = useState<SavedJobCv | null>(null);
+  const [master, setMaster] = useState<MasterCv | null>(null);
+  const [useMaster, setUseMaster] = useState(true);
   const [document, setDocument] = useState<TailoredCvDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchJobCv(jobId);
+      const [data, cvRes] = await Promise.all([
+        fetchJobCv(jobId),
+        fetchMasterCv().catch(() => ({ master: null as MasterCv | null, versionsCount: 0 })),
+      ]);
       setCv(data.cv);
       setDocument(data.cv?.document ?? null);
       setParsed(data.cv?.parsed || data.vault?.parsed || null);
       setSourceText(data.cv?.sourceText || data.vault?.sourceText || "");
+      setMaster(cvRes.master);
+      setUseMaster(cvHasContent(cvRes.master?.document));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not open CV builder");
     } finally {
@@ -59,24 +63,30 @@ export function CvBuilderPanel({
     void load();
   }, [load]);
 
-  const onDropFiles = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
+  const hasMaster = cvHasContent(master?.document);
+
+  const onMasterUploaded = (next: MasterCv) => {
+    setMaster(next);
+    setUseMaster(true);
+    setSourceText(next.sourceText);
+    setParsed(next.parsed);
     setError(null);
-    try {
-      const text = await readDroppedFile(file);
-      setSourceText(text);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not read file");
-    }
   };
 
   const onScan = async () => {
     setBusy("scan");
     setError(null);
     try {
-      const result = await parseJobCv(jobId, sourceText);
-      setParsed(result.parsed);
+      if (!hasMaster || !useMaster) {
+        // Pasting here also seeds the master CV, so the seeker never pastes twice.
+        const next = await pasteMasterCv(sourceText);
+        setMaster(next);
+        setParsed(next.parsed);
+        setUseMaster(true);
+      } else {
+        const result = await parseJobCv(jobId, sourceText);
+        setParsed(result.parsed);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Scan failed");
     } finally {
@@ -88,7 +98,7 @@ export function CvBuilderPanel({
     setBusy("generate");
     setError(null);
     try {
-      const result = await generateJobCv(jobId, sourceText);
+      const result = await generateJobCv(jobId, hasMaster && useMaster ? undefined : sourceText);
       setCv(result.cv);
       setDocument(result.cv.document);
       setParsed(result.cv.parsed);
@@ -128,57 +138,68 @@ export function CvBuilderPanel({
     );
   }
 
+  const canGenerate = hasMaster && useMaster ? true : sourceText.trim().length >= 120;
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-600 leading-relaxed">
-        Drop your current CV, scan it, then spend 20 tokens to rewrite it for this role. HIDI will not invent
+        HIDI rewrites your master CV for this role — 20 tokens, free to regenerate afterwards. It will not invent
         employers, dates, or metrics.
       </p>
 
-      <label
-        className={`block rounded-xl border-2 border-dashed px-3 py-4 text-center text-xs ${
-          dragOver ? "border-[var(--hidi-teal)] bg-emerald-50" : "border-gray-200 bg-gray-50"
-        }`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          void onDropFiles(e.dataTransfer.files);
-        }}
-      >
-        <Upload className="w-4 h-4 mx-auto mb-1 text-gray-500" />
-        Drop a .txt or .md file, or paste below. PDF/Word: copy the text into the box.
-        <input
-          type="file"
-          accept=".txt,.md,.text,.pdf,.doc,.docx"
-          className="hidden"
-          onChange={(e) => void onDropFiles(e.target.files)}
-        />
-      </label>
-
-      <textarea
-        value={sourceText}
-        onChange={(e) => setSourceText(e.target.value)}
-        placeholder="Paste your current CV…"
-        className="w-full min-h-[140px] rounded-xl border border-gray-200 px-3 py-2 text-sm"
-      />
+      {hasMaster && useMaster && master ? (
+        <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3 flex items-start gap-3">
+          <FileText className="w-4 h-4 mt-0.5 text-emerald-700 shrink-0" />
+          <div className="min-w-0 flex-1 text-xs text-emerald-900">
+            <p className="font-semibold">
+              Using your master CV · v{master.version}
+              {master.health ? ` · health ${master.health.score}/100` : ""}
+            </p>
+            <p className="mt-0.5 text-emerald-800">
+              {master.document.experience.length} roles · {master.document.skills.length} skills · updated{" "}
+              {relativeTime(master.updatedAt)}.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <Link to="/dashboard/cv" className="font-semibold underline underline-offset-2">
+                Edit in CV studio
+              </Link>
+              <button type="button" onClick={() => setUseMaster(false)} className="font-semibold underline underline-offset-2">
+                Use different text for this job
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <CvDropZone compact onUploaded={onMasterUploaded} onError={setError} />
+          <textarea
+            value={sourceText}
+            onChange={(e) => setSourceText(e.target.value)}
+            placeholder="…or paste your current CV. It becomes your master CV too."
+            className="w-full min-h-[140px] rounded-xl border border-gray-200 px-3 py-2 text-sm"
+          />
+          {hasMaster ? (
+            <button type="button" onClick={() => setUseMaster(true)} className="text-xs font-semibold text-[var(--hidi-teal)]">
+              ← Back to master CV
+            </button>
+          ) : null}
+        </>
+      )}
 
       <div className="flex flex-wrap gap-2">
+        {!(hasMaster && useMaster) ? (
+          <button
+            type="button"
+            disabled={Boolean(busy) || sourceText.trim().length < 120}
+            onClick={() => void onScan()}
+            className="px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold disabled:opacity-50"
+          >
+            {busy === "scan" ? "Scanning…" : "Scan CV"}
+          </button>
+        ) : null}
         <button
           type="button"
-          disabled={Boolean(busy) || sourceText.trim().length < 40}
-          onClick={() => void onScan()}
-          className="px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold disabled:opacity-50"
-        >
-          {busy === "scan" ? "Scanning…" : "Scan CV"}
-        </button>
-        <button
-          type="button"
-          disabled={Boolean(busy) || sourceText.trim().length < 40}
+          disabled={Boolean(busy) || !canGenerate}
           onClick={() => void onGenerate()}
           className="px-3 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold disabled:opacity-50"
         >

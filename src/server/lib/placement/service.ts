@@ -14,6 +14,9 @@ import {
   hasPaidForAction,
   InsufficientTokensError,
 } from "../token-spend";
+import { findMasterCv } from "../cv/store";
+import { mergeCvSkills } from "../cv/service";
+import { cvHasContent } from "../../../lib/cv/health";
 import { parseCvFromText } from "./cv-parse";
 import { generateDeepReport, generateTailoredCvDocument } from "./generate";
 import { buildFallbackReport } from "./report-fallback";
@@ -48,8 +51,8 @@ async function requireJob(jobId: string) {
 }
 
 async function seekerProfile(uid: string): Promise<SeekerJobProfile> {
-  const profile = await getProfileById(uid);
-  return profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {});
+  const [profile, master] = await Promise.all([getProfileById(uid), findMasterCv(uid)]);
+  return mergeCvSkills(profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}), master);
 }
 
 async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package") {
@@ -123,15 +126,17 @@ export async function generateJobCv(uid: string, jobId: string, sourceText?: str
     return { saved: existing, reused: true, tokenCost: getActionCost("tailored_cv") };
   }
 
-  const vault = await findVault(uid);
-  const text = (sourceText || existing?.sourceText || vault?.sourceText || "").trim();
+  const master = await findMasterCv(uid);
+  const useMaster = !sourceText && !existing?.sourceText && cvHasContent(master?.document);
+  const text = (sourceText || existing?.sourceText || master?.sourceText || "").trim();
   if (text.length < 40) {
-    throw new PlacementError("Drop your current CV and scan it before generating a tailored version.");
+    throw new PlacementError("Upload your CV in the CV studio (or drop it here) before generating a tailored version.");
   }
 
   await assertAffordableUnlessPaid(uid, "tailored_cv", job.id);
   const profile = await seekerProfile(uid);
-  const parsed = parseCvFromText(text.slice(0, 50000));
+  // Studio edits live in the structured master document, so prefer it over re-parsing text.
+  const parsed: ParsedCv = useMaster && master ? { ...master.document, rawText: text } : parseCvFromText(text.slice(0, 50000));
   const savedReport = await findReport(uid, jobId);
   const report: DeepReport = savedReport?.report || buildFallbackReport(profile, job);
   const document = await generateTailoredCvDocument({ profile, job, parsed, report });

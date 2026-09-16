@@ -5,6 +5,7 @@ import {
   Bookmark,
   Briefcase,
   Compass,
+  FileText,
   Users,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
@@ -16,6 +17,9 @@ import {
   fetchSpendingSummary,
 } from "../../../lib/db-service";
 import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
+import { fetchMasterCv } from "../../../lib/cv/api";
+import { healthBandLabel } from "../../../lib/cv/health";
+import type { MasterCv } from "../../../lib/cv/types";
 import {
   asPipelineStage,
   firstName,
@@ -57,6 +61,7 @@ export function SeekerOverview() {
   >([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [jobs, setJobs] = useState<LiveJob[]>([]);
+  const [masterCv, setMasterCv] = useState<MasterCv | null>(null);
 
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
   const unlocked = profile?.unlocked_blueprints || [];
@@ -67,7 +72,7 @@ export function SeekerOverview() {
     setLoading(true);
     setError(null);
     try {
-      const [spending, matchRes, engs, jobRes] = await Promise.all([
+      const [spending, matchRes, engs, jobRes, cvRes] = await Promise.all([
         fetchSpendingSummary(),
         fetchBlueprintMatches(4),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
@@ -75,11 +80,13 @@ export function SeekerOverview() {
           location: corridor.destination || undefined,
           limit: 6,
         }).catch(() => ({ jobs: [] as LiveJob[] })),
+        fetchMasterCv().catch(() => ({ master: null as MasterCv | null, versionsCount: 0 })),
       ]);
       setSummary(spending);
       setMatches(matchRes.matches || []);
       setEngagements(engs);
       setJobs(jobRes.jobs || []);
+      setMasterCv(cvRes.master);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
@@ -194,7 +201,20 @@ export function SeekerOverview() {
           })}
         </ol>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <LaneCard
+            to="/dashboard/cv"
+            icon={FileText}
+            label="CV"
+            value={masterCv?.health ? `${masterCv.health.score}` : masterCv ? "v" + masterCv.version : "—"}
+            hint={
+              masterCv?.health
+                ? `${healthBandLabel(masterCv.health.band)} · ${masterCv.health.priorities[0]?.label || "every check passes"}`
+                : masterCv
+                  ? "Save once to get your health score"
+                  : "Upload your CV — job matches and tailored versions build on it"
+            }
+          />
           <LaneCard
             to="/dashboard/opportunities"
             icon={Briefcase}

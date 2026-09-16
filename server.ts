@@ -8,6 +8,7 @@ import dotenv from "dotenv";
 
 import authRouter from "./src/server/routes/auth";
 import hidijobsRouter from "./src/server/routes/hidijobs";
+import cvRouter from "./src/server/routes/cv";
 import billingRouter from "./src/server/routes/billing";
 import accountRouter from "./src/server/routes/account";
 import marketplaceRouter from "./src/server/routes/marketplace";
@@ -83,6 +84,8 @@ app.use(
       return callback(null, false);
     },
     credentials: true,
+    // Lets the CV export download keep its server-chosen filename cross-origin.
+    exposedHeaders: ["Content-Disposition"],
   })
 );
 
@@ -228,6 +231,7 @@ app.use("/api/gemini", hidijobsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/account", accountRouter);
+app.use("/api/cv", cvRouter);
 app.use("/api/marketplace", marketplaceRouter);
 app.use("/api/wallet", walletRouter);
 app.use("/api/tokens", tokensRouter);
