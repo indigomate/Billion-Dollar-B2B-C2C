@@ -2,7 +2,7 @@
 
 ## System of record
 
-- **Postgres** (Drizzle) owns waitlist, profiles, blueprints, engagements, sales, entitlements, escrow, webhook idempotency.
+- **Postgres** (Drizzle) owns profiles, blueprints, engagements, sales, entitlements, escrow, webhook idempotency.
 - **Firebase Auth** owns identity only.
 - Deploy updated `firestore.rules` so clients cannot write marketplace data.
 
