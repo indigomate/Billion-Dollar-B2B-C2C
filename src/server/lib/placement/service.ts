@@ -1,9 +1,10 @@
 import { splitTokenSpend } from "../../../lib/plan-tokens";
 import { buildCoverLetter } from "../../../lib/placement/cover-letter";
 import { emptyParsedCv } from "../../../lib/placement/defaults";
+import { mergeApplicationStatus } from "../../../lib/placement/application-status";
 import { usableApplyUrl } from "../../../lib/placement/apply-url";
 import { shouldReuseSavedCv } from "../../../lib/placement/cv-reuse";
-import type { ApplyKit, ApplicationStatus, DeepReport, TailoredCvDocument } from "../../../lib/placement/types";
+import type { ApplyKit, ApplicationStatus, DeepReport, ParsedCv, TailoredCvDocument } from "../../../lib/placement/types";
 import { getActionCost } from "../token-actions";
 import { getProfileById } from "../data-plane";
 import { profileFromOnboarding, type SeekerJobProfile } from "../job-intelligence";
@@ -22,6 +23,7 @@ import {
   findJob,
   findReport,
   findVault,
+  insertApplicationIfAbsent,
   listApplications,
   updateApplicationStatus,
   upsertApplication,
@@ -210,13 +212,15 @@ export async function confirmApply(uid: string, jobId: string) {
     referenceId: jobId,
     description: `Apply via HIDI · ${kit.title}`,
   });
+  const latest = await findApplication(uid, jobId);
   const application = await upsertApplication({
     seekerId: uid,
     jobId,
-    status: "applied",
-    reportId: kit.report?.id ?? null,
-    cvId: kit.cv?.id ?? null,
+    status: mergeApplicationStatus(latest?.status, "applied"),
+    reportId: kit.report?.id ?? latest?.reportId ?? null,
+    cvId: kit.cv?.id ?? latest?.cvId ?? null,
     applyUrl: kit.applyUrl,
+    coverLetter: latest?.coverLetter,
   });
   return {
     application,
@@ -229,12 +233,8 @@ export async function confirmApply(uid: string, jobId: string) {
 
 export async function saveJobListing(uid: string, jobId: string) {
   const job = await requireJob(jobId);
-  const existing = await findApplication(uid, jobId);
-  if (existing) {
-    return { application: existing, created: false };
-  }
   const [report, cv] = await Promise.all([findReport(uid, jobId), findCv(uid, jobId)]);
-  const application = await upsertApplication({
+  return insertApplicationIfAbsent({
     seekerId: uid,
     jobId,
     status: "saved",
@@ -242,7 +242,6 @@ export async function saveJobListing(uid: string, jobId: string) {
     cvId: cv?.id ?? null,
     applyUrl: usableApplyUrl(job.applyUrl) || job.applyUrl,
   });
-  return { application, created: true };
 }
 
 export async function createApplicationPackage(uid: string, jobId: string) {
@@ -260,11 +259,13 @@ export async function createApplicationPackage(uid: string, jobId: string) {
   }
 
   await assertAffordableUnlessPaid(uid, "application_package", job.id);
+
   const profile = await seekerProfile(uid);
   const savedReport = await findReport(uid, job.id);
   const report: DeepReport = savedReport?.report || buildFallbackReport(profile, job);
 
   let cv = await findCv(uid, job.id);
+  let pendingCv: { sourceText: string; parsed: ParsedCv; document: TailoredCvDocument } | null = null;
   if (!cv) {
     const vault = await findVault(uid);
     const text = (vault?.sourceText || "").trim();
@@ -276,13 +277,7 @@ export async function createApplicationPackage(uid: string, jobId: string) {
       parsed.headline = profile.targetRole || job.title;
     }
     const document = await generateTailoredCvDocument({ profile, job, parsed, report });
-    cv = await upsertCv({
-      seekerId: uid,
-      jobId: job.id,
-      sourceText: parsed.rawText || parsed.headline,
-      parsed,
-      document,
-    });
+    pendingCv = { sourceText: parsed.rawText || parsed.headline, parsed, document };
   }
 
   const coverLetter = buildCoverLetter({
@@ -300,13 +295,27 @@ export async function createApplicationPackage(uid: string, jobId: string) {
     description: `Application package · ${job.title}`,
   });
 
+  if (pendingCv) {
+    cv = await upsertCv({
+      seekerId: uid,
+      jobId: job.id,
+      sourceText: pendingCv.sourceText,
+      parsed: pendingCv.parsed,
+      document: pendingCv.document,
+    });
+  }
+  if (!cv) {
+    throw new PlacementError("Could not save the application package", 500);
+  }
+
+  const latest = await findApplication(uid, job.id);
   const application = await upsertApplication({
     seekerId: uid,
     jobId: job.id,
-    status: existingApp?.status && existingApp.status !== "saved" ? existingApp.status : "saved",
-    reportId: savedReport?.id ?? existingApp?.reportId ?? null,
+    status: mergeApplicationStatus(latest?.status, "saved"),
+    reportId: savedReport?.id ?? latest?.reportId ?? null,
     cvId: cv.id,
-    applyUrl: existingApp?.applyUrl || usableApplyUrl(job.applyUrl) || job.applyUrl,
+    applyUrl: latest?.applyUrl || usableApplyUrl(job.applyUrl) || job.applyUrl,
     coverLetter,
   });
 

@@ -68,7 +68,7 @@ export async function fetchPublicJobs(params?: {
   if (params?.remote) sp.set("remote", params.remote);
   if (params?.limit) sp.set("limit", String(params.limit));
   const qs = sp.toString();
-  const res = await fetch(getApiUrl(`/api/jobs/public${qs ? `?${qs}` : ""}`));
+  const res = await hidiFetch(getApiUrl(`/api/jobs/public${qs ? `?${qs}` : ""}`));
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Failed to load jobs");
   return data;

@@ -1,8 +1,9 @@
 import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, isNull, sql } from "drizzle-orm";
 import { isUsableApplyUrl } from "../../lib/placement/apply-url";
 import { classifyJobListing } from "../../lib/occupation-families";
+import { parseJobPostedAt } from "../../lib/job-posted-at";
 
 export type NormalizedJob = {
   source: string;
@@ -59,7 +60,7 @@ export async function fetchArbeitnowJobs(): Promise<NormalizedJob[]> {
       applyUrl: String(job.url ?? ""),
       description: job.description ? String(job.description) : null,
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
-      postedAt: job.created_at ? new Date(Number(job.created_at) * 1000) : null,
+      postedAt: parseJobPostedAt(job.created_at),
     };
   });
 }
@@ -79,7 +80,7 @@ export async function fetchRemotiveJobs(): Promise<NormalizedJob[]> {
       applyUrl: String(job.url ?? job.job_url ?? ""),
       description: job.description ? String(job.description) : null,
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
-      postedAt: job.publication_date ? new Date(String(job.publication_date)) : null,
+      postedAt: parseJobPostedAt(job.publication_date),
     };
   });
 }
@@ -104,7 +105,7 @@ export async function fetchJobicyJobs(): Promise<NormalizedJob[]> {
       applyUrl: String(job.url ?? job.applicationUrl ?? ""),
       description: job.jobExcerpt || job.jobDescription ? String(job.jobExcerpt ?? job.jobDescription) : null,
       tags: industry,
-      postedAt: job.pubDate ? new Date(String(job.pubDate)) : null,
+      postedAt: parseJobPostedAt(job.pubDate),
     };
   });
 }
@@ -126,7 +127,7 @@ export async function fetchRemoteOkJobs(): Promise<NormalizedJob[]> {
       applyUrl: String(job.apply_url ?? job.url ?? ""),
       description: job.description ? String(job.description) : null,
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
-      postedAt: job.date ? new Date(String(job.date)) : null,
+      postedAt: parseJobPostedAt(job.date ?? job.epoch),
     }));
 }
 
@@ -168,7 +169,7 @@ export async function fetchAdzunaJobs(): Promise<NormalizedJob[]> {
           applyUrl: String(job.redirect_url ?? job.url ?? ""),
           description: job.description ? String(job.description) : null,
           tags: [what],
-          postedAt: job.created ? new Date(String(job.created)) : null,
+          postedAt: parseJobPostedAt(job.created),
         });
       }
     }
@@ -270,6 +271,41 @@ export async function newestJobPostedAt(): Promise<Date | null> {
     .orderBy(desc(jobOpportunities.postedAt))
     .limit(1);
   return row?.postedAt ?? null;
+}
+
+let backfillInFlight: Promise<number> | null = null;
+
+export async function backfillOccupationFamilies(max = 250): Promise<number> {
+  if (backfillInFlight) return backfillInFlight;
+  backfillInFlight = (async () => {
+    const rows = await db
+      .select({
+        id: jobOpportunities.id,
+        title: jobOpportunities.title,
+        description: jobOpportunities.description,
+        tags: jobOpportunities.tags,
+      })
+      .from(jobOpportunities)
+      .where(isNull(jobOpportunities.occupationFamily))
+      .limit(max);
+    let updated = 0;
+    for (const job of rows) {
+      const occupationFamily = classifyJobListing({
+        title: job.title,
+        description: job.description,
+        tags: job.tags,
+      });
+      await db
+        .update(jobOpportunities)
+        .set({ occupationFamily })
+        .where(eq(jobOpportunities.id, job.id));
+      updated += 1;
+    }
+    return updated;
+  })().finally(() => {
+    backfillInFlight = null;
+  });
+  return backfillInFlight;
 }
 
 export async function maybeRefreshStaleJobs(): Promise<{
