@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Globe2, Loader2 } from "lucide-react";
 import { fetchPublicJobs, type LiveJob } from "../../lib/account";
-import { FaqBlock, RelatedLinks, SeoPageLayout, WaitlistCta } from "./SeoPageLayout";
+import { FaqBlock, RelatedLinks, SeoPageLayout, SignupCta } from "./SeoPageLayout";
 
 const JOBS_FAQS = [
   {
@@ -128,7 +128,7 @@ export function PublicJobsPage() {
           { href: "/login", label: "Log in to Jobs" },
         ]}
       />
-      <WaitlistCta label="Create a seeker account to see roles in your qualification and unlock the apply kit." />
+      <SignupCta label="Create a seeker account to see roles in your qualification and unlock the apply kit." />
     </SeoPageLayout>
   );
 }
