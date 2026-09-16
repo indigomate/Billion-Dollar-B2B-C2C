@@ -49,6 +49,11 @@ function persistPathwayPrefs(search: string) {
   }
 }
 
+function pickedRole(search: string): "seeker" | "earner" | "legal_partner" | undefined {
+  const roleParam = new URLSearchParams(search).get("role");
+  return roleParam === "seeker" || roleParam === "earner" || roleParam === "legal_partner" ? roleParam : undefined;
+}
+
 function carrySearch(from: string): URLSearchParams {
   const params = new URLSearchParams(from);
   params.delete("role");
@@ -81,7 +86,9 @@ export function AuthScreen() {
   useEffect(() => {
     if (!isReady || !user || isProcessing || finishingGoogle) return;
     const dest = destinationForUid(user.uid, profile);
-    navigate(postAuthPath(dest, carrySearch(location.search)));
+    // A signed-in user arriving via a role CTA (/signup?role=earner) keeps that role into onboarding.
+    const role = dest.role ?? pickedRole(location.search);
+    navigate(postAuthPath({ ...dest, role }, carrySearch(location.search)));
   }, [isReady, user, profile, location.search, isProcessing, finishingGoogle]);
 
   const finishSession = async (
@@ -96,11 +103,7 @@ export function AuthScreen() {
     localStorage.removeItem("hidi_api_token");
     localStorage.removeItem("hidi_mock_user");
 
-    const roleParam = new URLSearchParams(location.search).get("role");
-    const picked =
-      roleParam === "seeker" || roleParam === "earner" || roleParam === "legal_partner"
-        ? roleParam
-        : undefined;
+    const picked = pickedRole(location.search);
 
     const treatAsNew = isNewAccount || isLikelyNewFirebaseUser(firebaseUser);
     if (treatAsNew) {

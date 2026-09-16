@@ -47,9 +47,30 @@ function Toast({ message, duration = 3000, onClose }: { message: string, duratio
 
 type StepProps = {
   onNext: (data: any) => void;
-  onBack?: () => void;
+  /** Receives the step's current values so nothing is lost when the user goes back. */
+  onBack?: (data?: any) => void;
   data: any;
 };
+
+type OnboardingRole = 'seeker' | 'earner' | 'legal_partner';
+const ROLE_SESSION_KEY = 'hidi_onboarding_role';
+
+function isOnboardingRole(value: unknown): value is OnboardingRole {
+  return value === 'seeker' || value === 'earner' || value === 'legal_partner';
+}
+
+/** Role comes from ?role= (sign-up CTA), else the role picked earlier in this session (survives reloads and redirects that drop the query). */
+function readInitialRole(search: string): OnboardingRole | null {
+  const fromQuery = new URLSearchParams(search).get('role');
+  if (isOnboardingRole(fromQuery)) return fromQuery;
+  try {
+    const stored = sessionStorage.getItem(ROLE_SESSION_KEY);
+    if (isOnboardingRole(stored)) return stored;
+  } catch {
+    /* sessionStorage unavailable */
+  }
+  return null;
+}
 
 // --- ROLE SELECTION (auth lives on /login and /signup) ---
 
@@ -328,7 +349,10 @@ const SeekerStep2 = ({ onNext, onBack, data }: StepProps) => {
       </div>
 
       <div className="flex gap-4">
-        <button onClick={onBack} className="flex-1 bg-white border border-gray-200 text-gray-700 py-3.5 rounded-xl font-bold text-xs uppercase cursor-pointer">
+        <button
+          onClick={() => onBack?.({ fullName, email, currentRole, target_role: currentRole, targetCompany })}
+          className="flex-1 bg-white border border-gray-200 text-gray-700 py-3.5 rounded-xl font-bold text-xs uppercase cursor-pointer"
+        >
           Back
         </button>
         <button 
@@ -573,11 +597,16 @@ const LawyerStep1 = ({ onNext, data }: StepProps) => {
 // --- MAIN CONTROLLER ---
 
 export function Onboarding() {
-  const [role, setRole] = useState<'seeker' | 'earner' | 'legal_partner' | null>(() => {
-    const r = new URLSearchParams(window.location.search).get('role');
-    if (r === 'seeker' || r === 'earner' || r === 'legal_partner') return r;
-    return null;
-  });
+  const [role, setRoleState] = useState<OnboardingRole | null>(() => readInitialRole(window.location.search));
+  const setRole = (next: OnboardingRole | null) => {
+    setRoleState(next);
+    try {
+      if (next) sessionStorage.setItem(ROLE_SESSION_KEY, next);
+      else sessionStorage.removeItem(ROLE_SESSION_KEY);
+    } catch {
+      /* sessionStorage unavailable */
+    }
+  };
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<any>(() => {
     try {
@@ -659,6 +688,11 @@ export function Onboarding() {
     }
 
     localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+    try {
+      sessionStorage.removeItem(ROLE_SESSION_KEY);
+    } catch {
+      /* ignore */
+    }
     window.dispatchEvent(new Event('hidi_auth_change'));
     triggerToast(`🎉 Profile configured! Welcome to HIDI.`);
     navigate(`/dashboard?role=${role}`);
@@ -695,7 +729,11 @@ export function Onboarding() {
           step === 1 ? (
             <SeekerStep1 onNext={(d) => { setFormData((prev: any) => ({ ...prev, ...d })); setStep(2); }} data={formData} />
           ) : (
-            <SeekerStep2 onNext={handleNextStep} onBack={() => setStep(1)} data={formData} />
+            <SeekerStep2
+              onNext={handleNextStep}
+              onBack={(d) => { if (d) setFormData((prev: any) => ({ ...prev, ...d })); setStep(1); }}
+              data={{ ...formData, email: formData.email || authEmail || auth.currentUser?.email || '' }}
+            />
           )
         )}
 
