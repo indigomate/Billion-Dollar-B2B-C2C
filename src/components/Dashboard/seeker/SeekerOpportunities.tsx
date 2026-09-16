@@ -14,6 +14,7 @@ import type { SavedJobReport } from "../../../lib/placement/types";
 import { readCorridorFromOnboarding } from "../../../lib/corridor-profile";
 import { sortJobsByMatch } from "../../../lib/job-feed";
 import { PLAN_PAGE_PATH } from "../../../lib/plan-tokens";
+import pricingTokens from "../../../pricing_tokens.json";
 import { TokenPlanStrip } from "./TokenPlanStrip";
 import { ApplicationsList } from "./jobs/ApplicationsList";
 import { ApplyCockpit } from "./jobs/ApplyCockpit";
@@ -407,7 +408,9 @@ export function SeekerOpportunities() {
         >
           <div className="space-y-3 text-sm text-gray-700">
             <p className="text-xs text-gray-500">
-              80 tokens: tailored CV plus cover letter. Guided apply (100) still adds the submit checklist.
+              {pricingTokens.token_actions.application_package.tokens} tokens: tailored CV plus cover
+              letter. Guided apply ({pricingTokens.token_actions.job_apply.tokens}) still adds the submit
+              checklist.
             </p>
             {packageLetter ? (
               <pre className="whitespace-pre-wrap text-xs leading-relaxed bg-gray-50 border border-gray-100 rounded-xl p-3">
