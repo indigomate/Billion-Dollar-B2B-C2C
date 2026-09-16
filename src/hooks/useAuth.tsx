@@ -69,6 +69,8 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
     success_score: data.success_score,
     consultation_rate_cents: data.consultation_rate_cents ?? null,
     scheduling_url: data.scheduling_url ?? null,
+    accepting_bookings: data.accepting_bookings !== false,
+    stripe_connect_ready: Boolean(data.stripe_connect_ready),
   };
 }
 
@@ -99,6 +101,8 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
     current_company: data.current_company,
     consultation_rate_cents: data.consultation_rate_cents ?? null,
     scheduling_url: data.scheduling_url ?? null,
+    accepting_bookings: data.accepting_bookings !== false,
+    stripe_connect_ready: Boolean(data.stripe_connect_ready),
   };
 }
 

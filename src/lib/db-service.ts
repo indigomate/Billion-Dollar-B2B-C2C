@@ -417,7 +417,116 @@ export interface EarnerBuyerSummary {
   engagement_id: string | null;
   cv_draft_length: number;
   guidance_count: number;
+  last_guidance_at: string | null;
   last_activity: string | null;
+}
+
+export interface EarnerBlueprintPerformance {
+  blueprint_id: string;
+  title: string;
+  destination_country: string;
+  status: string;
+  price: number;
+  views: number;
+  saves: number;
+  sales: number;
+  gross_cents: number;
+  workspaces_opened: number;
+  conversion_pct: number | null;
+  last_sale_at: string | null;
+  created_at: string | null;
+}
+
+export interface EarnerPerformance {
+  blueprints: EarnerBlueprintPerformance[];
+  months: { month: string; grossCents: number; sales: number }[];
+}
+
+export async function fetchEarnerPerformance(): Promise<EarnerPerformance> {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earner/performance'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Failed to load performance');
+  }
+  return res.json();
+}
+
+/** Fire-and-forget: a seeker opened a listing. */
+export async function recordBlueprintView(blueprintId: string): Promise<void> {
+  try {
+    await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/view`), {
+      method: 'POST',
+      headers: await authBearerHeaders(false),
+    });
+  } catch {
+    /* analytics only */
+  }
+}
+
+export interface HidiNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  read: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export async function fetchNotifications(limit = 20): Promise<{
+  unread_count: number;
+  notifications: HidiNotification[];
+}> {
+  const res = await hidiFetch(getApiUrl(`/api/account/notifications?limit=${limit}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load notifications');
+  return res.json();
+}
+
+export async function markNotificationsRead(ids?: string[]): Promise<void> {
+  const res = await hidiFetch(getApiUrl('/api/account/notifications/read'), {
+    method: 'POST',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(ids ? { ids } : {}),
+  });
+  if (!res.ok) throw new Error('Failed to update notifications');
+}
+
+/** Earner decision on a consultation booking. Declines refund wallet holds automatically. */
+export async function decideConsultation(
+  engagementId: string,
+  decision: 'accepted' | 'declined',
+  reason?: string
+): Promise<{ engagement_id: string; status: string; refund?: 'wallet' | 'manual' | 'none' }> {
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/engagements/${engagementId}`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ status: decision, reason }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Could not ${decision === 'accepted' ? 'accept' : 'decline'} booking`);
+  }
+  return res.json();
+}
+
+export async function updateConsultationAvailability(input: {
+  accepting_bookings?: boolean;
+  consultation_rate_cents?: number | null;
+  scheduling_url?: string | null;
+}): Promise<void> {
+  const res = await hidiFetch(getApiUrl('/api/account/me'), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not save availability');
+  }
 }
 
 export interface EarnerBuyerDetail {
@@ -818,6 +927,9 @@ export async function fetchPayoutSummary(): Promise<{
   paid_out_cents: number;
   pending_payout_cents: number;
   available: number;
+  gross_cents: number;
+  sales_count: number;
+  connect_ready: boolean;
 }> {
   const res = await hidiFetch(getApiUrl('/api/payouts/summary'), { headers: await requireAuthHeaders(false) });
   if (!res.ok) throw new Error('Failed to load payout summary');
@@ -1038,6 +1150,7 @@ export async function fetchEarners(): Promise<
     role_title?: string | null;
     consultation_rate_cents?: number | null;
     scheduling_url?: string | null;
+    accepting_bookings?: boolean;
   }[]
 > {
   const res = await hidiFetch(getApiUrl('/api/marketplace/earners'), {
@@ -1067,6 +1180,23 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
     body: JSON.stringify({ limit }),
   });
   if (!res.ok) return { matches: [] };
+  return res.json();
+}
+
+export interface ConnectStatus {
+  linked: boolean;
+  stripe_configured?: boolean;
+  payouts_enabled: boolean;
+  details_submitted: boolean;
+  requirements: string[];
+  disabled_reason?: string | null;
+}
+
+export async function fetchConnectStatus(): Promise<ConnectStatus> {
+  const res = await hidiFetch(getApiUrl('/api/payouts/connect/status'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load Stripe Connect status');
   return res.json();
 }
 

@@ -33,6 +33,7 @@ import {
   chatMessages,
   adminAuditLog,
   notifications,
+  earnerPayoutLedger,
 } from "../../db/schema";
 
 export const PIPELINE_STAGES = [
@@ -331,6 +332,16 @@ export async function grantBlueprintEntitlementPg(opts: {
   }
 
   if (opts.earnerId && opts.earnerId !== "marketplace") {
+    await createNotification({
+      userId: opts.earnerId,
+      type: "blueprint_sold",
+      title: `New unlock: ${opts.blueprintTitle || "your blueprint"}`,
+      body:
+        amountCents > 0
+          ? `A seeker paid $${(amountCents / 100).toFixed(2)}. They now appear under Guide seekers.`
+          : "A seeker unlocked it with their plan allotment. They now appear under Guide seekers.",
+      metadata: { blueprint_id: opts.blueprintId, seeker_id: opts.seekerId, sale_id: sale.id },
+    }).catch((err) => console.warn("[ENTITLEMENT] notification skipped:", err));
     try {
       const { recordEarnerTransaction } = await import("./payout-ledger");
       await recordEarnerTransaction({
@@ -807,6 +818,7 @@ export async function listEarnerBuyers(earnerId: string) {
       engagement_id: r.engagement?.id || extras.engagement_id,
       cv_draft_length: extras.cv_draft?.length || 0,
       guidance_count: extras.earner_guidance.length,
+      last_guidance_at: extras.earner_guidance[extras.earner_guidance.length - 1]?.at || null,
       last_activity: extras.activity[extras.activity.length - 1]?.at || null,
     };
   });
@@ -896,9 +908,13 @@ export async function pushEarnerGuidance(opts: {
   );
 
   if (opts.pipelineStage && workspace.extras.engagement_id) {
-    await updateEngagementMilestone(workspace.extras.engagement_id, {
-      pipelineStage: opts.pipelineStage,
-    });
+    // Check-ins restate the current stage; only a real move should ping the seeker.
+    const current = await getEngagementById(workspace.extras.engagement_id);
+    if (!current || current.pipelineStage !== opts.pipelineStage) {
+      await updateEngagementMilestone(workspace.extras.engagement_id, {
+        pipelineStage: opts.pipelineStage,
+      });
+    }
   } else if (opts.pipelineStage) {
     const eng = await ensureEngagementForBlueprint({
       seekerId: opts.seekerId,
@@ -914,6 +930,15 @@ export async function pushEarnerGuidance(opts: {
       extras,
       checklist,
     })) || workspace;
+
+  const earner = await getProfileById(opts.earnerId);
+  await createNotification({
+    userId: opts.seekerId,
+    type: "earner_guidance",
+    title: `${earner?.fullName || "Your earner"} sent you guidance`,
+    body: item.message.length > 140 ? `${item.message.slice(0, 137)}…` : item.message,
+    metadata: { blueprint_id: opts.blueprintId, guidance_id: item.id },
+  }).catch((err) => console.warn("[GUIDANCE] notification skipped:", err));
 
   return { guidance: item, workspace };
 }
@@ -1433,6 +1458,18 @@ export async function createConsultationEngagementWithEscrow(opts: {
       platformFeeCents: platformFee,
     });
   }
+
+  const seeker = await getProfileById(opts.seekerId);
+  await createNotification({
+    userId: opts.earnerId,
+    type: "consultation_requested",
+    title: `${seeker?.fullName || "A seeker"} booked a ${opts.bookingType || "consultation"}`,
+    body:
+      opts.amountCents > 0
+        ? `$${(opts.amountCents / 100).toFixed(2)} is held in escrow. Accept or decline in Consultations.`
+        : "Accept or decline in Consultations.",
+    metadata: { engagement_id: row.id },
+  }).catch((err) => console.warn("[CONSULT] notification skipped:", err));
 
   return { row, schedulingUrl };
 }
@@ -2102,6 +2139,7 @@ export async function listPublicEarners(limit = 50) {
       onboardingData: profiles.onboardingData,
       consultationRateCents: profiles.consultationRateCents,
       schedulingUrl: profiles.schedulingUrl,
+      acceptingBookings: profiles.acceptingBookings,
     })
     .from(profiles)
     .where(eq(profiles.accountType, "earner"))
@@ -2293,6 +2331,252 @@ export async function createNotification(opts: {
     })
     .returning();
   return row;
+}
+
+export async function listNotificationsForUser(userId: string, limit = 20) {
+  const [rows, [unread]] = await Promise.all([
+    db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userId))
+      .orderBy(desc(notifications.createdAt))
+      .limit(Math.min(limit, 50)),
+    db
+      .select({ c: count() })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false))),
+  ]);
+  return { rows, unreadCount: Number(unread?.c || 0) };
+}
+
+export async function markNotificationsRead(userId: string, ids?: string[]) {
+  const conditions = [eq(notifications.userId, userId), eq(notifications.read, false)];
+  if (ids && ids.length) conditions.push(inArray(notifications.id, ids));
+  await db.update(notifications).set({ read: true }).where(and(...conditions));
+}
+
+// ─── Earner performance ───────────────────────────────────────────────────────
+
+export async function recordBlueprintView(blueprintId: string) {
+  await db
+    .update(intakeBlueprints)
+    .set({ viewCount: sql`${intakeBlueprints.viewCount} + 1` })
+    .where(eqIntakeBlueprintId(blueprintId));
+}
+
+/** Per-listing numbers an earner can act on, plus a 6-month gross trend. */
+export async function getEarnerBlueprintPerformance(earnerId: string) {
+  const [blueprints, salesRows, saveRows, workspaceRows] = await Promise.all([
+    db
+      .select({
+        id: intakeBlueprints.id,
+        title: intakeBlueprints.title,
+        roleTitle: intakeBlueprints.roleTitle,
+        targetCountry: intakeBlueprints.targetCountry,
+        status: intakeBlueprints.status,
+        tokenPrice: intakeBlueprints.tokenPrice,
+        viewCount: intakeBlueprints.viewCount,
+        createdAt: intakeBlueprints.createdAt,
+      })
+      .from(intakeBlueprints)
+      .where(eq(intakeBlueprints.earnerId, earnerId)),
+    db
+      .select({ blueprintId: sales.blueprintId, amount: sales.amount, createdAt: sales.createdAt })
+      .from(sales)
+      .where(eq(sales.earnerId, earnerId)),
+    db
+      .select({ blueprintId: savedBlueprints.blueprintId, c: count() })
+      .from(savedBlueprints)
+      .innerJoin(intakeBlueprints, sql`${savedBlueprints.blueprintId}::uuid = ${intakeBlueprints.id}`)
+      .where(eq(intakeBlueprints.earnerId, earnerId))
+      .groupBy(savedBlueprints.blueprintId),
+    db
+      .select({ blueprintId: blueprintWorkspaces.blueprintId, c: count() })
+      .from(blueprintWorkspaces)
+      .innerJoin(intakeBlueprints, sql`${blueprintWorkspaces.blueprintId}::uuid = ${intakeBlueprints.id}`)
+      .where(eq(intakeBlueprints.earnerId, earnerId))
+      .groupBy(blueprintWorkspaces.blueprintId),
+  ]);
+
+  const savesBy = new Map(saveRows.map((r) => [r.blueprintId, Number(r.c)]));
+  const workspacesBy = new Map(workspaceRows.map((r) => [r.blueprintId, Number(r.c)]));
+  const salesBy = new Map<string, { count: number; grossCents: number; lastAt: Date | null }>();
+  for (const s of salesRows) {
+    const cur = salesBy.get(s.blueprintId) || { count: 0, grossCents: 0, lastAt: null };
+    cur.count += 1;
+    cur.grossCents += Math.round(Number(s.amount) * 100);
+    if (s.createdAt && (!cur.lastAt || s.createdAt > cur.lastAt)) cur.lastAt = s.createdAt;
+    salesBy.set(s.blueprintId, cur);
+  }
+
+  const months: { month: string; grossCents: number; sales: number }[] = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    months.push({ month: d.toISOString().slice(0, 7), grossCents: 0, sales: 0 });
+  }
+  const monthIdx = new Map(months.map((m, i) => [m.month, i]));
+  for (const s of salesRows) {
+    const key = s.createdAt?.toISOString().slice(0, 7);
+    const idx = key ? monthIdx.get(key) : undefined;
+    if (idx === undefined) continue;
+    months[idx].grossCents += Math.round(Number(s.amount) * 100);
+    months[idx].sales += 1;
+  }
+
+  return {
+    blueprints: blueprints.map((b) => {
+      const s = salesBy.get(b.id) || { count: 0, grossCents: 0, lastAt: null };
+      const views = Number(b.viewCount || 0);
+      return {
+        blueprint_id: b.id,
+        title: b.title || b.roleTitle || "Blueprint",
+        destination_country: b.targetCountry,
+        status: b.status,
+        price: Number(b.tokenPrice || 0),
+        views,
+        saves: savesBy.get(b.id) || 0,
+        sales: s.count,
+        gross_cents: s.grossCents,
+        workspaces_opened: workspacesBy.get(b.id) || 0,
+        conversion_pct: views > 0 ? Math.round((s.count / views) * 1000) / 10 : null,
+        last_sale_at: s.lastAt,
+        created_at: b.createdAt,
+      };
+    }),
+    months,
+  };
+}
+
+// ─── Consultation availability & decisions ────────────────────────────────────
+
+export async function setAcceptingBookings(earnerId: string, accepting: boolean) {
+  await db
+    .update(profiles)
+    .set({ acceptingBookings: accepting, updatedAt: new Date() })
+    .where(eq(profiles.id, earnerId));
+}
+
+/** Point the wallet hold at the engagement so a decline can refund it precisely. */
+export async function linkWalletHoldToEngagement(holdRef: string, engagementId: string) {
+  await db
+    .update(walletLedger)
+    .set({ referenceId: `eng_${engagementId}` })
+    .where(and(eq(walletLedger.referenceType, "consultation_hold"), eq(walletLedger.referenceId, holdRef)));
+}
+
+/**
+ * Earner accepts a booking. Only pending consultations can be accepted; the
+ * seeker is told and the escrow (if any) stays held until completion.
+ */
+export async function acceptConsultation(engagementId: string, earnerId: string) {
+  const [row] = await db
+    .update(engagements)
+    .set({ status: "accepted" })
+    .where(
+      and(
+        eq(engagements.id, engagementId),
+        eq(engagements.earnerId, earnerId),
+        inArray(engagements.status, ["pending", "active"])
+      )
+    )
+    .returning();
+  if (!row) return null;
+  const earner = await getProfileById(earnerId);
+  await createNotification({
+    userId: row.seekerId,
+    type: "consultation_accepted",
+    title: `${earner?.fullName || "Your earner"} accepted your session`,
+    body: row.schedulingUrl ? "Pick a time using their scheduling link in Consultations." : "They'll message you to arrange a time.",
+    metadata: { engagement_id: row.id },
+  });
+  return row;
+}
+
+/**
+ * Earner declines. Wallet-paid holds are credited straight back; card-paid
+ * holds are flagged for an admin refund because we hold no charge reference.
+ */
+export async function declineConsultation(engagementId: string, earnerId: string, reason?: string) {
+  const [row] = await db
+    .update(engagements)
+    .set({ status: "declined" })
+    .where(
+      and(
+        eq(engagements.id, engagementId),
+        eq(engagements.earnerId, earnerId),
+        inArray(engagements.status, ["pending", "active", "accepted"])
+      )
+    )
+    .returning();
+  if (!row) return null;
+
+  const publicId = `eng_${row.id}`;
+  const [escrowRow] = await db.select().from(escrow).where(eq(escrow.publicId, publicId)).limit(1);
+  let refund: "wallet" | "manual" | "none" = "none";
+
+  if (escrowRow && escrowRow.status === "held_in_escrow") {
+    const [hold] = await db
+      .select()
+      .from(walletLedger)
+      .where(
+        and(
+          eq(walletLedger.seekerId, row.seekerId),
+          eq(walletLedger.referenceType, "consultation_hold"),
+          eq(walletLedger.referenceId, publicId)
+        )
+      )
+      .limit(1);
+    if (hold) {
+      await addWalletLedgerEntry({
+        seekerId: row.seekerId,
+        entryType: "credit",
+        amountCents: hold.amountCents,
+        ledgerUnit: hold.ledgerUnit || "tokens",
+        description: "Consultation declined — hold returned",
+        referenceType: "consultation_refund",
+        referenceId: publicId,
+      });
+      refund = "wallet";
+    } else {
+      refund = "manual";
+    }
+    await db
+      .update(escrow)
+      .set({ status: refund === "wallet" ? "refunded" : "refund_pending" })
+      .where(eq(escrow.publicId, publicId));
+  }
+
+  await db
+    .update(earnerPayoutLedger)
+    .set({ status: "void" })
+    .where(
+      and(
+        eq(earnerPayoutLedger.sourceType, "consultation"),
+        eq(earnerPayoutLedger.sourceId, row.id),
+        inArray(earnerPayoutLedger.status, ["pending_hold", "eligible"])
+      )
+    );
+
+  const earner = await getProfileById(earnerId);
+  await createNotification({
+    userId: row.seekerId,
+    type: "consultation_declined",
+    title: `${earner?.fullName || "Your earner"} can't take this session`,
+    body: [
+      reason?.trim() || null,
+      refund === "wallet"
+        ? "Your tokens have been returned to your wallet."
+        : refund === "manual"
+          ? "Your payment will be refunded by the HIDI team."
+          : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    metadata: { engagement_id: row.id, refund },
+  });
+
+  return { row, refund };
 }
 
 export async function getAdminOverviewStats() {

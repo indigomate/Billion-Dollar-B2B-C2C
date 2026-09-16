@@ -7,6 +7,7 @@ import { DashboardNav, DashboardRole } from "./DashboardNav";
 import { CorridorBar } from "./CorridorBar";
 import { MobileDock } from "./MobileDock";
 import { MobileMoreSheet } from "./MobileMoreSheet";
+import { NotificationBell } from "./NotificationBell";
 import { useDesktopLayout } from "./use-desktop-layout";
 import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
@@ -139,6 +140,7 @@ export function DashboardShell() {
           ) : (
             <p className="text-xs font-semibold uppercase tracking-wider text-white/50">Loading corridor…</p>
           )}
+          {isReady && profile ? <NotificationBell role={role} /> : null}
         </header>
 
         <main className="hidi-app-shell__scroll safe-bottom">
