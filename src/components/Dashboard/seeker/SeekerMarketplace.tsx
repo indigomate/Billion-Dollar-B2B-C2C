@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { CATALOG_ITEMS, formatUsdFromCents } from "../../../config/pricing";
 import {
-  fetchAllActiveBlueprints,
+  fetchActiveBlueprintsScoped,
   fetchBillingQuote,
   fetchSavedBlueprints,
   fetchBillingStatus,
@@ -12,9 +12,12 @@ import {
   saveBlueprintBookmark,
   unsaveBlueprintBookmark,
   IntakeBlueprint,
+  type RouteScope,
 } from "../../../lib/db-service";
+import type { Route } from "../../../lib/route";
 import { CheckoutModal } from "../CheckoutModal";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
+import { RouteMatchChip, RouteScopeBar, routeEmptyCopy } from "../shared/RouteScope";
 import { navigate } from "../../../App";
 
 export function SeekerMarketplace() {
@@ -25,6 +28,9 @@ export function SeekerMarketplace() {
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
+  const [scope, setScope] = useState<RouteScope>("route");
+  const [seekerRoute, setSeekerRoute] = useState<Route | null>(null);
+  const [totalAllRoutes, setTotalAllRoutes] = useState<number | null>(null);
   const [checkoutBp, setCheckoutBp] = useState<IntakeBlueprint | null>(null);
   const [billingMode, setBillingMode] = useState("sandbox");
   const [quoteLabel, setQuoteLabel] = useState(formatUsdFromCents(CATALOG_ITEMS.blueprint.listPriceCents));
@@ -35,12 +41,14 @@ export function SeekerMarketplace() {
     setError(null);
     try {
       const [bps, saved, status, quote] = await Promise.all([
-        fetchAllActiveBlueprints(),
+        fetchActiveBlueprintsScoped(scope),
         fetchSavedBlueprints(),
         fetchBillingStatus(),
         fetchBillingQuote("blueprint").catch(() => null),
       ]);
-      setBlueprints(bps);
+      setBlueprints(bps.items);
+      setSeekerRoute(bps.seekerRoute);
+      setTotalAllRoutes(bps.totalAllRoutes);
       setSavedIds(new Set(saved.map((s) => s.blueprint_id)));
       const mode =
         status.stripe || status.paddle
@@ -62,7 +70,7 @@ export function SeekerMarketplace() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     load();
@@ -79,7 +87,7 @@ export function SeekerMarketplace() {
       !q ||
       (b.title || b.role_title || "").toLowerCase().includes(q) ||
       (b.company_name || "").toLowerCase().includes(q);
-    const matchC = country === "all" || b.destination_country === country;
+    const matchC = scope === "route" || country === "all" || b.destination_country === country;
     return matchQ && matchC;
   });
 
@@ -106,12 +114,21 @@ export function SeekerMarketplace() {
   return (
     <div>
       <PageHeader
-        title="Corridor blueprints"
+        title="Blueprints on your route"
         description={
           billingMode === "live"
-            ? "Purchase verified placement blueprints from corridor earners."
+            ? "Verified placement blueprints from earners who made your exact move — same origin, destination and track."
             : "Sandbox checkout is active — purchases grant entitlements without live card charging."
         }
+      />
+
+      <RouteScopeBar
+        seekerRoute={seekerRoute}
+        scope={scope}
+        onScopeChange={setScope}
+        shownCount={blueprints.length}
+        totalAllRoutes={totalAllRoutes}
+        noun="blueprints"
       />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -121,17 +138,19 @@ export function SeekerMarketplace() {
           placeholder="Search role, company…"
           className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-sm focus:outline-none focus:border-[var(--hidi-teal)]"
         />
-        <select
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-sm"
-        >
-          {countries.map((c) => (
-            <option key={c} value={c}>
-              {c === "all" ? "All destinations" : c}
-            </option>
-          ))}
-        </select>
+        {scope === "all" || !seekerRoute ? (
+          <select
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] bg-white text-sm"
+          >
+            {countries.map((c) => (
+              <option key={c} value={c}>
+                {c === "all" ? "All destinations" : c}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
 
       <DataState
@@ -141,8 +160,12 @@ export function SeekerMarketplace() {
         isEmpty={filtered.length === 0}
         empty={
           <EmptyState
-            title="No blueprints found"
-            description="Try another filter, or wait for earners to publish new guides."
+            title={query || country !== "all" ? "No blueprints match your filters" : routeEmptyCopy(seekerRoute, "blueprints").title}
+            description={
+              query || country !== "all"
+                ? "Try another search term or clear the filter."
+                : routeEmptyCopy(seekerRoute, "blueprints").description
+            }
           />
         }
       >
@@ -156,9 +179,13 @@ export function SeekerMarketplace() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
-                      {b.destination_country}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hidi-teal)]">
+                        {b.submission?.origin_country ? `${b.submission.origin_country} → ` : ""}
+                        {b.destination_country}
+                      </p>
+                      <RouteMatchChip level={b.route_match} />
+                    </div>
                     <h3 className="mt-1 text-lg font-display text-[var(--hidi-slate)]">
                       {b.title || b.role_title}
                     </h3>

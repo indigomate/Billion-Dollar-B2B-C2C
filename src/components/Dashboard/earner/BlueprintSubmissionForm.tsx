@@ -52,6 +52,7 @@ type OnboardingHints = {
   roleTitle?: string;
   visaRouteUsed?: string;
   originCountry?: string;
+  industryTrack?: string;
 };
 
 function splitRoleAndCompany(raw: string | undefined): { role: string; company: string } {
@@ -91,7 +92,7 @@ function initialState(existing: IntakeBlueprint | null, hints: OnboardingHints):
     company_name: company,
     destination_country: hints.currentCountry || DESTINATION_COUNTRIES[0].name,
     origin_country: hints.originCountry || ORIGIN_COUNTRIES[0].name,
-    industry_track: "",
+    industry_track: hints.industryTrack || "",
     experience_level: "",
     work_mode: "",
     year_placed: "",

@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import crypto from "crypto";
 import Stripe from "stripe";
 import { authenticateToken, authenticateBearer, AuthenticatedRequest } from "../middleware/auth";
+import { ROUTE_LEVEL_SCORE, bestRouteMatch, isOnRoute, routeLabel, routeMatch } from "../../lib/route";
 import {
   canSeekerAdvancePipeline,
   pipelineStageIndex,
@@ -20,6 +21,11 @@ import {
   ensureProfileStub,
   getBlueprintById,
   getEarnerBlueprintPerformance,
+  getEarnerRoutes,
+  getRouteDemand,
+  getRoutesForEarners,
+  getSeekerRoute,
+  routeOfBlueprintRow,
   getEarnerBuyerDetail,
   getEarnerEarningsSummary,
   acceptConsultation,
@@ -229,15 +235,34 @@ router.get("/blueprints", async (req, res: Response) => {
       earnerId = (decoded as any).uid || decoded.sub;
     }
 
+    if (mine) {
+      const { items, nextCursor } = await listActiveBlueprints({ limit, cursor, earnerId, includeArchived: true });
+      return res.json({ blueprints: items.map((b) => mapBlueprint(b, { includePrivate: true })), nextCursor });
+    }
+
+    // Seekers see their route by default; `scope=all` widens to the whole marketplace.
+    const viewer = req.headers.authorization ? await authenticateBearer(req as any) : null;
+    const viewerId = viewer ? (viewer as any).uid || viewer.sub : null;
+    const seekerRoute = viewerId ? await getSeekerRoute(viewerId) : null;
+    const scope: "route" | "all" = String(req.query.scope || "") === "all" || !seekerRoute ? "all" : "route";
+
     const { items, nextCursor } = await listActiveBlueprints({
-      limit,
+      limit: scope === "route" ? 100 : limit,
       cursor,
-      earnerId,
-      includeArchived: mine,
     });
+    const annotated = items.map((b) => ({
+      ...mapBlueprint(b, { includePrivate: false }),
+      route_match: routeMatch(seekerRoute, routeOfBlueprintRow(b)),
+    }));
+    const visible =
+      scope === "route" ? annotated.filter((b) => isOnRoute(b.route_match)) : annotated;
+    visible.sort((a, b) => ROUTE_LEVEL_SCORE[b.route_match] - ROUTE_LEVEL_SCORE[a.route_match]);
     res.json({
-      blueprints: items.map((b) => mapBlueprint(b, { includePrivate: mine })),
-      nextCursor,
+      blueprints: scope === "route" ? visible.slice(0, limit) : visible,
+      nextCursor: scope === "route" ? null : nextCursor,
+      scope,
+      seeker_route: seekerRoute,
+      total_all_routes: scope === "route" ? annotated.length : undefined,
     });
   } catch (err: any) {
     console.error("[MARKET] list blueprints failed:", err);
@@ -1525,32 +1550,67 @@ router.get("/earnings", authenticateToken, async (req: AuthenticatedRequest, res
   }
 });
 
+/**
+ * Mentor directory. A seeker only sees earners who serve their route
+ * (origin + destination, exact track first) unless they ask for `scope=all`.
+ */
 router.get("/earners", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
     const limit = parseInt(String(req.query.limit || "50"), 10) || 50;
-    const rows = await listPublicEarners(limit);
+    const rows = await listPublicEarners(Math.max(limit, 200));
+    const routesBy = await getRoutesForEarners(rows.map((e) => e.id));
+    const seekerRoute = uid ? await getSeekerRoute(uid) : null;
+    const scope: "route" | "all" = String(req.query.scope || "") === "all" || !seekerRoute ? "all" : "route";
+
+    const annotated = rows.map((e) => {
+      const od = (e.onboardingData || {}) as Record<string, unknown>;
+      const routes = routesBy.get(e.id) || [];
+      return {
+        id: e.id,
+        full_name: e.fullName,
+        current_company: e.currentCompany,
+        profile_verified: e.profileVerified,
+        badge_visible: e.badgeVisible,
+        success_score: e.successScore,
+        role_title: od.roleTitle || od.role_title || null,
+        current_country: od.currentCountry || od.current_country || null,
+        visa_route: od.visaRouteUsed || od.visa_route || null,
+        consultation_rate_cents: e.consultationRateCents ?? null,
+        scheduling_url: e.schedulingUrl || null,
+        accepting_bookings: e.acceptingBookings !== false,
+        routes: routes.map((r) => ({ ...r, label: routeLabel(r) })),
+        route_match: bestRouteMatch(seekerRoute, routes),
+      };
+    });
+    const visible = (scope === "route" ? annotated.filter((e) => isOnRoute(e.route_match)) : annotated)
+      .sort((a, b) => ROUTE_LEVEL_SCORE[b.route_match] - ROUTE_LEVEL_SCORE[a.route_match])
+      .slice(0, limit);
     res.json({
-      earners: rows.map((e) => {
-        const od = (e.onboardingData || {}) as Record<string, unknown>;
-        return {
-          id: e.id,
-          full_name: e.fullName,
-          current_company: e.currentCompany,
-          profile_verified: e.profileVerified,
-          badge_visible: e.badgeVisible,
-          success_score: e.successScore,
-          role_title: od.roleTitle || od.role_title || null,
-          current_country: od.currentCountry || od.current_country || null,
-          visa_route: od.visaRouteUsed || od.visa_route || null,
-          consultation_rate_cents: e.consultationRateCents ?? null,
-          scheduling_url: e.schedulingUrl || null,
-          accepting_bookings: e.acceptingBookings !== false,
-        };
-      }),
+      earners: visible,
+      scope,
+      seeker_route: seekerRoute,
+      total_all_routes: annotated.length,
     });
   } catch (err: any) {
     console.error("[MARKET] list earners failed:", err);
     res.status(500).json({ error: err?.message || "Failed to list earners" });
+  }
+});
+
+/** Routes this earner serves and how many seekers have selected each. */
+router.get("/earner/routes", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const routes = await getEarnerRoutes(uid);
+    const demand = await getRouteDemand(routes);
+    res.json({
+      routes: demand.map((d) => ({ ...d.route, label: routeLabel(d.route), seekers: d.seekers, exact: d.exact })),
+    });
+  } catch (err: any) {
+    console.error("[MARKET] earner routes failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load routes" });
   }
 });
 

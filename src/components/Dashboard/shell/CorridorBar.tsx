@@ -21,7 +21,7 @@ export function CorridorBar({
   pipelineStage?: string | null;
 }) {
   const { profile } = useAuth();
-  const corridor = readCorridorFromOnboarding(profile?.onboardingData);
+  const corridor = readCorridorFromOnboarding(profile?.onboardingData, role);
   const stage = pipelineStage ? asPipelineStage(pipelineStage) : null;
   const greeting = firstName(profile?.fullName);
 

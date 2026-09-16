@@ -7,7 +7,9 @@ import {
   createInquiry,
   fetchBillingQuote,
   fetchBillingStatus,
-  fetchEarners,
+  fetchEarnersScoped,
+  type PublicEarner,
+  type RouteScope,
   fetchEngagementsByRole,
   fetchLegalPartners,
   recordEngagement,
@@ -21,18 +23,10 @@ import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
 import { EngagementReviewModal } from "./EngagementReviewModal";
+import { RouteMatchChip, RouteScopeBar, routeEmptyCopy } from "../shared/RouteScope";
+import type { Route } from "../../../lib/route";
 
-type Earner = {
-  id: string;
-  full_name: string;
-  current_company?: string | null;
-  role_title?: string | null;
-  profile_verified?: boolean;
-  badge_visible?: boolean;
-  consultation_rate_cents?: number | null;
-  scheduling_url?: string | null;
-  accepting_bookings?: boolean;
-};
+type Earner = PublicEarner;
 
 function escrowLabel(status?: string | null, amountCents?: number): string {
   if (!status || status === "free" || !amountCents) return "Free booking";
@@ -64,6 +58,9 @@ export function SeekerConsultations() {
   const [error, setError] = useState<string | null>(null);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [earners, setEarners] = useState<Earner[]>([]);
+  const [scope, setScope] = useState<RouteScope>("route");
+  const [seekerRoute, setSeekerRoute] = useState<Route | null>(null);
+  const [totalAllRoutes, setTotalAllRoutes] = useState<number | null>(null);
   const [selectedEarnerId, setSelectedEarnerId] = useState("");
   const [billingLive, setBillingLive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -97,15 +94,18 @@ export function SeekerConsultations() {
     setLoading(true);
     setError(null);
     try {
-      const [engs, guides, billing, legalRows, sessionQuote] = await Promise.all([
+      const [engs, guideList, billing, legalRows, sessionQuote] = await Promise.all([
         fetchEngagementsByRole(profile.uid, "seeker"),
-        fetchEarners(),
+        fetchEarnersScoped(scope),
         fetchBillingStatus(),
         fetchLegalPartners().catch(() => []),
         fetchBillingQuote("insider_session").catch(() => null),
       ]);
+      const guides = guideList.items;
       setEngagements(engs);
       setEarners(guides);
+      setSeekerRoute(guideList.seekerRoute);
+      setTotalAllRoutes(guideList.totalAllRoutes);
       setLawyers(legalRows);
       if (legalRows[0]) setSelectedLawyerId(legalRows[0].id);
       setBillingLive(Boolean(billing.stripe || billing.paddle));
@@ -119,18 +119,19 @@ export function SeekerConsultations() {
         );
       }
       const firstBookable = guides.find((g) => g.accepting_bookings !== false) || guides[0];
-      if (!selectedEarnerId && firstBookable) setSelectedEarnerId(firstBookable.id);
+      const stillListed = guides.some((g) => g.id === selectedEarnerId);
+      if ((!selectedEarnerId || !stillListed) && firstBookable) setSelectedEarnerId(firstBookable.id);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load consultations");
     } finally {
       setLoading(false);
     }
-  }, [profile?.uid, selectedEarnerId]);
+  }, [profile?.uid, selectedEarnerId, scope]);
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.uid]);
+  }, [profile?.uid, scope]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -276,13 +277,33 @@ export function SeekerConsultations() {
   return (
     <div>
       <PageHeader
-        title="Mentors in your corridor"
-        description="Book a 45-minute call with someone who already made this move. Paid sessions sit in escrow until they show up."
+        title="Mentors on your route"
+        description="Book a 45-minute call with someone who already made your exact move. Paid sessions sit in escrow until they show up."
+      />
+
+      <RouteScopeBar
+        seekerRoute={seekerRoute}
+        scope={scope}
+        onScopeChange={setScope}
+        shownCount={earners.length}
+        totalAllRoutes={totalAllRoutes}
+        noun="mentors"
       />
 
       <section className="mb-8">
         <h2 className="text-xl font-display mb-4">Verified earners</h2>
-        <DataState loading={loading} error={error} onRetry={load}>
+        <DataState
+          loading={loading}
+          error={error}
+          onRetry={load}
+          isEmpty={earners.length === 0}
+          empty={
+            <EmptyState
+              title={routeEmptyCopy(seekerRoute, "mentors").title}
+              description={routeEmptyCopy(seekerRoute, "mentors").description}
+            />
+          }
+        >
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
             {earners.map((earner) => (
               <li
@@ -308,11 +329,24 @@ export function SeekerConsultations() {
                           Verified
                         </span>
                       ) : null}
+                      <RouteMatchChip level={earner.route_match} />
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
                       {earner.role_title || "Corridor guide"}
                       {earner.current_company ? ` · ${earner.current_company}` : ""}
                     </p>
+                    {earner.routes && earner.routes.length > 0 ? (
+                      <ul className="mt-1.5 flex flex-wrap gap-1">
+                        {earner.routes.slice(0, 3).map((r) => (
+                          <li key={r.label} className="px-1.5 py-0.5 rounded bg-gray-50 border border-gray-100 text-[10px] font-semibold text-gray-600">
+                            {r.label}
+                          </li>
+                        ))}
+                        {earner.routes.length > 3 ? (
+                          <li className="text-[10px] text-gray-400 self-center">+{earner.routes.length - 3} more</li>
+                        ) : null}
+                      </ul>
+                    ) : null}
                     <p className="text-xs font-semibold text-[var(--hidi-teal)] mt-2">
                       {earner.consultation_rate_cents
                         ? `$${(earner.consultation_rate_cents / 100).toFixed(2)} / session`

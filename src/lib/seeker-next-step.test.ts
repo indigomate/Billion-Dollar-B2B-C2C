@@ -7,7 +7,9 @@ const corridor: CorridorSnapshot = {
   origin: "Nigeria",
   destination: "United Kingdom",
   visaRoute: "Skilled Worker Visa (ISL)",
-  track: "Tech & Engineering",
+  track: "Software & IT",
+  trackId: "it",
+  route: { origin: "Nigeria", destination: "United Kingdom", track: "it" },
   hasCorridor: true,
 };
 
@@ -31,7 +33,8 @@ describe("readCorridorFromOnboarding", () => {
     assert.equal(snap.origin, "Kenya");
     assert.equal(snap.destination, "United Kingdom");
     assert.equal(snap.visaRoute, "Health & Care Worker Route");
-    assert.equal(snap.track, "Healthcare");
+    assert.equal(snap.track, "Healthcare & Nursing");
+    assert.equal(snap.trackId, "healthcare");
     assert.equal(snap.hasCorridor, true);
   });
 

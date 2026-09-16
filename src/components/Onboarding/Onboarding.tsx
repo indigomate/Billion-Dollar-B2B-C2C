@@ -19,6 +19,8 @@ import {
 } from '../../data/countries';
 import { HidiLogo } from '../ui/HidiLogo';
 import { CountrySelect } from '../ui/CountryFlag';
+import { TrackSelect } from '../ui/TrackSelect';
+import { normalizeTrack, type TrackId } from '../../lib/route';
 
 // --- STYLED CUSTOM TOAST ---
 function Toast({ message, duration = 3000, onClose }: { message: string, duration?: number, onClose: () => void }) {
@@ -169,6 +171,9 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
   const [visaRoute, setVisaRoute] = useState(
     data.visa_route || visaRoutesForDestination(destinationCountry)[0]
   );
+  const [track, setTrack] = useState<TrackId | ''>(
+    normalizeTrack(data.industry_track || data.track || pathwayPrefs.track)
+  );
 
   const routes = visaRoutesForDestination(destinationCountry);
 
@@ -176,7 +181,8 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
     onNext({
       origin_country: originCountry,
       destination_country: destinationCountry,
-      visa_route: visaRoute
+      visa_route: visaRoute,
+      industry_track: track,
     });
   };
 
@@ -187,7 +193,7 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
           1. Select Your Target Migration Corridor
         </h2>
         <p className="text-xs text-gray-500 font-medium">
-          We match you with insiders and licensed lawyers specifically for your origin and destination.
+          Your route decides who you see. Only earners who made this exact move — same origin, destination and track — appear in your marketplace, mentors and matches.
         </p>
       </div>
 
@@ -211,6 +217,13 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
             options={DESTINATION_COUNTRIES}
           />
         </div>
+
+        <TrackSelect
+          value={track}
+          onChange={setTrack}
+          label="Industry track"
+          hint="e.g. Zimbabwe → United Kingdom · Software & IT. You can change this later in Settings."
+        />
 
         <div className="space-y-1.5">
           <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Target Visa Pathway</label>
@@ -236,7 +249,8 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
 
       <button 
         onClick={handleContinue}
-        className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+        disabled={!track}
+        className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <span>Continue to Profile Setup</span>
         <ChevronRight className="w-4 h-4" />
@@ -335,9 +349,11 @@ const SeekerStep2 = ({ onNext, onBack, data }: StepProps) => {
 const EarnerStep1 = ({ onNext, data }: StepProps) => {
   const [fullName, setFullName] = useState(data.fullName || '');
   const [email, setEmail] = useState(data.email || '');
-  const [currentCountry, setCurrentCountry] = useState(data.currentCountry || 'United Kingdom');
+  const [originCountry, setOriginCountry] = useState(data.origin_country || '');
+  const [currentCountry, setCurrentCountry] = useState(data.currentCountry || data.destination_country || 'United Kingdom');
   const [roleTitle, setRoleTitle] = useState(data.roleTitle || 'Senior Accountant @ Deloitte UK');
   const [visaRouteUsed, setVisaRouteUsed] = useState(data.visaRouteUsed || 'UK Skilled Worker Visa');
+  const [track, setTrack] = useState<TrackId | ''>(normalizeTrack(data.industry_track || data.track));
 
   return (
     <div className="space-y-6 text-left">
@@ -346,7 +362,7 @@ const EarnerStep1 = ({ onNext, data }: StepProps) => {
           1. Your Overseas Relocation Milestone
         </h2>
         <p className="text-xs text-gray-500 font-medium">
-          Verify your overseas status to start guiding candidates from your home country.
+          Your route — home country → where you landed · your track — is how seekers find you. Only seekers on the same route see your profile and blueprints.
         </p>
       </div>
 
@@ -390,16 +406,31 @@ const EarnerStep1 = ({ onNext, data }: StepProps) => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <CountrySelect
-              id="earner-overseas-country"
-              label="Overseas Country"
-              value={currentCountry}
-              onChange={setCurrentCountry}
-              options={DESTINATION_COUNTRIES}
-            />
-          </div>
+          <CountrySelect
+            id="earner-home-country"
+            label="Home Country (where you moved from) *"
+            value={originCountry}
+            onChange={setOriginCountry}
+            options={ORIGIN_COUNTRIES}
+            placeholder="Select your home country"
+          />
+          <CountrySelect
+            id="earner-overseas-country"
+            label="Overseas Country (where you landed) *"
+            value={currentCountry}
+            onChange={setCurrentCountry}
+            options={DESTINATION_COUNTRIES}
+          />
+        </div>
 
+        <TrackSelect
+          value={track}
+          onChange={setTrack}
+          label="Your industry track *"
+          hint="Seekers on this track see you first. Each blueprint you publish can add more routes."
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">Visa Route Used</label>
             <input 
@@ -415,8 +446,19 @@ const EarnerStep1 = ({ onNext, data }: StepProps) => {
       </div>
 
       <button 
-        disabled={!fullName || !email || !roleTitle}
-        onClick={() => onNext({ fullName, email, currentCountry, roleTitle, visaRouteUsed })}
+        disabled={!fullName || !email || !roleTitle || !originCountry || !track}
+        onClick={() =>
+          onNext({
+            fullName,
+            email,
+            currentCountry,
+            origin_country: originCountry,
+            destination_country: currentCountry,
+            industry_track: track,
+            roleTitle,
+            visaRouteUsed,
+          })
+        }
         className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
       >
         <span>Continue to Earner Workspace</span>

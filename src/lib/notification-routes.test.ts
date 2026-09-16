@@ -29,3 +29,7 @@ test("relative time buckets", () => {
   assert.equal(relativeTime("2026-09-13T12:00:00Z", now), "3d ago");
   assert.match(relativeTime("2026-08-01T12:00:00Z", now), /Aug/);
 });
+
+test("new-on-your-route pings open the seeker marketplace", () => {
+  assert.equal(notificationHref("route_blueprint_published", { blueprint_id: "bp1" }, "seeker"), "/dashboard/marketplace");
+});

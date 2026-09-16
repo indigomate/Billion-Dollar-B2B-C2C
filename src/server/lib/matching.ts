@@ -3,6 +3,14 @@ import { db } from "../../db/index";
 import { getProfileById, listEntitlementBlueprintIds } from "./data-plane";
 import { intakeBlueprints, profiles } from "../../db/schema";
 import { matchingPriorityBoost, resolveSeekerPlan } from "../../lib/subscription-plan";
+import {
+  blueprintRoute,
+  hasRoute,
+  routeMatch,
+  seekerRouteFromOnboarding,
+  type Route,
+  type RouteMatchLevel,
+} from "../../lib/route";
 
 type OnboardingBlob = Record<string, unknown> | null | undefined;
 
@@ -42,6 +50,7 @@ function seekerSignals(profile: NonNullable<Awaited<ReturnType<typeof getProfile
   );
   const industry = asString(onboarding?.industry || onboarding?.industryTrack || onboarding?.track);
   const company = asString(profile.currentCompany || targetCompany);
+  const route = seekerRouteFromOnboarding(onboarding);
 
   return {
     targetRole,
@@ -49,9 +58,19 @@ function seekerSignals(profile: NonNullable<Awaited<ReturnType<typeof getProfile
     destination,
     industry,
     company,
+    route: hasRoute(route) ? route : null,
     tokens: tokenize(targetRole, targetCompany, destination, industry, company, profile.fullName || ""),
   };
 }
+
+/** Route is the strongest signal: exact route outranks any keyword overlap. */
+const ROUTE_POINTS: Record<RouteMatchLevel, number> = { exact: 40, corridor: 28, destination: 14, none: 0 };
+const ROUTE_REASON: Record<RouteMatchLevel, string | null> = {
+  exact: "Your exact route: same origin, destination and track",
+  corridor: "Your corridor: same origin and destination",
+  destination: "Same destination country",
+  none: null,
+};
 
 export type MatchResult = {
   blueprint_id: string;
@@ -62,6 +81,8 @@ export type MatchResult = {
   destination_country: string;
   match_score: number;
   reasons: string[];
+  route_match: RouteMatchLevel;
+  route: Route;
 };
 
 function scoreBlueprint(
@@ -69,19 +90,24 @@ function scoreBlueprint(
   blueprint: typeof intakeBlueprints.$inferSelect,
   earner: typeof profiles.$inferSelect | null
 ): MatchResult {
-  let score = 35;
+  let score = 25;
   const reasons: string[] = [];
 
-  const bpCountry = asString(blueprint.targetCountry);
-  if (
-    signals.destination &&
-    bpCountry &&
-    (bpCountry.includes(signals.destination) ||
-      signals.destination.includes(bpCountry) ||
-      bpCountry === "global")
-  ) {
-    score += 20;
-    reasons.push("Destination corridor aligns");
+  const submission = (blueprint.submission && typeof blueprint.submission === "object" ? blueprint.submission : {}) as {
+    origin_country?: string;
+  };
+  const bpRoute = blueprintRoute({
+    target_country: blueprint.targetCountry,
+    industry_track: blueprint.industryTrack,
+    submission: { origin_country: submission.origin_country },
+  });
+  const level = routeMatch(signals.route, bpRoute);
+  score += ROUTE_POINTS[level];
+  const routeReason = ROUTE_REASON[level];
+  if (routeReason) reasons.push(routeReason);
+  if (level === "none" && !signals.route && asString(blueprint.targetCountry) === "global") {
+    score += 10;
+    reasons.push("Global blueprint");
   }
 
   const bpRole = asString(blueprint.roleTitle || blueprint.title);
@@ -103,11 +129,12 @@ function scoreBlueprint(
 
   const bpTrack = asString(blueprint.industryTrack);
   if (
+    level !== "exact" &&
     signals.industry &&
     bpTrack &&
     (bpTrack.includes(signals.industry) || signals.industry.includes(bpTrack))
   ) {
-    score += 10;
+    score += 8;
     reasons.push("Industry track match");
   }
 
@@ -143,6 +170,8 @@ function scoreBlueprint(
     destination_country: blueprint.targetCountry,
     match_score: score,
     reasons,
+    route_match: level,
+    route: bpRoute,
   };
 }
 
@@ -194,7 +223,20 @@ export async function matchCandidateToBlueprints(opts: {
     for (const earner of earners) earnerMap.set(earner.id, earner);
   }
 
-  const scored = blueprints
+  // A seeker who has chosen a route is never shown blueprints for another destination.
+  const candidates = signals.route
+    ? blueprints.filter((bp) => {
+        const submission = (bp.submission && typeof bp.submission === "object" ? bp.submission : {}) as { origin_country?: string };
+        return (
+          routeMatch(
+            signals.route,
+            blueprintRoute({ target_country: bp.targetCountry, industry_track: bp.industryTrack, submission })
+          ) !== "none"
+        );
+      })
+    : blueprints;
+
+  const scored = candidates
     .map((bp) => {
       const result = scoreBlueprint(signals, bp, earnerMap.get(bp.earnerId) || null);
       if (seekerBoost > 0) {
@@ -221,8 +263,12 @@ export async function matchCandidateToBlueprints(opts: {
     if (best.destination_country) {
       recommendations.push(`Verify visa transition documents for ${best.destination_country}`);
     }
+  } else if (signals.route) {
+    recommendations.push(
+      `No live blueprints for ${signals.route.origin} → ${signals.route.destination} yet — we'll notify you the moment one is approved`
+    );
   } else {
-    recommendations.push("No active blueprints yet — check back as guides publish intake packs");
+    recommendations.push("Set your route in Settings so we can match you with earners who made the same move");
   }
 
   return {

@@ -8,6 +8,7 @@ import {
   fetchMyBlueprints,
   type EarnerBlueprintPerformance,
 } from "../../../lib/db-service";
+import { earnerProfileRoute, trackLabel } from "../../../lib/route";
 import { isEditableBlueprintStatus } from "../../../lib/blueprint-submission";
 import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
@@ -90,11 +91,14 @@ export function EarnerBlueprints() {
     await load();
   };
 
+  // Pre-fill the blueprint's route from the earner's own relocation so both stay aligned.
+  const profileRoute = earnerProfileRoute(profile?.onboardingData);
   const hints = {
-    currentCountry: profile?.onboardingData?.currentCountry,
+    currentCountry: profileRoute.destination || profile?.onboardingData?.currentCountry,
     roleTitle: profile?.onboardingData?.roleTitle,
     visaRouteUsed: profile?.onboardingData?.visaRouteUsed,
-    originCountry: profile?.onboardingData?.originCountry,
+    originCountry: profileRoute.origin || profile?.onboardingData?.originCountry,
+    industryTrack: trackLabel(profileRoute.track),
   };
 
   if (mode.kind !== "list") {

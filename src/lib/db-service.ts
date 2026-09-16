@@ -2,6 +2,7 @@ import type { PlaybookSection, ProgressBreakdown, WorkspaceTabId } from './works
 import type { BlueprintFieldErrors, BlueprintSubmission, BlueprintSubmissionInput } from './blueprint-submission';
 import { getApiUrl, hidiFetch } from './api-config';
 import { authBearerHeaders, requireBearerHeaders } from './auth-token';
+import type { Route, RouteMatchLevel } from './route';
 
 export interface Profile {
   id: string;
@@ -35,7 +36,20 @@ export interface IntakeBlueprint {
   /** Only present for the owning earner. */
   reviewer_notes?: string | null;
   playbook_sections?: PlaybookSection[];
+  /** How this listing relates to the viewer's selected route (seeker views only). */
+  route_match?: RouteMatchLevel;
 }
+
+export type RouteScope = "route" | "all";
+
+export type RouteScopedList<T> = {
+  items: T[];
+  /** "route" when the server narrowed to the seeker's route, "all" otherwise. */
+  scope: RouteScope;
+  seekerRoute: Route | null;
+  /** Size of the unfiltered set, so the UI can say "12 more on other routes". */
+  totalAllRoutes: number | null;
+};
 
 export interface BlueprintEarner {
   id: string;
@@ -302,15 +316,32 @@ export async function saveProfile(profile: Profile): Promise<void> {
   }
 }
 
-export async function fetchAllActiveBlueprints(): Promise<IntakeBlueprint[]> {
+export async function fetchAllActiveBlueprints(scope: RouteScope = "route"): Promise<IntakeBlueprint[]> {
+  const result = await fetchActiveBlueprintsScoped(scope);
+  return result.items;
+}
+
+/**
+ * Marketplace listing. Signed-in seekers get their route by default; pass
+ * `scope: "all"` to see every destination. Anonymous callers always get all.
+ */
+export async function fetchActiveBlueprintsScoped(scope: RouteScope = "route"): Promise<RouteScopedList<IntakeBlueprint>> {
+  const empty: RouteScopedList<IntakeBlueprint> = { items: [], scope: "all", seekerRoute: null, totalAllRoutes: null };
   try {
-    const res = await hidiFetch(getApiUrl('/api/marketplace/blueprints?limit=100'));
-    if (!res.ok) return [];
+    const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints?limit=100&scope=${scope}`), {
+      headers: await authBearerHeaders(),
+    });
+    if (!res.ok) return empty;
     const data = await res.json();
-    return Array.isArray(data.blueprints) ? data.blueprints : [];
+    return {
+      items: Array.isArray(data.blueprints) ? data.blueprints : [],
+      scope: data.scope === "route" ? "route" : "all",
+      seekerRoute: data.seeker_route ?? null,
+      totalAllRoutes: typeof data.total_all_routes === "number" ? data.total_all_routes : null,
+    };
   } catch (error) {
     console.error('Failed to fetch blueprints:', error);
-    return [];
+    return empty;
   }
 }
 
@@ -1139,26 +1170,54 @@ export async function fetchBillingStatus(): Promise<{
   }
 }
 
-export async function fetchEarners(): Promise<
-  {
-    id: string;
-    full_name: string;
-    current_company?: string | null;
-    profile_verified?: boolean;
-    badge_visible?: boolean;
-    success_score?: number;
-    role_title?: string | null;
-    consultation_rate_cents?: number | null;
-    scheduling_url?: string | null;
-    accepting_bookings?: boolean;
-  }[]
-> {
-  const res = await hidiFetch(getApiUrl('/api/marketplace/earners'), {
+export type PublicEarner = {
+  id: string;
+  full_name: string;
+  current_company?: string | null;
+  profile_verified?: boolean;
+  badge_visible?: boolean;
+  success_score?: number;
+  role_title?: string | null;
+  current_country?: string | null;
+  visa_route?: string | null;
+  consultation_rate_cents?: number | null;
+  scheduling_url?: string | null;
+  accepting_bookings?: boolean;
+  /** Routes this earner serves (own relocation + live blueprints). */
+  routes?: (Route & { label: string })[];
+  route_match?: RouteMatchLevel;
+};
+
+export async function fetchEarners(scope: RouteScope = "route"): Promise<PublicEarner[]> {
+  return (await fetchEarnersScoped(scope)).items;
+}
+
+/** Mentor directory, narrowed to the seeker's route unless `scope: "all"`. */
+export async function fetchEarnersScoped(scope: RouteScope = "route"): Promise<RouteScopedList<PublicEarner>> {
+  const empty: RouteScopedList<PublicEarner> = { items: [], scope: "all", seekerRoute: null, totalAllRoutes: null };
+  const res = await hidiFetch(getApiUrl(`/api/marketplace/earners?scope=${scope}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) return empty;
+  const data = await res.json();
+  return {
+    items: Array.isArray(data.earners) ? data.earners : [],
+    scope: data.scope === "route" ? "route" : "all",
+    seekerRoute: data.seeker_route ?? null,
+    totalAllRoutes: typeof data.total_all_routes === "number" ? data.total_all_routes : null,
+  };
+}
+
+export type EarnerRouteDemand = Route & { label: string; seekers: number; exact: number };
+
+/** Routes the signed-in earner serves, with how many seekers selected each. */
+export async function fetchEarnerRoutes(): Promise<EarnerRouteDemand[]> {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/earner/routes'), {
     headers: await requireAuthHeaders(false),
   });
   if (!res.ok) return [];
   const data = await res.json();
-  return Array.isArray(data.earners) ? data.earners : [];
+  return Array.isArray(data.routes) ? data.routes : [];
 }
 
 export async function fetchBlueprintMatches(limit = 5): Promise<{
@@ -1166,6 +1225,7 @@ export async function fetchBlueprintMatches(limit = 5): Promise<{
     blueprint_id: string;
     guide_id: string;
     title: string;
+    route_match?: RouteMatchLevel;
     role_title?: string | null;
     company_name?: string | null;
     destination_country?: string;

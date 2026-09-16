@@ -4,13 +4,17 @@ import { CheckCircle2, Circle, Clock } from "lucide-react";
 import {
   fetchEarningsSummary,
   fetchEarnerPerformance,
+  fetchEarnerRoutes,
   fetchMyBlueprints,
   fetchEngagementsByRole,
   fetchEarnerBuyers,
   fetchVerification,
   type EarnerPerformance,
+  type EarnerRouteDemand,
   type IntakeBlueprint,
 } from "../../../lib/db-service";
+import { earnerProfileRoute, hasRoute } from "../../../lib/route";
+import { RoutesServedCard } from "./RoutesServedCard";
 import { useAuth } from "../../../hooks/useAuth";
 import { DataState, PageHeader, StatCard } from "../shell/ui";
 import { EARNER_PAYOUT } from "../../../config/pricing";
@@ -46,11 +50,13 @@ function ApprovalChecklist({
   verificationStatus,
   verified,
   connectReady,
+  hasProfileRoute,
 }: {
   blueprints: IntakeBlueprint[];
   verificationStatus: string | null;
   verified: boolean;
   connectReady: boolean;
+  hasProfileRoute: boolean;
 }) {
   const live = blueprints.filter((b) => b.blueprint_status === "active").length;
   const pending = blueprints.filter((b) => b.blueprint_status === "pending").length;
@@ -61,8 +67,9 @@ function ApprovalChecklist({
   const confirmState: StepState = live > 0 ? "done" : pending > 0 ? "waiting" : "todo";
   const profileState: StepState = verified || verificationStatus === "approved" ? "done" : verificationStatus === "pending" ? "waiting" : "todo";
   const payoutState: StepState = connectReady ? "done" : "todo";
+  const routeState: StepState = hasProfileRoute ? "done" : "todo";
 
-  if (live > 0 && profileState === "done" && rejected === 0 && payoutState === "done") return null;
+  if (live > 0 && profileState === "done" && rejected === 0 && payoutState === "done" && routeState === "done") return null;
 
   return (
     <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
@@ -75,6 +82,13 @@ function ApprovalChecklist({
         </div>
       </div>
       <ul className="divide-y divide-gray-100">
+        <ApprovalStep
+          state={routeState}
+          title="Set the route you guide on"
+          detail="Home country → where you landed · your track. Seekers only see earners on their own route, so without this you are invisible."
+          to="/dashboard/settings"
+          cta="Set route"
+        />
         <ApprovalStep
           state={blueprintState}
           title="Submit a complete blueprint"
@@ -131,19 +145,23 @@ export function EarnerOverview() {
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [verified, setVerified] = useState(false);
   const [performance, setPerformance] = useState<EarnerPerformance | null>(null);
+  const [routes, setRoutes] = useState<EarnerRouteDemand[]>([]);
+  const hasProfileRoute = hasRoute(earnerProfileRoute(profile?.onboardingData));
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [earn, bps, queue, buyers, verification, perf] = await Promise.all([
+      const [earn, bps, queue, buyers, verification, perf, routeRows] = await Promise.all([
         fetchEarningsSummary(),
         fetchMyBlueprints(),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "earner") : Promise.resolve([]),
         fetchEarnerBuyers().catch(() => ({ buyers: [] as { seeker_id: string }[], pipeline_stages: [] })),
         fetchVerification().catch(() => ({ submission: null, profile_verified: false, badge_visible: false })),
         fetchEarnerPerformance().catch(() => null),
+        fetchEarnerRoutes().catch(() => []),
       ]);
+      setRoutes(routeRows);
       setSummary(earn);
       setBlueprints(bps);
       setQueueCount(queue.length);
@@ -186,6 +204,7 @@ export function EarnerOverview() {
           verificationStatus={verificationStatus}
           verified={verified}
           connectReady={Boolean(profile?.stripe_connect_ready)}
+          hasProfileRoute={hasProfileRoute}
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <StatCard label="Gross sales" value={`$${(summary.gross_cents / 100).toFixed(2)}`} />
@@ -201,6 +220,8 @@ export function EarnerOverview() {
             hint={`Volume-tiered · earners keep ${EARNER_PAYOUT.tier1Bps / 100}–${EARNER_PAYOUT.tier3Bps / 100}%`}
           />
         </div>
+
+        <RoutesServedCard routes={routes} hasProfileRoute={hasProfileRoute} />
 
         {performance ? <BlueprintPerformancePanel data={performance} /> : null}
 
