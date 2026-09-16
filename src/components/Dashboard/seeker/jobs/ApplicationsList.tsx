@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
+import { Link } from "react-router-dom";
+import { downloadCvExport } from "../../../../lib/cv/api";
 import {
   fetchJobApplications,
   updateJobApplicationStatus,
@@ -102,8 +104,22 @@ export function ApplicationsList() {
                   <ExternalLink className="w-3 h-3" />
                 </a>
               ) : null}
+              {row.cvId ? (
+                <button
+                  type="button"
+                  onClick={() => void downloadCvExport("pdf", row.cvId || undefined).catch(() => undefined)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700"
+                >
+                  <Download className="w-3 h-3" />
+                  Tailored CV (PDF)
+                </button>
+              ) : (
+                <Link to={`/dashboard/opportunities?job=${row.jobId}&panel=cv`} className="text-xs font-semibold text-gray-700">
+                  Tailor CV
+                </Link>
+              )}
               <span className="text-[11px] text-gray-400">
-                {row.reportId ? "Report saved" : "No report"} · {row.cvId ? "CV saved" : "No CV"}
+                {row.reportId ? "Report saved" : "No report"}
                 {row.coverLetter ? " · Cover letter" : ""}
               </span>
               {row.coverLetter ? (
