@@ -60,6 +60,7 @@ describe("SEO catalog", () => {
     assert.doesNotMatch(xml, /hidijobs\.com\/signup/);
     assert.match(xml, /hidijobs\.com\/blueprints</);
     assert.match(xml, /hidijobs\.com\/blog</);
+    assert.match(xml, /hidijobs\.com\/jobs</);
   });
 });
 

@@ -36,6 +36,12 @@ export function Footer() {
               Blog
             </a>
             <a
+              href="/jobs"
+              className="self-start px-5 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white text-xs font-bold uppercase tracking-wider"
+            >
+              Jobs
+            </a>
+            <a
               href="/signup"
               onClick={(e) => handleLinkClick(e, "/signup")}
               className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold uppercase tracking-wider"

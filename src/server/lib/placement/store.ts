@@ -56,6 +56,7 @@ function mapApplication(
     cvId: row.cvId,
     applyUrl: row.applyUrl || job?.applyUrl || null,
     notes: row.notes,
+    coverLetter: row.coverLetter ?? null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
     jobTitle: job?.title,
@@ -198,6 +199,7 @@ export async function upsertApplication(opts: {
   reportId: string | null;
   cvId: string | null;
   applyUrl: string | null;
+  coverLetter?: string | null;
 }): Promise<JobApplicationRecord> {
   const [row] = await db
     .insert(jobApplications)
@@ -208,6 +210,7 @@ export async function upsertApplication(opts: {
       reportId: opts.reportId,
       cvId: opts.cvId,
       applyUrl: opts.applyUrl,
+      coverLetter: opts.coverLetter ?? null,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -217,11 +220,43 @@ export async function upsertApplication(opts: {
         reportId: opts.reportId,
         cvId: opts.cvId,
         applyUrl: opts.applyUrl,
+        ...(opts.coverLetter !== undefined ? { coverLetter: opts.coverLetter } : {}),
         updatedAt: new Date(),
       },
     })
     .returning();
   return mapApplication(row);
+}
+
+export async function insertApplicationIfAbsent(opts: {
+  seekerId: string;
+  jobId: string;
+  status: ApplicationStatus;
+  reportId: string | null;
+  cvId: string | null;
+  applyUrl: string | null;
+}): Promise<{ application: JobApplicationRecord; created: boolean }> {
+  const [inserted] = await db
+    .insert(jobApplications)
+    .values({
+      seekerId: opts.seekerId,
+      jobId: opts.jobId,
+      status: opts.status,
+      reportId: opts.reportId,
+      cvId: opts.cvId,
+      applyUrl: opts.applyUrl,
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing({
+      target: [jobApplications.seekerId, jobApplications.jobId],
+    })
+    .returning();
+  if (inserted) return { application: mapApplication(inserted), created: true };
+  const existing = await findApplication(opts.seekerId, opts.jobId);
+  if (!existing) {
+    throw new Error("Application conflict without existing row");
+  }
+  return { application: existing, created: false };
 }
 
 export async function listApplications(seekerId: string): Promise<JobApplicationRecord[]> {
