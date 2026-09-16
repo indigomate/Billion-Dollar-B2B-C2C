@@ -12,7 +12,6 @@ import { useAuth } from "../../hooks/useAuth";
 import { enforceRateLimit } from "../../lib/rateLimiter";
 import { getApiUrl } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
-import { GoogleMark } from "./GoogleMark";
 import { AuthLayout } from "./AuthLayout";
 import {
   AUTH_PROFILE_TIMEOUT_MS,
@@ -20,12 +19,14 @@ import {
   friendlyAuthError,
   isLikelyNewFirebaseUser,
   postAuthPath,
-  prefersRedirectAuth,
   readCachedProfile,
   withTimeout,
   type AuthMode,
 } from "../../lib/auth-flow";
-import { consumeGoogleRedirect, signInWithGoogle } from "../../lib/auth-google";
+// Google sign-in — restore later:
+// import { GoogleMark } from "./GoogleMark";
+// import { consumeGoogleRedirect, signInWithGoogle } from "../../lib/auth-google";
+// import { prefersRedirectAuth } from "../../lib/auth-flow";
 
 function persistPathwayPrefs(search: string) {
   const params = new URLSearchParams(search);
@@ -64,7 +65,7 @@ const fieldClass =
   "w-full bg-gray-50 border border-gray-200 focus:border-[#107A65] rounded-xl px-3.5 py-2.5 text-sm font-medium text-gray-900 focus:outline-hidden";
 
 export function AuthScreen() {
-  const { user, profile, isReady, setAuthPending } = useAuth();
+  const { user, profile, isReady } = useAuth();
   const location = useLocation();
   const path = location.pathname.replace(/\/$/, "");
   const mode: AuthMode = path === "/signup" ? "register" : "login";
@@ -75,7 +76,7 @@ export function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [showResetForm, setShowResetForm] = useState(false);
-  const [finishingGoogle, setFinishingGoogle] = useState(false);
+  // const [finishingGoogle, setFinishingGoogle] = useState(false);
 
   useEffect(() => {
     persistPathwayPrefs(location.search);
@@ -84,12 +85,12 @@ export function AuthScreen() {
   }, [location.search]);
 
   useEffect(() => {
-    if (!isReady || !user || isProcessing || finishingGoogle) return;
+    if (!isReady || !user || isProcessing) return;
     const dest = destinationForUid(user.uid, profile);
     // A signed-in user arriving via a role CTA (/signup?role=earner) keeps that role into onboarding.
     const role = dest.role ?? pickedRole(location.search);
     navigate(postAuthPath({ ...dest, role }, carrySearch(location.search)));
-  }, [isReady, user, profile, location.search, isProcessing, finishingGoogle]);
+  }, [isReady, user, profile, location.search, isProcessing]);
 
   const finishSession = async (
     firebaseUser: {
@@ -144,25 +145,8 @@ export function AuthScreen() {
     // Returning user without a confirmed profile stays on login until useAuth syncs.
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await consumeGoogleRedirect();
-        if (cancelled || !result?.user) return;
-        setFinishingGoogle(true);
-        await finishSession(result.user, false);
-      } catch (err: unknown) {
-        if (!cancelled) setErrorMessage(friendlyAuthError(err));
-      } finally {
-        if (!cancelled) setFinishingGoogle(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Google sign-in redirect return — restore later with consumeGoogleRedirect.
+  // useEffect(() => { ... }, []);
 
   const setMode = (next: AuthMode) => {
     setErrorMessage("");
@@ -170,32 +154,7 @@ export function AuthScreen() {
     navigate(next === "register" ? `/signup${search}` : `/login${search}`);
   };
 
-  const handleGoogle = async () => {
-    try {
-      enforceRateLimit("auth_attempt", 5, 60 * 1000);
-    } catch (limitErr: unknown) {
-      const msg = limitErr instanceof Error ? limitErr.message : "Too many attempts.";
-      setErrorMessage(msg);
-      return;
-    }
-    setIsProcessing(true);
-    setErrorMessage("");
-    try {
-      if (prefersRedirectAuth()) {
-        setAuthPending(true);
-        await signInWithGoogle();
-        return;
-      }
-      const result = await signInWithGoogle();
-      if (!result?.user) return;
-      await finishSession(result.user, false);
-    } catch (err: unknown) {
-      setErrorMessage(friendlyAuthError(err));
-    } finally {
-      setIsProcessing(false);
-      setAuthPending(false);
-    }
-  };
+  // const handleGoogle = async () => { ... restore Google sign-in later };
 
   const handleForgotPassword = async () => {
     if (!email) {
@@ -278,7 +237,7 @@ export function AuthScreen() {
       ? "Sign in to continue your corridor journey."
       : "Takes a few seconds. You pick your role next.";
 
-  const busy = isProcessing || finishingGoogle;
+  const busy = isProcessing;
 
   if (user && !isReady) {
     return (
@@ -292,12 +251,7 @@ export function AuthScreen() {
 
   return (
     <AuthLayout title={title} subtitle={subtitle}>
-      {finishingGoogle ? (
-        <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white px-3 py-3 mb-4 text-sm text-gray-600">
-          <Loader2 className="w-4 h-4 animate-spin text-[#107A65] shrink-0" />
-          Finishing Google sign-in…
-        </div>
-      ) : null}
+      {/* Google sign-in overlay — restore later: Finishing Google sign-in… */}
 
       {!showResetForm ? (
         <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-bold text-gray-600 mb-4">
@@ -459,27 +413,7 @@ export function AuthScreen() {
         </form>
       )}
 
-      {!showResetForm ? (
-        <>
-          <div className="relative flex py-3 items-center">
-            <div className="flex-grow border-t border-gray-200" />
-            <span className="flex-shrink mx-3 text-gray-400 text-[10px] font-bold uppercase tracking-widest">
-              or
-            </span>
-            <div className="flex-grow border-t border-gray-200" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleGoogle()}
-            disabled={busy}
-            className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 hover:border-gray-300 py-2.5 rounded-xl font-semibold text-sm text-[#3c4043] transition-all shadow-xs cursor-pointer disabled:opacity-50"
-          >
-            <GoogleMark className="w-5 h-5 shrink-0" />
-            <span>{mode === "register" ? "Sign up with Google" : "Continue with Google"}</span>
-          </button>
-        </>
-      ) : null}
+      {/* Google sign-in — restore later: "or" divider + Continue / Sign up with Google button */}
     </AuthLayout>
   );
 }
