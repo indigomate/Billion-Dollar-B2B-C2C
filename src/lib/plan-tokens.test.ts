@@ -10,12 +10,20 @@ import {
 } from "./plan-tokens";
 
 describe("plan token grants", () => {
+  it("prices the package as CV + report and apply as package + report", () => {
+    assert.equal(getActionCost("job_deep_match"), 10);
+    assert.equal(getActionCost("tailored_cv"), 20);
+    assert.equal(getActionCost("application_package"), 30);
+    assert.equal(getActionCost("job_apply"), 40);
+  });
+
   it("gives Free one working loop: 3 reports + 1 CV + 1 apply", () => {
     const loop =
       getActionCost("job_deep_match") * 3 +
       getActionCost("tailored_cv") +
       getActionCost("job_apply");
-    assert.equal(loop, 150);
+    assert.equal(loop, 90);
+    assert.ok(includedTokensForPlan("free") >= loop);
     assert.equal(includedTokensForPlan("free"), 150);
     assert.equal(SEEKER_PLANS.free.tokenExempt, false);
   });
@@ -41,7 +49,7 @@ describe("token spend split", () => {
   it("spends included tokens before purchased leftover", () => {
     const budget = buildTokenBudget({ planId: "free", tokensUsed: 0, purchasedBalance: 80 });
     const split = splitTokenSpend(getActionCost("job_apply"), budget);
-    assert.equal(split.fromIncluded, 100);
+    assert.equal(split.fromIncluded, 40);
     assert.equal(split.fromPurchased, 0);
     assert.equal(split.affordable, true);
   });
@@ -54,8 +62,8 @@ describe("token spend split", () => {
     assert.equal(report.affordable, true);
 
     const apply = splitTokenSpend(getActionCost("job_apply"), budget);
-    assert.equal(apply.fromPurchased, 100);
-    assert.equal(apply.affordable, false);
+    assert.equal(apply.fromPurchased, 40);
+    assert.equal(apply.affordable, true);
   });
 
   it("splits across included remainder and purchased tokens", () => {
@@ -81,9 +89,9 @@ describe("token spend split", () => {
       getActionCost("job_deep_match") * 10 +
       getActionCost("tailored_cv") * 5 +
       getActionCost("job_apply") * 3;
-    assert.equal(hunt, 500);
+    assert.equal(hunt, 320);
     const budget = buildTokenBudget({ planId: "starter", tokensUsed: 0, purchasedBalance: 0 });
     assert.equal(splitTokenSpend(hunt, budget).affordable, true);
-    assert.equal(splitTokenSpend(hunt + 1, budget).affordable, false);
+    assert.equal(splitTokenSpend(includedTokensForPlan("starter") + 1, budget).affordable, false);
   });
 });

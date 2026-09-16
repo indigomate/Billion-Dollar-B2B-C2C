@@ -41,9 +41,9 @@
       "description": "Build a job-specific CV from your current one."
     },
     "application_package": {
-      "tokens": 80,
+      "tokens": 30,
       "label": "Application package",
-      "description": "Tailored CV and cover letter for one role."
+      "description": "Tailored CV and cover letter for one role (CV plus a letter priced like a deep report)."
     },
     "job_deep_match": {
       "tokens": 10,
@@ -51,7 +51,7 @@
       "description": "Saved dossier: fit, visa, ATS keywords, and a CV rewrite brief."
     },
     "job_apply": {
-      "tokens": 100,
+      "tokens": 40,
       "label": "Apply via HIDI",
       "description": "Track this application and open the employer listing with your kit."
     }
