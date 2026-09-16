@@ -66,12 +66,13 @@ export function MessagesPage() {
     const loadDirectory = async () => {
       try {
         if (isSeeker) {
+          // Directory is route-scoped: seekers only see earners who serve their route.
           const earners = await fetchEarners();
           setDirectory(
             earners.map((e) => ({
               id: e.id,
               full_name: e.full_name,
-              subtitle: e.current_company || undefined,
+              subtitle: e.routes?.[0]?.label || e.current_company || undefined,
             }))
           );
           return;
@@ -175,7 +176,7 @@ export function MessagesPage() {
         title="Messages"
         description={
           isSeeker
-            ? "Chat with earners from the directory, or continue an existing thread."
+            ? "Chat with earners on your route, or continue an existing thread."
             : "Continue threads with seekers from your consultations or inquiries."
         }
       />

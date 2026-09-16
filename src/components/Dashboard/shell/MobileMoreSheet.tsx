@@ -55,7 +55,7 @@ export function MobileMoreSheet({
   const { profile, signOut } = useAuth();
   const isAdmin = isAdminEmail(profile?.email);
   const groups = mobileMoreGroups(role, isAdmin);
-  const corridor = readCorridorFromOnboarding(profile?.onboardingData);
+  const corridor = readCorridorFromOnboarding(profile?.onboardingData, role);
 
   return (
     <AnimatePresence>

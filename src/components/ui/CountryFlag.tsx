@@ -106,6 +106,8 @@ type CountrySelectProps = {
   options: { name: string; iso: string }[];
   tone?: FlagTone;
   id?: string;
+  /** Shown as a disabled first option when `value` is empty, so nothing is silently pre-selected. */
+  placeholder?: string;
 };
 
 /** Native select with a live flag preview beside it (options cannot host images). */
@@ -116,6 +118,7 @@ export function CountrySelect({
   options,
   tone = "light",
   id,
+  placeholder,
 }: CountrySelectProps) {
   const isDark = tone === "dark";
   return (
@@ -140,6 +143,11 @@ export function CountrySelect({
               : "bg-gray-50 border border-gray-200 focus:border-[#107A65] focus:ring-2 focus:ring-[#107A65]/15 text-gray-900"
           }`}
         >
+          {placeholder && !value ? (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          ) : null}
           {options.map((o) => (
             <option key={o.name} value={o.name}>
               {o.name}

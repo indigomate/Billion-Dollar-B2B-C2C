@@ -3,6 +3,8 @@ import { useAuth } from "../../../hooks/useAuth";
 import { AccountSettings } from "../AccountSettings";
 import { PageHeader } from "../shell/ui";
 import { ORIGIN_COUNTRIES, DESTINATION_COUNTRIES } from "../../../data/countries";
+import { TrackSelect } from "../../ui/TrackSelect";
+import { makeRoute, normalizeTrack, routeLabel, type TrackId } from "../../../lib/route";
 import {
   cancelPathwaySubscription,
   startPathwaySubscriptionCheckout,
@@ -41,8 +43,14 @@ export function DashboardSettings() {
   const od = (profile?.onboardingData || {}) as Record<string, unknown>;
   const [fullName, setFullName] = useState(profile?.fullName || "");
   const [company, setCompany] = useState(String(profile?.current_company || ""));
+  const isEarner = profile?.role === "earner";
   const [origin, setOrigin] = useState(String(od.origin_country || ""));
-  const [destination, setDestination] = useState(String(od.destination_country || ""));
+  const [destination, setDestination] = useState(
+    String(od.destination_country || (isEarner ? od.currentCountry || "" : ""))
+  );
+  const [track, setTrack] = useState<TrackId | "">(
+    normalizeTrack(od.industry_track || od.track || (isEarner ? od.roleTitle : od.target_role))
+  );
   const [targetRole, setTargetRole] = useState(
     String(od.target_role || od.currentRole || "")
   );
@@ -100,6 +108,8 @@ export function DashboardSettings() {
           ...od,
           origin_country: origin || od.origin_country,
           destination_country: destination || od.destination_country,
+          ...(isEarner && destination ? { currentCountry: destination } : {}),
+          industry_track: track || od.industry_track,
           target_role: targetRole.trim() || od.target_role,
           skills: skillsText
             .split(",")
@@ -166,13 +176,29 @@ export function DashboardSettings() {
           rows={3}
           className="w-full px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm resize-y"
         />
+        <div className="pt-3 border-t border-gray-100 space-y-1">
+          <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">
+            {isEarner ? "Route you guide on" : "Your route"}
+          </h3>
+          <p className="text-xs text-gray-500">
+            {isEarner
+              ? "Home country → where you landed · your track. Seekers on this route see you first; each approved blueprint adds its own route."
+              : "Origin → destination · track. This decides which earners, blueprints and mentors you see."}
+            {origin && destination ? (
+              <>
+                {" "}
+                Currently: <strong>{routeLabel(makeRoute(origin, destination, track))}</strong>.
+              </>
+            ) : null}
+          </p>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
             value={origin}
             onChange={(e) => setOrigin(e.target.value)}
             className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
           >
-            <option value="">Origin country</option>
+            <option value="">{isEarner ? "Home country (moved from)" : "Origin country"}</option>
             {ORIGIN_COUNTRIES.map((c) => (
               <option key={c.iso} value={c.name}>
                 {c.name}
@@ -184,7 +210,7 @@ export function DashboardSettings() {
             onChange={(e) => setDestination(e.target.value)}
             className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
           >
-            <option value="">Destination country</option>
+            <option value="">{isEarner ? "Country you landed in" : "Destination country"}</option>
             {DESTINATION_COUNTRIES.map((c) => (
               <option key={c.iso} value={c.name}>
                 {c.name}
@@ -192,6 +218,7 @@ export function DashboardSettings() {
             ))}
           </select>
         </div>
+        <TrackSelect value={track} onChange={setTrack} label="Industry track" compact />
         {profile?.role === "earner" ? (
           <div className="pt-3 border-t border-gray-100 space-y-3">
             <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">Consultation settings</h3>

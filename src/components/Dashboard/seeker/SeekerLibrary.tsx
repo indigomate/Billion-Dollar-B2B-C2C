@@ -31,7 +31,8 @@ export function SeekerLibrary() {
     setError(null);
     try {
       const [all, ents, savedRows, wsSummaries, engs] = await Promise.all([
-        fetchAllActiveBlueprints(),
+        // Owned blueprints may be off-route (bought under "All routes"), so look up everything.
+        fetchAllActiveBlueprints("all"),
         fetchEntitlements(),
         fetchSavedBlueprints(),
         fetchWorkspaceSummaries(),

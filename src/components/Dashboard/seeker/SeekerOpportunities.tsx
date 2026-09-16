@@ -141,8 +141,8 @@ export function SeekerOpportunities() {
 
   const corridorLabel =
     corridor.origin && corridor.destination
-      ? `${corridor.origin} → ${corridor.destination}`
-      : corridor.destination || "your corridor";
+      ? `${corridor.origin} → ${corridor.destination}${corridor.track ? ` · ${corridor.track}` : ""}`
+      : corridor.destination || "your route";
 
   return (
     <div>

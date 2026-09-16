@@ -22,6 +22,8 @@ import {
   pipelineStageShortLabel,
   readCorridorFromOnboarding,
 } from "../../../lib/corridor-profile";
+import { RouteMatchChip } from "../shared/RouteScope";
+import type { RouteMatchLevel } from "../../../lib/route";
 import { computeSeekerNextStep } from "../../../lib/seeker-next-step";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
@@ -50,6 +52,7 @@ export function SeekerOverview() {
       destination_country?: string;
       match_score: number;
       reasons?: string[];
+      route_match?: RouteMatchLevel;
     }[]
   >([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
@@ -272,15 +275,19 @@ export function SeekerOverview() {
 
           <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-display">Matched blueprints</h2>
+              <h2 className="text-lg font-display">Blueprints on your route</h2>
               <Link to="/dashboard/marketplace" className="text-xs font-semibold text-[var(--hidi-teal)]">
                 Marketplace
               </Link>
             </div>
             {matches.length === 0 ? (
               <EmptyState
-                title="No matches yet"
-                description="Add more corridor detail in settings, or wait for earners to publish."
+                title={corridor.hasCorridor ? `Nothing on ${corridor.origin} → ${corridor.destination} yet` : "Set your route to see matches"}
+                description={
+                  corridor.hasCorridor
+                    ? "We only show earners who made your exact move. You'll get a notification the moment one is approved on your route."
+                    : "Pick origin → destination · track in Settings and matches, mentors and jobs all narrow to that one route."
+                }
               />
             ) : (
               <ul className="space-y-3">
@@ -298,6 +305,9 @@ export function SeekerOverview() {
                         <p className="text-xs text-gray-500 mt-0.5">
                           {b.company_name || "Company confidential"} · {b.destination_country}
                         </p>
+                        <div className="mt-1">
+                          <RouteMatchChip level={b.route_match} />
+                        </div>
                         {owned ? (
                           <Link
                             to={`/dashboard/library/${b.blueprint_id}/overview`}

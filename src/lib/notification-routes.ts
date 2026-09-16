@@ -16,6 +16,7 @@ const SEEKER_ROUTES: Record<string, string> = {
   consultation_accepted: "/dashboard/consultations",
   consultation_declined: "/dashboard/consultations",
   earner_guidance: "/dashboard/library",
+  route_blueprint_published: "/dashboard/marketplace",
 };
 
 export function notificationHref(

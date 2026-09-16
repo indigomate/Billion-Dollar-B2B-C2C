@@ -1,6 +1,7 @@
 import { CORRIDORS } from "../data/corridors";
 import { visaRoutesForDestination } from "../data/countries";
 import { PIPELINE_STAGES, type PipelineStage } from "./db-service";
+import { earnerProfileRoute, seekerRouteFromOnboarding, trackLabel, type Route } from "./route";
 
 type OnboardingBlob = Record<string, unknown>;
 
@@ -18,26 +19,33 @@ export type CorridorSnapshot = {
   origin: string;
   destination: string;
   visaRoute: string;
+  /** Human label of the industry track ("Software & IT"), or the raw text if unknown. */
   track: string;
+  /** Canonical track id used for matching, or "". */
+  trackId: string;
+  route: Route;
   hasCorridor: boolean;
 };
 
-export function readCorridorFromOnboarding(onboarding: unknown): CorridorSnapshot {
+/**
+ * Seekers store origin/destination directly. Earners store the country they
+ * landed in as `currentCountry`, which is their destination, so the role
+ * decides how the blob is read.
+ */
+export function readCorridorFromOnboarding(
+  onboarding: unknown,
+  role: "seeker" | "earner" | "legal_partner" = "seeker"
+): CorridorSnapshot {
   const data = asRecord(onboarding);
-  const origin =
-    text(data.origin_country) ||
-    text(data.originCountry) ||
-    text(data.origin) ||
-    text(data.currentCountry);
-  const destination =
-    text(data.destination_country) ||
-    text(data.destinationCountry) ||
-    text(data.destination);
-  const track =
+  const route = role === "earner" ? earnerProfileRoute(data) : seekerRouteFromOnboarding(data);
+  const origin = route.origin;
+  const destination = route.destination;
+  const rawTrack =
     text(data.industry_track) ||
     text(data.track) ||
     text(data.targetRoles) ||
     text(data.roleTitle);
+  const track = trackLabel(route.track) || rawTrack;
 
   const matched = CORRIDORS.find(
     (c) =>
@@ -57,6 +65,8 @@ export function readCorridorFromOnboarding(onboarding: unknown): CorridorSnapsho
     destination,
     visaRoute,
     track,
+    trackId: route.track,
+    route,
     hasCorridor: Boolean(origin && destination),
   };
 }

@@ -35,6 +35,17 @@ import {
   notifications,
   earnerPayoutLedger,
 } from "../../db/schema";
+import {
+  blueprintRoute,
+  dedupeRoutes,
+  earnerProfileRoute,
+  hasRoute,
+  isOnRoute,
+  routeLabel,
+  routeMatch,
+  seekerRouteFromOnboarding,
+  type Route,
+} from "../../lib/route";
 
 export const PIPELINE_STAGES = [
   "corridor_match",
@@ -1324,6 +1335,8 @@ export async function reviewBlueprint(opts: {
       .update(profiles)
       .set({ profileVerified: true, badgeVisible: true, updatedAt: new Date() })
       .where(eq(profiles.id, row.earnerId));
+    // Approval is the moment the route lights up for seekers who chose it.
+    notifySeekersOfNewBlueprint(row).catch((err) => console.warn("[REVIEW] route ping skipped:", err));
   }
 
   await createNotification({
@@ -2446,6 +2459,127 @@ export async function getEarnerBlueprintPerformance(earnerId: string) {
     }),
     months,
   };
+}
+
+// ─── Routes: the connection between seekers and earners ───────────────────────
+
+/** Route from a blueprint row (reviewed submission origin + target country + track). */
+export function routeOfBlueprintRow(b: typeof intakeBlueprints.$inferSelect): Route {
+  const submission = (b.submission && typeof b.submission === "object" ? b.submission : {}) as { origin_country?: string };
+  return blueprintRoute({
+    target_country: b.targetCountry,
+    industry_track: b.industryTrack,
+    submission: { origin_country: submission.origin_country },
+  });
+}
+
+/** Seeker's selected route from their profile, or null when they have not chosen one. */
+export async function getSeekerRoute(seekerId: string): Promise<Route | null> {
+  const profile = await getProfileById(seekerId);
+  if (!profile) return null;
+  const route = seekerRouteFromOnboarding(profile.onboardingData);
+  return hasRoute(route) ? route : null;
+}
+
+/**
+ * Every route an earner can credibly guide on: their own relocation plus each
+ * live blueprint. Pending/rejected listings do not count until approved.
+ */
+export async function getEarnerRoutes(earnerId: string): Promise<Route[]> {
+  const map = await getRoutesForEarners([earnerId]);
+  return map.get(earnerId) || [];
+}
+
+export async function getRoutesForEarners(earnerIds: string[]): Promise<Map<string, Route[]>> {
+  const out = new Map<string, Route[]>();
+  if (!earnerIds.length) return out;
+  const [profs, bps] = await Promise.all([
+    db.select({ id: profiles.id, onboardingData: profiles.onboardingData }).from(profiles).where(inArray(profiles.id, earnerIds)),
+    db
+      .select()
+      .from(intakeBlueprints)
+      .where(and(inArray(intakeBlueprints.earnerId, earnerIds), eq(intakeBlueprints.status, "active"))),
+  ]);
+  for (const p of profs) {
+    const own = earnerProfileRoute(p.onboardingData);
+    out.set(p.id, hasRoute(own) ? [own] : []);
+  }
+  for (const b of bps) {
+    const list = out.get(b.earnerId) || [];
+    list.push(routeOfBlueprintRow(b));
+    out.set(b.earnerId, list);
+  }
+  for (const [id, list] of out) out.set(id, dedupeRoutes(list));
+  return out;
+}
+
+/**
+ * How many seekers have selected each of the earner's routes. Counts profiles
+ * whose onboarding destination matches; origin/track are then matched in JS so
+ * aliases ("UK" vs "United Kingdom") resolve the same way as everywhere else.
+ */
+export async function getRouteDemand(routes: Route[]): Promise<{ route: Route; seekers: number; exact: number }[]> {
+  if (!routes.length) return [];
+  const destinations = dedupeRoutes(routes).map((r) => r.destination.toLowerCase());
+  const seekers = await db
+    .select({ onboardingData: profiles.onboardingData })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.accountType, "seeker"),
+        inArray(
+          sql`lower(coalesce(${profiles.onboardingData}->>'destination_country', ${profiles.onboardingData}->>'destinationCountry', ${profiles.onboardingData}->>'destination', ''))`,
+          destinations
+        )
+      )
+    )
+    .limit(5000);
+  const seekerRoutes = seekers.map((s) => seekerRouteFromOnboarding(s.onboardingData)).filter(hasRoute);
+  return dedupeRoutes(routes).map((route) => {
+    let corridor = 0;
+    let exact = 0;
+    for (const sr of seekerRoutes) {
+      const lvl = routeMatch(sr, route);
+      if (lvl === "exact") {
+        exact += 1;
+        corridor += 1;
+      } else if (lvl === "corridor") corridor += 1;
+    }
+    return { route, seekers: corridor, exact };
+  });
+}
+
+/** Seeker ids whose selected route is on the given route (used for "new on your route" pings). */
+export async function listSeekerIdsOnRoute(route: Route, limit = 500): Promise<string[]> {
+  if (!hasRoute(route)) return [];
+  const rows = await db
+    .select({ id: profiles.id, onboardingData: profiles.onboardingData })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.accountType, "seeker"),
+        sql`lower(coalesce(${profiles.onboardingData}->>'destination_country', ${profiles.onboardingData}->>'destinationCountry', ${profiles.onboardingData}->>'destination', '')) = ${route.destination.toLowerCase()}`
+      )
+    )
+    .limit(limit);
+  return rows.filter((r) => isOnRoute(routeMatch(seekerRouteFromOnboarding(r.onboardingData), route))).map((r) => r.id);
+}
+
+export async function notifySeekersOfNewBlueprint(b: typeof intakeBlueprints.$inferSelect) {
+  const route = routeOfBlueprintRow(b);
+  const ids = await listSeekerIdsOnRoute(route);
+  if (!ids.length) return 0;
+  const title = b.title || b.roleTitle || "A new blueprint";
+  await db.insert(notifications).values(
+    ids.map((userId) => ({
+      userId,
+      type: "route_blueprint_published",
+      title: `New on your route: ${title}`,
+      body: `${routeLabel(route)} — a verified earner just published how they got hired.`,
+      metadata: { blueprint_id: b.id },
+    }))
+  );
+  return ids.length;
 }
 
 // ─── Consultation availability & decisions ────────────────────────────────────
