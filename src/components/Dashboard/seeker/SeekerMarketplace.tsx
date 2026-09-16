@@ -8,6 +8,7 @@ import {
   fetchBillingQuote,
   fetchSavedBlueprints,
   fetchBillingStatus,
+  recordBlueprintView,
   saveBlueprintBookmark,
   unsaveBlueprintBookmark,
   IntakeBlueprint,
@@ -212,7 +213,10 @@ export function SeekerMarketplace() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setCheckoutBp(b)}
+                      onClick={() => {
+                        setCheckoutBp(b);
+                        void recordBlueprintView(b.blueprint_id);
+                      }}
                       className="px-4 py-2 rounded-xl bg-[var(--hidi-slate)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
                     >
                       Unlock

@@ -19,8 +19,13 @@ import {
   ensureEngagementForBlueprint,
   ensureProfileStub,
   getBlueprintById,
+  getEarnerBlueprintPerformance,
   getEarnerBuyerDetail,
   getEarnerEarningsSummary,
+  acceptConsultation,
+  declineConsultation,
+  linkWalletHoldToEngagement,
+  recordBlueprintView,
   getEngagementById,
   getEngagementForBlueprint,
   getEscrowByPublicId,
@@ -256,6 +261,10 @@ router.get("/blueprints/:id", authenticateToken, async (req: AuthenticatedReques
     }
     const earner = await getProfileById(row.earnerId);
     const od = (earner?.onboardingData || {}) as Record<string, unknown>;
+
+    if (!isOwner && !owned) {
+      recordBlueprintView(row.id).catch(() => {});
+    }
 
     const base = mapBlueprint(row, { includePrivate: isOwner });
     res.json({
@@ -1120,6 +1129,9 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
     });
 
     const earnerProfile = await getProfileById(earner_id);
+    if (earnerProfile && earnerProfile.acceptingBookings === false) {
+      return res.status(409).json({ error: "This earner is not taking new sessions right now." });
+    }
     const earnerRate = earnerProfile?.consultationRateCents ?? null;
     const bodyAmount = req.body?.amount_cents;
     const amountCents =
@@ -1127,6 +1139,7 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
         ? Math.max(0, Math.round(Number(bodyAmount)))
         : Math.max(0, earnerRate ?? 0);
 
+    let holdRef: string | null = null;
     if (amountCents > 0) {
       const method = String(payment_method || "wallet");
       if (method === "stripe") {
@@ -1137,7 +1150,7 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       if (method !== "wallet") {
         return res.status(400).json({ error: "payment_method must be wallet for paid bookings" });
       }
-      const holdRef = `consult_${seekerId}_${earner_id}_${Date.now()}`;
+      holdRef = `consult_${seekerId}_${earner_id}_${Date.now()}`;
       try {
         await debitWalletForConsultation({
           seekerId,
@@ -1159,6 +1172,11 @@ router.post("/engagements", authenticateToken, async (req: AuthenticatedRequest,
       bookingType: booking_type,
       amountCents,
     });
+    if (holdRef) {
+      await linkWalletHoldToEngagement(holdRef, row.id).catch((err) =>
+        console.warn("[MARKET] hold relink skipped:", err)
+      );
+    }
 
     const mapped = await mapEngagementResponse(row);
     res.status(201).json({
@@ -1180,6 +1198,9 @@ router.post("/engagements/checkout", authenticateToken, async (req: Authenticate
 
     const earnerProfile = await getProfileById(earner_id);
     if (!earnerProfile) return res.status(404).json({ error: "Earner not found" });
+    if (earnerProfile.acceptingBookings === false) {
+      return res.status(409).json({ error: "This earner is not taking new sessions right now." });
+    }
     const amountCents = Math.max(0, earnerProfile.consultationRateCents ?? 0);
     if (amountCents <= 0) {
       return res.status(400).json({ error: "This earner offers free consultations — book directly" });
@@ -1271,6 +1292,22 @@ router.patch(
 
       const { milestone_status, pipeline_stage, review_stars, review_text_feedback, status } =
         req.body || {};
+
+      // Booking decisions are earner-only and carry their own money handling.
+      if (status === "accepted" || status === "declined") {
+        if (existing.earnerId !== uid) {
+          return res.status(403).json({ error: "Only the booked earner can accept or decline" });
+        }
+        if (status === "accepted") {
+          const row = await acceptConsultation(existing.id, uid);
+          if (!row) return res.status(409).json({ error: "This booking can no longer be accepted" });
+          return res.json({ engagement_id: row.id, status: row.status });
+        }
+        const result = await declineConsultation(existing.id, uid, req.body?.reason);
+        if (!result) return res.status(409).json({ error: "This booking can no longer be declined" });
+        return res.json({ engagement_id: result.row.id, status: result.row.status, refund: result.refund });
+      }
+
       if (!milestone_status && !pipeline_stage && review_stars === undefined && !status) {
         return res.status(400).json({
           error: "Provide milestone_status, pipeline_stage, status, or review_stars",
@@ -1507,12 +1544,39 @@ router.get("/earners", authenticateToken, async (req: AuthenticatedRequest, res:
           visa_route: od.visaRouteUsed || od.visa_route || null,
           consultation_rate_cents: e.consultationRateCents ?? null,
           scheduling_url: e.schedulingUrl || null,
+          accepting_bookings: e.acceptingBookings !== false,
         };
       }),
     });
   } catch (err: any) {
     console.error("[MARKET] list earners failed:", err);
     res.status(500).json({ error: err?.message || "Failed to list earners" });
+  }
+});
+
+router.get("/earner/performance", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    res.json(await getEarnerBlueprintPerformance(uid));
+  } catch (err: any) {
+    console.error("[MARKET] earner performance failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load performance" });
+  }
+});
+
+/** Seeker opened a listing card; counted once per request, never for the owner. */
+router.post("/blueprints/:id/view", async (req, res: Response) => {
+  try {
+    const decoded = req.headers.authorization ? await authenticateBearer(req as any) : null;
+    const uid = decoded ? (decoded as any).uid || decoded.sub : null;
+    const row = await getBlueprintById(req.params.id);
+    if (!row || row.status !== "active") return res.status(404).json({ error: "Blueprint not found" });
+    if (uid && row.earnerId === uid) return res.json({ ok: true, counted: false });
+    await recordBlueprintView(row.id);
+    res.json({ ok: true, counted: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to record view" });
   }
 });
 

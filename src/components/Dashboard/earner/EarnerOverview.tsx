@@ -3,15 +3,18 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
 import {
   fetchEarningsSummary,
+  fetchEarnerPerformance,
   fetchMyBlueprints,
   fetchEngagementsByRole,
   fetchEarnerBuyers,
   fetchVerification,
+  type EarnerPerformance,
   type IntakeBlueprint,
 } from "../../../lib/db-service";
 import { useAuth } from "../../../hooks/useAuth";
 import { DataState, PageHeader, StatCard } from "../shell/ui";
 import { EARNER_PAYOUT } from "../../../config/pricing";
+import { BlueprintPerformancePanel } from "./BlueprintPerformancePanel";
 
 type StepState = "done" | "waiting" | "todo";
 
@@ -38,7 +41,17 @@ function ApprovalStep({ state, title, detail, to, cta }: { state: StepState; tit
  * Earners cannot sell until a human at HIDI confirms them. This card shows
  * exactly where they are in that gate instead of leaving them to guess.
  */
-function ApprovalChecklist({ blueprints, verificationStatus, verified }: { blueprints: IntakeBlueprint[]; verificationStatus: string | null; verified: boolean }) {
+function ApprovalChecklist({
+  blueprints,
+  verificationStatus,
+  verified,
+  connectReady,
+}: {
+  blueprints: IntakeBlueprint[];
+  verificationStatus: string | null;
+  verified: boolean;
+  connectReady: boolean;
+}) {
   const live = blueprints.filter((b) => b.blueprint_status === "active").length;
   const pending = blueprints.filter((b) => b.blueprint_status === "pending").length;
   const rejected = blueprints.filter((b) => b.blueprint_status === "rejected").length;
@@ -47,8 +60,9 @@ function ApprovalChecklist({ blueprints, verificationStatus, verified }: { bluep
   const blueprintState: StepState = anySubmitted ? "done" : "todo";
   const confirmState: StepState = live > 0 ? "done" : pending > 0 ? "waiting" : "todo";
   const profileState: StepState = verified || verificationStatus === "approved" ? "done" : verificationStatus === "pending" ? "waiting" : "todo";
+  const payoutState: StepState = connectReady ? "done" : "todo";
 
-  if (live > 0 && profileState === "done" && rejected === 0) return null;
+  if (live > 0 && profileState === "done" && rejected === 0 && payoutState === "done") return null;
 
   return (
     <section className="mb-8 bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
@@ -88,6 +102,13 @@ function ApprovalChecklist({ blueprints, verificationStatus, verified }: { bluep
           to={rejected > 0 ? "/dashboard/blueprints" : undefined}
           cta={rejected > 0 ? "Fix" : undefined}
         />
+        <ApprovalStep
+          state={payoutState}
+          title="Connect Stripe to get paid"
+          detail="Earnings release from escrow after the hold-back. Link a Stripe Express account once and payouts transfer automatically."
+          to="/dashboard/payouts"
+          cta="Connect"
+        />
       </ul>
     </section>
   );
@@ -109,17 +130,19 @@ export function EarnerOverview() {
   const [buyerCount, setBuyerCount] = useState(0);
   const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [verified, setVerified] = useState(false);
+  const [performance, setPerformance] = useState<EarnerPerformance | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [earn, bps, queue, buyers, verification] = await Promise.all([
+      const [earn, bps, queue, buyers, verification, perf] = await Promise.all([
         fetchEarningsSummary(),
         fetchMyBlueprints(),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "earner") : Promise.resolve([]),
         fetchEarnerBuyers().catch(() => ({ buyers: [] as { seeker_id: string }[], pipeline_stages: [] })),
         fetchVerification().catch(() => ({ submission: null, profile_verified: false, badge_visible: false })),
+        fetchEarnerPerformance().catch(() => null),
       ]);
       setSummary(earn);
       setBlueprints(bps);
@@ -127,6 +150,7 @@ export function EarnerOverview() {
       setBuyerCount(buyers.buyers.length);
       setVerificationStatus(verification.submission?.status ?? null);
       setVerified(Boolean(verification.profile_verified || verification.badge_visible));
+      setPerformance(perf);
     } catch (e: any) {
       setError(e?.message || "Failed to load earnings");
     } finally {
@@ -157,7 +181,12 @@ export function EarnerOverview() {
       />
 
       <DataState loading={loading} error={error} onRetry={load}>
-        <ApprovalChecklist blueprints={blueprints} verificationStatus={verificationStatus} verified={verified} />
+        <ApprovalChecklist
+          blueprints={blueprints}
+          verificationStatus={verificationStatus}
+          verified={verified}
+          connectReady={Boolean(profile?.stripe_connect_ready)}
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <StatCard label="Gross sales" value={`$${(summary.gross_cents / 100).toFixed(2)}`} />
           <StatCard label="In escrow" value={`$${(summary.held_cents / 100).toFixed(2)}`} />
@@ -172,6 +201,8 @@ export function EarnerOverview() {
             hint={`Volume-tiered · earners keep ${EARNER_PAYOUT.tier1Bps / 100}–${EARNER_PAYOUT.tier3Bps / 100}%`}
           />
         </div>
+
+        {performance ? <BlueprintPerformancePanel data={performance} /> : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <StatCard label="Sales" value={String(summary.sales_count)} />
