@@ -20,4 +20,4 @@ Recruiter eligibility, 45–60 minute live coding or a short take-home, then tea
 
 EU citizens skip permits. Non-EU candidates must not surprise HR at offer time. Large internationals sponsor more often than mid-size product studios. Confirm this before final rounds.
 
-Join the waitlist to unlock the packet and book a mock with an earner who already sits in a Polish engineering team.
+Create a free account to unlock the packet and book a mock with an earner who already sits in a Polish engineering team.

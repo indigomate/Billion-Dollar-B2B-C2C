@@ -34,7 +34,6 @@ export function Header() {
     { label: 'Explore Paths', link: '#explore' },
     { label: 'For Lawyers', link: '/for-lawyers' },
     { label: 'Pricing', link: '#pricing' },
-    { label: 'Join Waitlist', link: '/waitlist' },
     { label: 'Log In', link: '/login' },
     { label: 'Sign Up', link: '/signup' }
   ];
@@ -186,11 +185,11 @@ export function Header() {
                   Sign Up
                 </button>
                 <button 
-                  id="header-waitlist-btn"
-                  onClick={() => navigate("/waitlist")}
+                  id="header-get-started-btn"
+                  onClick={() => navigate("/signup")}
                   className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
                 >
-                  Join the Waitlist
+                  Get Started
                 </button>
               </>
             )}

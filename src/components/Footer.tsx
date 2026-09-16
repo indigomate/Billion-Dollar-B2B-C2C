@@ -36,11 +36,11 @@ export function Footer() {
               Blog
             </a>
             <a
-              href="/waitlist"
-              onClick={(e) => handleLinkClick(e, "/waitlist")}
+              href="/signup"
+              onClick={(e) => handleLinkClick(e, "/signup")}
               className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold uppercase tracking-wider"
             >
-              Join waitlist
+              Create free account
             </a>
           </div>
         </div>

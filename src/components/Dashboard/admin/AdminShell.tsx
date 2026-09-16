@@ -9,7 +9,6 @@ import {
   Menu,
   ShieldCheck,
   UserCircle,
-  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -19,7 +18,6 @@ import { HidiLogo } from '../../ui/HidiLogo';
 
 const NAV_ITEMS = [
   { to: '/admin', end: true, label: 'Overview', icon: LayoutDashboard },
-  { to: '/admin/waitlist', label: 'Waitlist', icon: Users },
   { to: '/admin/blueprints', label: 'Blueprint review', icon: Compass },
   { to: '/admin/verification', label: 'Verification', icon: ShieldCheck },
   { to: '/admin/payouts', label: 'Payouts', icon: Wallet },

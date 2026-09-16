@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { PLAYBOOKS } from "../../seo/playbooks";
 import { getApiUrl } from "../../lib/api-config";
-import { FaqBlock, RelatedLinks, SeoPageLayout, WaitlistCta } from "./SeoPageLayout";
+import { FaqBlock, RelatedLinks, SeoPageLayout, SignupCta } from "./SeoPageLayout";
 
 interface LiveTeaser {
   source: "seed" | "live";
@@ -89,8 +89,8 @@ export function BlueprintsHub() {
                   {item.company_name ? ` · ${item.company_name}` : ""}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">{item.description_text || item.destination_country}</p>
-                <a href="/waitlist" className="text-xs font-bold text-[#107A65] mt-2 inline-block">
-                  Join waitlist to unlock →
+                <a href="/signup?role=seeker" className="text-xs font-bold text-[#107A65] mt-2 inline-block">
+                  Create a free account to unlock →
                 </a>
               </li>
             ))}
@@ -99,7 +99,7 @@ export function BlueprintsHub() {
       )}
 
       <FaqBlock items={HUB_FAQS} />
-      <WaitlistCta label="Unlock full CV blueprint templates and book a mock interview with an employee who already got hired." />
+      <SignupCta label="Unlock full CV blueprint templates and book a mock interview with an employee who already got hired." />
       <RelatedLinks
         title="Read first"
         items={[

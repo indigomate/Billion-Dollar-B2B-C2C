@@ -21,10 +21,8 @@ import {
   isLikelyNewFirebaseUser,
   postAuthPath,
   prefersRedirectAuth,
-  readCachedOpenSignup,
   readCachedProfile,
   withTimeout,
-  writeCachedOpenSignup,
   type AuthMode,
 } from "../../lib/auth-flow";
 import { consumeGoogleRedirect, signInWithGoogle } from "../../lib/auth-google";
@@ -72,39 +70,12 @@ export function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [showResetForm, setShowResetForm] = useState(false);
-  const [openSignup, setOpenSignup] = useState(() => readCachedOpenSignup() ?? true);
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteHint, setInviteHint] = useState("");
   const [finishingGoogle, setFinishingGoogle] = useState(false);
 
   useEffect(() => {
     persistPathwayPrefs(location.search);
-    const params = new URLSearchParams(location.search);
-    const code = params.get("code");
-    const emailParam = params.get("email");
-    if (code) setInviteCode(code.toUpperCase());
+    const emailParam = new URLSearchParams(location.search).get("email");
     if (emailParam) setEmail(emailParam);
-    fetch(getApiUrl("/api/waitlist/signup-policy"))
-      .then((r) => r.json())
-      .then((d) => {
-        const open = Boolean(d?.openSignup);
-        writeCachedOpenSignup(open);
-        setOpenSignup(open);
-      })
-      .catch(() => setOpenSignup(true));
-    if (code) {
-      fetch(getApiUrl(`/api/waitlist/invite/validate?code=${encodeURIComponent(code)}`))
-        .then((r) => r.json())
-        .then((d) => {
-          if (d?.valid) {
-            setInviteHint(`Invite verified for ${d.email}`);
-            if (d.email) setEmail(d.email);
-          } else {
-            setInviteHint("Invite code not found");
-          }
-        })
-        .catch(() => undefined);
-    }
   }, [location.search]);
 
   useEffect(() => {
@@ -274,32 +245,11 @@ export function AuthScreen() {
         localStorage.setItem("hidi_mock_user", JSON.stringify(loginData.user));
         localStorage.setItem("hidi_user_profile", JSON.stringify(loginData.profile));
         window.dispatchEvent(new Event("hidi_auth_change"));
-        navigate("/admin/waitlist");
+        navigate("/admin");
         return;
       }
 
       if (mode === "register") {
-        const needsInvite = !openSignup;
-        if (needsInvite && !inviteCode.trim()) {
-          setErrorMessage("An invite code is required. Join the waitlist or use your invitation link.");
-          return;
-        }
-        if (inviteCode.trim()) {
-          const redeemRes = await fetch(getApiUrl("/api/waitlist/invite/redeem"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code: inviteCode.trim(), email: lowerEmail }),
-          });
-          const redeemData = await redeemRes.json().catch(() => ({}));
-          if (!redeemRes.ok || !redeemData?.ok) {
-            setErrorMessage(
-              redeemData?.error === "email_mismatch"
-                ? "Invite email does not match this address."
-                : "Invalid or expired invite code."
-            );
-            return;
-          }
-        }
         const creds = await createUserWithEmailAndPassword(auth, email, password);
         await finishSession(creds.user, true);
         return;
@@ -441,27 +391,6 @@ export function AuthScreen() {
         </form>
       ) : (
         <form onSubmit={handleCredentialSubmit} className="space-y-3">
-          {mode === "register" && !openSignup ? (
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block text-left">
-                Invite code
-              </label>
-              <input
-                type="text"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="ABCD1234"
-                className={`${fieldClass} font-bold tracking-widest uppercase`}
-              />
-              {inviteHint ? <p className="text-[11px] text-emerald-700 font-medium">{inviteHint}</p> : null}
-              <p className="text-[11px] text-gray-500">
-                No invite?{" "}
-                <button type="button" className="font-bold text-[#107A65]" onClick={() => navigate("/waitlist")}>
-                  Join the waitlist
-                </button>
-              </p>
-            </div>
-          ) : null}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block text-left">
               Email

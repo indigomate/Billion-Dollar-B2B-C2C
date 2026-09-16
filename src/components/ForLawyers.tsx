@@ -17,7 +17,6 @@ import {
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
-import { joinWaitlist } from '../lib/db-service';
 import { navigate } from '../App';
 import { CountryFlag } from './ui/CountryFlag';
 import { LEGAL_PLANS, formatUsdFromCents } from '../config/pricing';
@@ -52,23 +51,23 @@ export function ForLawyers() {
     setError('');
     setIsSubmitting(true);
 
+    // Carry the firm details into legal-partner onboarding so nothing is typed twice.
     try {
-      await joinWaitlist({
-        email,
-        full_name: fullName,
-        role: 'legal_partner',
-        firm_name: firmName,
-        bar_number: barNumber,
-        jurisdiction: jurisdiction,
-        corridor_id: selectedCorridors.join(',')
-      });
-      setIsSuccess(true);
-    } catch (err) {
-      console.error(err);
-      setError('Registration failed. Please check your network and try again.');
-    } finally {
-      setIsSubmitting(false);
+      sessionStorage.setItem(
+        'hidi_lawyer_prefill',
+        JSON.stringify({
+          managingAttorney: fullName,
+          firmName,
+          barNumber,
+          jurisdiction,
+          corridor_ids: selectedCorridors,
+        })
+      );
+    } catch {
+      /* sessionStorage unavailable — onboarding simply starts blank */
     }
+    navigate(`/signup?role=legal_partner&email=${encodeURIComponent(email)}`);
+    setIsSubmitting(false);
   };
 
   return (
@@ -343,10 +342,10 @@ export function ForLawyers() {
                   Thank you, <strong>{fullName}</strong>. Our legal compliance team will verify your bar registration details (<strong>{barNumber}</strong>) and email you at <strong>{email}</strong> within 24 hours.
                 </p>
                 <button
-                  onClick={() => navigate('/waitlist')}
+                  onClick={() => navigate('/signup?role=legal_partner')}
                   className="px-5 py-2.5 bg-[#107A65] text-white font-semibold rounded-xl text-xs hover:bg-[#107A65]/90 transition-all shadow-sm"
                 >
-                  View General Waitlist
+                  Create your partner account
                 </button>
               </motion.div>
             ) : (

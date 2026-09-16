@@ -37,7 +37,7 @@ export function AdminOverview() {
               <StatCard label="Revenue (7d)" value={`$${stats.revenue_7d.toFixed(2)}`} hint="All sales" />
               <StatCard label="Revenue (30d)" value={`$${stats.revenue_30d.toFixed(2)}`} hint="All sales" />
               <StatCard label="Active subscribers" value={String(stats.active_subscribers)} hint="Pathway plan" />
-              <StatCard label="Waitlist total" value={String(stats.waitlist_total)} hint={`${stats.waitlist_seekers} seekers · ${stats.waitlist_earners} earners`} />
+              <StatCard label="Open engagements" value={String(stats.open_engagements)} hint="Pending, active or awaiting payment" />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

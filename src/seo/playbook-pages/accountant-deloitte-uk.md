@@ -14,4 +14,4 @@ Strength-based (“when did you feel energized”) plus a case. Group exercises 
 
 Skilled Worker talking points belong on the screen as logistics, not a plea. Licensed counsel handles filings ([for lawyers](/for-lawyers)).
 
-Stand-out applications: [how to stand out](/blog/how-to-stand-out-in-a-job-application). Unlock the anonymized packet on the waitlist.
+Stand-out applications: [how to stand out](/blog/how-to-stand-out-in-a-job-application). Unlock the anonymized packet with a free HIDI account.

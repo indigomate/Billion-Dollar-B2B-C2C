@@ -19,7 +19,7 @@ export function Hero() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (email) {
-      navigate(`/waitlist?email=${encodeURIComponent(email)}`);
+      navigate(`/signup?email=${encodeURIComponent(email)}`);
     }
   };
 
@@ -144,7 +144,7 @@ export function Hero() {
                 if (user) {
                   navigate(dashboardLink);
                 } else {
-                  navigate("/waitlist?role=seeker");
+                  navigate("/signup?role=seeker");
                 }
               }}
               className="group bg-white border border-gray-200 hover:border-gray-900 p-6 rounded-2xl text-left cursor-pointer transition-all hover:shadow-lg flex flex-col justify-between hover:-translate-y-1 duration-300"
@@ -154,14 +154,14 @@ export function Hero() {
                   <svg className="w-5 h-5 text-gray-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                 </div>
                 <h3 className="text-base font-semibold text-gray-900 font-display">
-                  {user ? "Enter Seeker Platform" : "Join Seeker Waitlist"}
+                  {user ? "Enter Seeker Platform" : "Start as a Seeker"}
                 </h3>
                 <p className="text-xs text-gray-500 font-normal mt-1 mb-4 leading-relaxed">
-                  {user ? "Access your personal workspace dashboard with verified pathways and insights." : "Get priority access to verified CV blueprints and 1-on-1 insider screening sessions."}
+                  {user ? "Access your personal workspace dashboard with verified pathways and insights." : "Free account. Pick your route, see live jobs, unlock verified blueprints and book 1-on-1 insider sessions."}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-gray-900 group-hover:translate-x-1 transition-transform duration-300">
-                {user ? "Go to Workspace" : "Join Seeker List"} <ArrowRight className="w-3.5 h-3.5 text-[#107A65]" />
+                {user ? "Go to Workspace" : "Create free account"} <ArrowRight className="w-3.5 h-3.5 text-[#107A65]" />
               </div>
             </div>
 
@@ -172,7 +172,7 @@ export function Hero() {
                 if (user) {
                   navigate(dashboardLink);
                 } else {
-                  navigate("/waitlist?role=earner");
+                  navigate("/signup?role=earner");
                 }
               }}
               className="group bg-white border border-gray-200 hover:border-[#107A65] p-6 rounded-2xl text-left cursor-pointer transition-all hover:shadow-md flex flex-col justify-between hover:-translate-y-0.5 duration-300"
@@ -182,14 +182,14 @@ export function Hero() {
                   <svg className="w-4 h-4 text-[#107A65]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                 </div>
                 <h3 className="text-base font-semibold text-gray-900 font-display">
-                  {user ? "Enter Earner Workspace" : "Join Earner Waitlist"}
+                  {user ? "Enter Earner Workspace" : "Start as an Earner"}
                 </h3>
                 <p className="text-xs text-gray-500 font-normal mt-1 mb-4 leading-relaxed">
                   {user ? "Manage your contributor badge, review application blueprints, and process referrals." : `Monetize your career success — keep ${EARNER_PAYOUT.tier1Bps / 100}% of your first ${EARNER_PAYOUT.tier1Through} transactions each month.`}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-[#107A65] group-hover:translate-x-1 transition-transform duration-300">
-                {user ? "Go to Dashboard" : "Join Earner List"} <ArrowRight className="w-3.5 h-3.5" />
+                {user ? "Go to Dashboard" : "Apply as an earner"} <ArrowRight className="w-3.5 h-3.5" />
               </div>
             </div>
           </motion.div>

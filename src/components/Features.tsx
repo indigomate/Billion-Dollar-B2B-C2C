@@ -92,14 +92,14 @@ export function Features() {
                 </a>
                 <button
                   id="feature-btn-seeker"
-                  onClick={() => navigate("/waitlist?role=seeker")}
+                  onClick={() => navigate("/signup?role=seeker")}
                   className="text-[#107A65] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   Join as Seeker <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   id="feature-btn-earner"
-                  onClick={() => navigate("/waitlist?role=earner")}
+                  onClick={() => navigate("/signup?role=earner")}
                   className="text-gray-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   Apply as Earner <ArrowRight className="w-3.5 h-3.5" />
@@ -180,7 +180,7 @@ export function Features() {
             <div className="pt-2">
               <button
                 id="pipeline-cta-btn"
-                onClick={() => navigate("/waitlist?role=seeker")}
+                onClick={() => navigate("/signup?role=seeker")}
                 className="inline-flex items-center gap-2 bg-[#107A65] hover:bg-[#0c5d4d] text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-xs"
               >
                 Start Candidate Pipeline

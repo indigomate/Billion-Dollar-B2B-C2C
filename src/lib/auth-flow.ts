@@ -47,7 +47,6 @@ export function friendlyAuthError(err: unknown): string {
 }
 
 export const PROFILE_CACHE_KEY = "hidi_user_profile";
-export const SIGNUP_POLICY_CACHE_KEY = "hidi_signup_policy";
 /** Cap how long login waits on /api/account/me before sending the user onward. */
 export const AUTH_PROFILE_TIMEOUT_MS = 8000;
 /** Full-screen auth overlay must never stick on the next page. */
@@ -90,26 +89,6 @@ export function readCachedProfile(): ProfileHint {
     return parsed;
   } catch {
     return null;
-  }
-}
-
-export function readCachedOpenSignup(): boolean | null {
-  if (typeof sessionStorage === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(SIGNUP_POLICY_CACHE_KEY);
-    if (raw === "1") return true;
-    if (raw === "0") return false;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeCachedOpenSignup(open: boolean): void {
-  try {
-    sessionStorage.setItem(SIGNUP_POLICY_CACHE_KEY, open ? "1" : "0");
-  } catch {
-    /* ignore quota / private mode */
   }
 }
 

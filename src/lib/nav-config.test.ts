@@ -11,6 +11,6 @@ describe("mobileMoreGroups", () => {
     }
     assert.ok(leftover.includes("/dashboard"));
     assert.ok(leftover.includes("/dashboard/wallet"));
-    assert.ok(leftover.includes("/admin/waitlist"));
+    assert.ok(leftover.includes("/admin/blueprints"));
   });
 });

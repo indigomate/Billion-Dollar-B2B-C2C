@@ -14,4 +14,4 @@ Provincial job boards want posting nouns, not “healthcare professional.” Com
 
 UK NHS is a different sequence: [NHS RN teaser](/blueprints/registered-nurse-nhs-uk). Do not mix CBT/OSCE language into a Canadian packet.
 
-Unlock the anonymized playbook on the waitlist; visa filings go through licensed partners.
+Unlock the anonymized playbook with a free HIDI account; visa filings go through licensed partners.
