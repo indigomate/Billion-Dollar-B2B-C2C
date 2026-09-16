@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, FileText, PencilLine } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
-import { IntakeBlueprint, archiveMyBlueprint, fetchMyBlueprints } from "../../../lib/db-service";
+import {
+  IntakeBlueprint,
+  archiveMyBlueprint,
+  fetchEarnerPerformance,
+  fetchMyBlueprints,
+  type EarnerBlueprintPerformance,
+} from "../../../lib/db-service";
 import { isEditableBlueprintStatus } from "../../../lib/blueprint-submission";
 import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
@@ -44,12 +50,18 @@ export function EarnerBlueprints() {
   const [items, setItems] = useState<IntakeBlueprint[]>([]);
   const [mode, setMode] = useState<Mode>({ kind: "list" });
   const [flash, setFlash] = useState<string | null>(null);
+  const [stats, setStats] = useState<Record<string, EarnerBlueprintPerformance>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setItems(await fetchMyBlueprints());
+      const [rows, perf] = await Promise.all([
+        fetchMyBlueprints(),
+        fetchEarnerPerformance().catch(() => null),
+      ]);
+      setItems(rows);
+      if (perf) setStats(Object.fromEntries(perf.blueprints.map((p) => [p.blueprint_id, p])));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load blueprints");
     } finally {
@@ -215,6 +227,24 @@ export function EarnerBlueprints() {
                     Submitted {b.submitted_at ? new Date(b.submitted_at).toLocaleDateString() : "recently"}. We'll
                     notify you here once it's confirmed.
                   </p>
+                ) : null}
+                {b.blueprint_status === "active" && stats[b.blueprint_id] ? (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 pt-1 border-t border-gray-100">
+                    <span><strong className="text-[var(--hidi-slate)]">{stats[b.blueprint_id].views.toLocaleString()}</strong> views</span>
+                    <span><strong className="text-[var(--hidi-slate)]">{stats[b.blueprint_id].saves}</strong> saves</span>
+                    <span><strong className="text-[var(--hidi-slate)]">{stats[b.blueprint_id].sales}</strong> unlocks</span>
+                    <span>
+                      <strong className="text-[var(--hidi-slate)]">${(stats[b.blueprint_id].gross_cents / 100).toFixed(0)}</strong> gross
+                    </span>
+                    {stats[b.blueprint_id].conversion_pct !== null ? (
+                      <span>{stats[b.blueprint_id].conversion_pct}% view→unlock</span>
+                    ) : null}
+                    {stats[b.blueprint_id].last_sale_at ? (
+                      <span className="text-gray-400">
+                        Last sale {new Date(stats[b.blueprint_id].last_sale_at as string).toLocaleDateString()}
+                      </span>
+                    ) : null}
+                  </div>
                 ) : null}
               </li>
             );
