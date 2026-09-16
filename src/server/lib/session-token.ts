@@ -2,15 +2,19 @@ import crypto from "crypto";
 
 const SESSION_PREFIX = "hidi_sess_v1";
 
+// Per-process fallback: admin sessions survive only until the next restart, but
+// can never be forged with a value that ships in the client bundle.
+let ephemeralSecret: string | null = null;
+
 function sessionSecret(): string {
-  const secret =
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.SESSION_SECRET ||
-    process.env.FIREBASE_API_KEY ||
-    "";
+  const secret = process.env.ADMIN_SESSION_SECRET || process.env.SESSION_SECRET || "";
   if (secret) return secret;
   if (process.env.NODE_ENV === "production") {
-    console.error("[AUTH] Missing ADMIN_SESSION_SECRET / SESSION_SECRET — using ephemeral fallback");
+    if (!ephemeralSecret) {
+      console.error("[AUTH] Missing ADMIN_SESSION_SECRET / SESSION_SECRET — using a random per-boot secret");
+      ephemeralSecret = crypto.randomBytes(32).toString("hex");
+    }
+    return ephemeralSecret;
   }
   return "hidi-local-admin-session-dev-only";
 }

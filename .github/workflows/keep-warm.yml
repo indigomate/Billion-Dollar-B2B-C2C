@@ -1,0 +1,35 @@
+name: Keep API warm + uptime check
+
+# Render free/starter instances spin down after ~15 min without traffic and
+# take 30–60 s to wake, which users see as a hung dashboard. Pinging the
+# readiness probe every 10 minutes keeps the instance hot and fails loudly
+# (red workflow run) if the API or its database stops answering.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: GET /api/ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe API readiness
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /tmp/ready.json -w "%{http_code}" --max-time 60 \
+              "https://hidi-api.onrender.com/api/ready" || echo "000")
+            echo "attempt ${attempt}: HTTP ${code} $(cat /tmp/ready.json 2>/dev/null || true)"
+            if [ "${code}" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "API not ready after 3 attempts"
+          exit 1
+      - name: Probe web
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "https://hidijobs.com/")
+          echo "web: HTTP ${code}"
+          [ "${code}" = "200" ]
