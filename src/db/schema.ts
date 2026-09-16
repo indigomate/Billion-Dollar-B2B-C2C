@@ -38,6 +38,8 @@ export const profiles = pgTable(
     consultationRateCents: integer('consultation_rate_cents'),
     /** Earner scheduling link (Calendly, Google Meet, etc.) */
     schedulingUrl: text('scheduling_url'),
+    /** Earner can pause new consultation bookings without touching rate/link */
+    acceptingBookings: boolean('accepting_bookings').notNull().default(true),
     stripeCustomerId: text('stripe_customer_id'),
     stripeSubscriptionId: text('stripe_subscription_id'),
     subscriptionPeriodEnd: timestamp('subscription_period_end', { withTimezone: true }),
@@ -80,6 +82,8 @@ export const intakeBlueprints = pgTable(
     reviewerNotes: text('reviewer_notes'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow(),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    /** Seeker detail views (non-owner), for the earner's conversion stats */
+    viewCount: integer('view_count').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [

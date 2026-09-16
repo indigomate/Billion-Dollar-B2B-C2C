@@ -85,6 +85,13 @@
       "when": 1754340000000,
       "tag": "0011_blueprint_review",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1754350000000,
+      "tag": "0012_earner_desk",
+      "breakpoints": true
     }
   ]
 }
