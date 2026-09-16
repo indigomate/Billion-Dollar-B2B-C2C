@@ -360,6 +360,30 @@ export async function fetchBlueprintContext(blueprintId: string): Promise<Bluepr
   return res.json();
 }
 
+export interface WorkspaceLibrary {
+  /** Blueprints the seeker owns, whatever their listing status */
+  blueprints: IntakeBlueprint[];
+  /** Entitlements whose blueprint row no longer exists */
+  unavailable: string[];
+  summaries: WorkspaceSummary[];
+}
+
+export async function fetchWorkspaceLibrary(): Promise<WorkspaceLibrary> {
+  const res = await hidiFetch(getApiUrl('/api/marketplace/workspaces'), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || 'Failed to load your workspaces');
+  }
+  const data = await res.json();
+  return {
+    blueprints: Array.isArray(data.blueprints) ? data.blueprints : [],
+    unavailable: Array.isArray(data.unavailable) ? data.unavailable.map(String) : [],
+    summaries: Array.isArray(data.summaries) ? data.summaries : [],
+  };
+}
+
 export async function fetchWorkspaceSummaries(): Promise<WorkspaceSummary[]> {
   const res = await hidiFetch(getApiUrl('/api/marketplace/workspaces/summary'), {
     headers: await requireAuthHeaders(false),
@@ -369,18 +393,23 @@ export async function fetchWorkspaceSummaries(): Promise<WorkspaceSummary[]> {
   return Array.isArray(data.summaries) ? data.summaries : [];
 }
 
+export type WorkspacePatch = Partial<
+  Pick<BlueprintWorkspaceData, 'notes' | 'checklist' | 'folder_label'> & {
+    extras: Partial<WorkspaceExtras>;
+  }
+>;
+
 export async function updateBlueprintWorkspace(
   blueprintId: string,
-  patch: Partial<
-    Pick<BlueprintWorkspaceData, 'notes' | 'checklist' | 'folder_label'> & {
-      extras: Partial<WorkspaceExtras>;
-    }
-  >
+  patch: WorkspacePatch,
+  opts: { keepalive?: boolean } = {}
 ): Promise<BlueprintWorkspaceData> {
   const res = await hidiFetch(getApiUrl(`/api/marketplace/blueprints/${blueprintId}/workspace`), {
     method: 'PATCH',
     headers: await requireAuthHeaders(),
     body: JSON.stringify(patch),
+    // Lets a final save survive the tab being closed mid-flight
+    keepalive: opts.keepalive,
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

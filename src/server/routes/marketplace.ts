@@ -42,6 +42,7 @@ import {
   listEarnerBuyers,
   listEngagementsForUser,
   listEntitlementsDetailed,
+  listOwnedBlueprints,
   listPublicEarners,
   listSavedBlueprints,
   listWorkspaceSummaries,
@@ -63,7 +64,8 @@ import {
 import { runGeminiSync } from "../lib/queue";
 import { getBlueprintDocumentText, findRelevantExcerpts, ingestBlueprintDocument } from "../lib/blueprint-document";
 import { parseBlueprintMarkdown } from "../lib/blueprint-content-parser";
-import { exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
+import { APPLICATION_STATUS_LABELS, exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
+import { LEGAL_MILESTONE_LABELS } from "../../lib/legal-pathways";
 import { matchCandidateToBlueprints } from "../lib/matching";
 import {
   hasBlueprintErrors,
@@ -320,24 +322,32 @@ router.get(
       const uid = (req.user as any)?.uid || req.user?.sub;
       if (!uid) return res.status(401).json({ error: "Missing user id" });
 
-      const row = await getBlueprintById(req.params.id);
+      // Independent lookups run together: this endpoint is on the critical path
+      // of every workspace open, and the database is a network hop away.
+      const [row, owned, seekerProfile] = await Promise.all([
+        getBlueprintById(req.params.id),
+        seekerHasBlueprintEntitlement(uid, req.params.id),
+        getProfileById(uid),
+      ]);
       if (!row) return res.status(404).json({ error: "Blueprint not found" });
-
-      const owned = await seekerHasBlueprintEntitlement(uid, req.params.id);
       if (!owned) return res.status(403).json({ error: "Unlock this blueprint to access the workspace" });
 
-      const earner = await getProfileById(row.earnerId);
+      const [earner, loadedWorkspace, existingEngagement] = await Promise.all([
+        getProfileById(row.earnerId),
+        getOrCreateBlueprintWorkspace(uid, req.params.id),
+        getEngagementForBlueprint(uid, req.params.id),
+      ]);
       const od = (earner?.onboardingData || {}) as Record<string, unknown>;
       const base = mapBlueprint(row);
 
-      let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
-      workspace = await backfillWelcomeGuidance({
+      let workspace = await backfillWelcomeGuidance({
         seekerId: uid,
         blueprintId: req.params.id,
         earnerId: row.earnerId,
+        workspace: loadedWorkspace,
       });
 
-      let engagement = await getEngagementForBlueprint(uid, req.params.id);
+      let engagement = existingEngagement;
 
       if (!engagement) {
         engagement = await ensureEngagementForBlueprint({
@@ -355,7 +365,6 @@ router.get(
 
       let matchScore = workspace.extras.match_score;
       let matchReasons = workspace.extras.match_reasons;
-      const seekerProfile = await getProfileById(uid);
       const onboardingHash = await hashOnboardingData(seekerProfile?.onboardingData);
       const needsMatchRefresh =
         matchScore === null || workspace.extras.onboarding_hash !== onboardingHash;
@@ -464,6 +473,38 @@ router.post(
   }
 );
 
+/**
+ * Everything the seeker's Workspace library needs in one round trip: the
+ * blueprints they own (any listing status) plus per-workspace progress.
+ */
+router.get("/workspaces", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const [owned, summaries] = await Promise.all([listOwnedBlueprints(uid), listWorkspaceSummaries(uid)]);
+    res.json({
+      blueprints: owned
+        .filter((o) => o.blueprint)
+        .map((o) => ({
+          ...mapBlueprint(o.blueprint),
+          owned: true,
+          unlocked_at: o.unlockedAt,
+          earner: {
+            id: o.blueprint!.earnerId,
+            full_name: o.blueprint!.earnerName || "Corridor earner",
+            company: o.blueprint!.earnerCompany || null,
+            verified: o.blueprint!.earnerVerified || false,
+          },
+        })),
+      unavailable: owned.filter((o) => !o.blueprint).map((o) => o.blueprintId),
+      summaries,
+    });
+  } catch (err: any) {
+    console.error("[MARKET] workspace library failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load workspaces" });
+  }
+});
+
 router.get("/workspaces/summary", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const uid = (req.user as any)?.uid || req.user?.sub;
@@ -544,7 +585,7 @@ router.patch(
       }
       if (extras !== undefined && extras && typeof extras === "object") {
         const current = (await getOrCreateBlueprintWorkspace(uid, req.params.id)).extras;
-        const merged: WorkspaceExtras = {
+        let merged: WorkspaceExtras = {
           ...current,
           application_status: (extras.application_status as ApplicationStatus) || current.application_status,
           deadlines: Array.isArray(extras.deadlines)
@@ -553,6 +594,7 @@ router.patch(
                 title: String(d.title || "").slice(0, 200),
                 due_date: String(d.due_date || "").slice(0, 32),
                 done: Boolean(d.done),
+                ...(d.track === "legal" || d.track === "interview" ? { track: d.track } : {}),
               }))
             : current.deadlines,
           contacts: Array.isArray(extras.contacts)
@@ -622,6 +664,21 @@ router.patch(
             ? extras.pinned_notes.map(String).slice(0, 20)
             : current.pinned_notes,
         };
+        // Activity is server-owned; record the milestones the seeker just changed.
+        if (merged.application_status !== current.application_status) {
+          merged = appendWorkspaceActivity(
+            merged,
+            "status",
+            `Status updated to ${APPLICATION_STATUS_LABELS[merged.application_status] || merged.application_status}`
+          );
+        }
+        if (merged.legal_milestone && merged.legal_milestone !== current.legal_milestone) {
+          merged = appendWorkspaceActivity(
+            merged,
+            "legal",
+            `Legal milestone: ${LEGAL_MILESTONE_LABELS[merged.legal_milestone] || merged.legal_milestone}`
+          );
+        }
         patch.extras = merged;
       }
 
@@ -917,15 +974,17 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
 
     const now = new Date().toISOString();
     const aiChat: AiChatMessage[] = [...workspace.ai_chat];
-    const chatActions = ["chat", "cv_review", "interview_prep"] as const;
+    // Every conversational tool lands in the chat log so the seeker can read it.
+    const chatActions = ["chat", "cv_review", "interview_prep", "legal_prep", "offer_review"] as const;
+    const chatPrompts: Record<Exclude<(typeof chatActions)[number], "chat">, string> = {
+      cv_review: "Review my CV draft",
+      interview_prep: "Generate interview prep",
+      legal_prep: "Prepare my questions for an immigration lawyer",
+      offer_review: "Review and compare my offer / contract",
+    };
 
     if (chatActions.includes(act as (typeof chatActions)[number])) {
-      const userContent =
-        act === "cv_review"
-          ? "Review my CV draft"
-          : act === "interview_prep"
-            ? "Generate interview prep"
-            : userMessage;
+      const userContent = act === "chat" ? userMessage : chatPrompts[act as keyof typeof chatPrompts];
       if (userContent) {
         aiChat.push({ role: "user", content: userContent, at: now });
         aiChat.push({ role: "assistant", content: replyText, at: now });

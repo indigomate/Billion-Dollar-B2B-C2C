@@ -7,9 +7,8 @@ import {
   Engagement,
   fetchAllActiveBlueprints,
   fetchEngagementsByRole,
-  fetchEntitlements,
   fetchSavedBlueprints,
-  fetchWorkspaceSummaries,
+  fetchWorkspaceLibrary,
   WorkspaceSummary,
 } from "../../../lib/db-service";
 import { APPLICATION_STATUS_LABELS, PIPELINE_STAGE_LABELS } from "../../../lib/blueprint-workspace-utils";
@@ -18,6 +17,7 @@ import { TokenPlanStrip } from "./TokenPlanStrip";
 
 export function SeekerLibrary() {
   const { profile } = useAuth();
+  const uid = profile?.uid;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState<IntakeBlueprint[]>([]);
@@ -30,40 +30,38 @@ export function SeekerLibrary() {
     setLoading(true);
     setError(null);
     try {
-      const [all, ents, savedRows, wsSummaries, engs] = await Promise.all([
-        // Owned blueprints may be off-route (bought under "All routes"), so look up everything.
-        fetchAllActiveBlueprints("all"),
-        fetchEntitlements(),
+      // Owned blueprints come straight from entitlements (any listing status), so
+      // the library does not depend on the route-scoped marketplace list.
+      const [library, savedRows, engs] = await Promise.all([
+        fetchWorkspaceLibrary(),
         fetchSavedBlueprints(),
-        fetchWorkspaceSummaries(),
-        profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
+        uid ? fetchEngagementsByRole(uid, "seeker") : Promise.resolve([]),
       ]);
       setEngagements(engs);
-      setSummaries(new Map(wsSummaries.map((s) => [s.blueprint_id, s])));
-      const byId = new Map(all.map((b) => [b.blueprint_id, b]));
-      const unlockedIds = Array.from(
-        new Set([...(profile?.unlocked_blueprints || []), ...ents.map((e) => e.blueprint_id)])
-      );
-      const found: IntakeBlueprint[] = [];
-      const missing: string[] = [];
-      unlockedIds.forEach((id) => {
-        const bp = byId.get(id);
-        if (bp) found.push(bp);
-        else missing.push(id);
-      });
-      setUnlocked(found);
-      setArchivedUnlocked(missing);
-      setSaved(
-        savedRows
-          .map((s) => byId.get(s.blueprint_id))
-          .filter(Boolean) as IntakeBlueprint[]
-      );
+      setSummaries(new Map(library.summaries.map((s) => [s.blueprint_id, s])));
+      setUnlocked(library.blueprints);
+      setArchivedUnlocked(library.unavailable);
+
+      // Saved items are bookmarks on live listings; resolve them from the marketplace.
+      if (savedRows.length > 0) {
+        const owned = new Set(library.blueprints.map((b) => b.blueprint_id));
+        const all = await fetchAllActiveBlueprints("all");
+        const byId = new Map(all.map((b) => [b.blueprint_id, b]));
+        setSaved(
+          savedRows
+            .filter((s) => !owned.has(s.blueprint_id))
+            .map((s) => byId.get(s.blueprint_id))
+            .filter(Boolean) as IntakeBlueprint[]
+        );
+      } else {
+        setSaved([]);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load library");
     } finally {
       setLoading(false);
     }
-  }, [profile?.unlocked_blueprints, profile?.uid]);
+  }, [uid]);
 
   useEffect(() => {
     load();
@@ -135,6 +133,11 @@ export function SeekerLibrary() {
                       <p className="text-xs text-gray-500 mt-1">
                         {b.guide_name || b.company_name} · {b.destination_country}
                       </p>
+                      {b.blueprint_status && b.blueprint_status !== "active" ? (
+                        <p className="text-[11px] text-amber-700 mt-1">
+                          Listing no longer on the marketplace — your workspace stays open.
+                        </p>
+                      ) : null}
                     </div>
                     <FolderOpen className="w-5 h-5 text-[var(--hidi-teal)] shrink-0" />
                   </div>
@@ -183,7 +186,7 @@ export function SeekerLibrary() {
                 >
                   <p className="text-sm font-semibold text-gray-700">Blueprint unavailable</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    Still unlocked in your wallet, but the listing was archived or removed.
+                    Still unlocked in your wallet, but the listing was removed. Contact support if you need it restored.
                   </p>
                 </li>
               ))}

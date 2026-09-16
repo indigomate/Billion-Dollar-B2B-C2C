@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Sparkles } from 'lucide-react';
 import type { PlaybookSection } from '../../../../lib/workspace-types';
 import { openDocumentUrl } from '../../../../lib/utils';
@@ -22,12 +22,11 @@ export function PlaybookTab({ ws }: { ws: WorkspaceHook }) {
   };
 
   const completedCount = sections.filter((s) => doneIds.has(s.id)).length;
-  const autoExtracted = useRef(false);
 
+  // First open of a blueprint with a source document: pull its sections out once.
   useEffect(() => {
-    if (autoExtracted.current || sections.length > 0 || !docUrl || ws.aiLoading) return;
-    autoExtracted.current = true;
-    void ws.runAi('playbook_extract');
+    if (sections.length > 0 || !docUrl || ws.aiLoading) return;
+    ws.autoExtractPlaybook();
   }, [sections.length, docUrl, ws.aiLoading]);
 
   return (

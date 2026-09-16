@@ -80,7 +80,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
               ws.updateDeadlines(
                 workspace.extras.deadlines.map((x) =>
                   x.id === d.id ? { ...x, title: e.target.value } : x
-                )
+                ),
+                { typing: true }
               )
             }
             className="flex-1 min-w-[120px] text-sm px-2 py-1 rounded-lg border border-[var(--hidi-border)]"
@@ -92,7 +93,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
               ws.updateDeadlines(
                 workspace.extras.deadlines.map((x) =>
                   x.id === d.id ? { ...x, due_date: e.target.value } : x
-                )
+                ),
+                { typing: true }
               )
             }
             className="text-sm px-2 py-1 rounded-lg border border-[var(--hidi-border)]"
@@ -224,7 +226,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
           <h3 className="text-sm font-semibold flex items-center gap-2">
             <Users className="w-4 h-4" />
             Contacts
-          </h3>          <button type="button" onClick={() => ws.addContact()} className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer">
+          </h3>
+          <button type="button" onClick={() => ws.addContact()} className="text-xs font-semibold text-[var(--hidi-teal)] cursor-pointer">
             + Add
           </button>
         </div>
@@ -238,7 +241,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
                   ws.updateContacts(
                     workspace.extras.contacts.map((x) =>
                       x.id === c.id ? { ...x, name: e.target.value } : x
-                    )
+                    ),
+                    { typing: true }
                   )
                 }
                 className="text-sm px-2 py-1.5 rounded-lg border border-[var(--hidi-border)]"
@@ -250,7 +254,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
                   ws.updateContacts(
                     workspace.extras.contacts.map((x) =>
                       x.id === c.id ? { ...x, role: e.target.value } : x
-                    )
+                    ),
+                    { typing: true }
                   )
                 }
                 className="text-sm px-2 py-1.5 rounded-lg border border-[var(--hidi-border)]"
@@ -262,7 +267,8 @@ export function TrackerTab({ ws }: { ws: WorkspaceHook }) {
                   ws.updateContacts(
                     workspace.extras.contacts.map((x) =>
                       x.id === c.id ? { ...x, email: e.target.value } : x
-                    )
+                    ),
+                    { typing: true }
                   )
                 }
                 className="text-sm px-2 py-1.5 rounded-lg border border-[var(--hidi-border)] sm:col-span-2"

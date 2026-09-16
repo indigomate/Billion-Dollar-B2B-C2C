@@ -76,17 +76,7 @@ export function LegalTab({ ws }: { ws: WorkspaceHook }) {
   };
 
   const setLegalMilestone = (milestone: LegalMilestone) => {
-    void ws.persistExtras({
-      legal_milestone: milestone,
-      activity: [
-        ...workspace.extras.activity,
-        {
-          at: new Date().toISOString(),
-          type: 'legal',
-          message: `Legal milestone: ${LEGAL_MILESTONE_LABELS[milestone]}`,
-        },
-      ].slice(-50),
-    });
+    void ws.persistExtras({ legal_milestone: milestone });
   };
 
   const ackDisclaimer = () => {

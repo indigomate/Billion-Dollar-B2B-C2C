@@ -142,7 +142,8 @@ export function DocumentsTab({ ws }: { ws: WorkspaceHook }) {
                   ws.updateDocLinks(
                     workspace.extras.document_links.map((x) =>
                       x.id === d.id ? { ...x, label: e.target.value } : x
-                    )
+                    ),
+                    { typing: true }
                   )
                 }
                 placeholder="Label"
@@ -154,7 +155,8 @@ export function DocumentsTab({ ws }: { ws: WorkspaceHook }) {
                   ws.updateDocLinks(
                     workspace.extras.document_links.map((x) =>
                       x.id === d.id ? { ...x, url: e.target.value } : x
-                    )
+                    ),
+                    { typing: true }
                   )
                 }
                 placeholder="https://…"

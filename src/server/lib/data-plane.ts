@@ -670,8 +670,11 @@ export async function backfillWelcomeGuidance(opts: {
   seekerId: string;
   blueprintId: string;
   earnerId: string;
+  /** Pass the workspace when the caller already loaded it to save a round trip */
+  workspace?: ReturnType<typeof mapWorkspaceRow>;
 }) {
-  const workspace = await getOrCreateBlueprintWorkspace(opts.seekerId, opts.blueprintId);
+  const workspace =
+    opts.workspace ?? (await getOrCreateBlueprintWorkspace(opts.seekerId, opts.blueprintId));
   if (workspace.extras.earner_guidance.length > 0) return workspace;
 
   const welcome: EarnerGuidanceItem = {
@@ -2008,6 +2011,44 @@ export async function listEntitlementsDetailed(seekerId: string) {
     .from(entitlements)
     .where(eq(entitlements.seekerId, seekerId))
     .orderBy(desc(entitlements.createdAt));
+}
+
+/**
+ * Every blueprint the seeker has unlocked, regardless of listing status, so the
+ * workspace library never depends on the public marketplace list (which is
+ * route-scoped, paginated and active-only). Entitlements whose blueprint row is
+ * gone come back with `blueprint: null`.
+ */
+export async function listOwnedBlueprints(seekerId: string) {
+  const rows = await db
+    .select({
+      blueprintId: entitlements.blueprintId,
+      unlockedAt: entitlements.createdAt,
+      blueprint: intakeBlueprints,
+      earnerName: profiles.fullName,
+      earnerCompany: profiles.currentCompany,
+      earnerVerified: profiles.profileVerified,
+      earnerSuccessScore: profiles.successScore,
+    })
+    .from(entitlements)
+    // Cast the uuid side to text: legacy entitlement ids are not guaranteed to be uuids.
+    .leftJoin(intakeBlueprints, sql`${intakeBlueprints.id}::text = ${entitlements.blueprintId}`)
+    .leftJoin(profiles, eq(intakeBlueprints.earnerId, profiles.id))
+    .where(eq(entitlements.seekerId, seekerId))
+    .orderBy(desc(entitlements.createdAt));
+  return rows.map((row) => ({
+    blueprintId: row.blueprintId,
+    unlockedAt: row.unlockedAt,
+    blueprint: row.blueprint
+      ? {
+          ...row.blueprint,
+          earnerName: row.earnerName,
+          earnerCompany: row.earnerCompany || row.blueprint.companyName,
+          earnerVerified: row.earnerVerified,
+          earnerSuccessScore: row.earnerSuccessScore,
+        }
+      : null,
+  }));
 }
 
 export async function listPublicEarners(limit = 50) {
