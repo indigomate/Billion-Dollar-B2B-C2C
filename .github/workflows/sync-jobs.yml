@@ -1,0 +1,26 @@
+name: Sync live jobs
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    name: POST /api/internal/cron/sync-jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger HIDI job ingest
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "Add repository secret CRON_SECRET (same value as Render hidi-api)."
+            exit 1
+          fi
+          curl --fail --show-error --max-time 180 \
+            -X POST "https://hidi-api.onrender.com/api/internal/cron/sync-jobs" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json"
