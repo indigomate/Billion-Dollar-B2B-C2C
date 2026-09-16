@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
+  Compass,
   CreditCard,
   DollarSign,
   LayoutDashboard,
@@ -19,6 +20,7 @@ import { HidiLogo } from '../../ui/HidiLogo';
 const NAV_ITEMS = [
   { to: '/admin', end: true, label: 'Overview', icon: LayoutDashboard },
   { to: '/admin/waitlist', label: 'Waitlist', icon: Users },
+  { to: '/admin/blueprints', label: 'Blueprint review', icon: Compass },
   { to: '/admin/verification', label: 'Verification', icon: ShieldCheck },
   { to: '/admin/payouts', label: 'Payouts', icon: Wallet },
   { to: '/admin/revenue', label: 'Revenue', icon: DollarSign },

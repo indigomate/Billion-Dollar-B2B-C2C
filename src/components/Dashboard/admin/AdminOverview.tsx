@@ -40,7 +40,11 @@ export function AdminOverview() {
               <StatCard label="Waitlist total" value={String(stats.waitlist_total)} hint={`${stats.waitlist_seekers} seekers · ${stats.waitlist_earners} earners`} />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+              <Link to="/admin/blueprints" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Blueprints to review</p>
+                <p className="text-3xl font-black mt-2">{stats.pending_blueprints ?? 0}</p>
+              </Link>
               <Link to="/admin/verification" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
                 <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Pending verifications</p>
                 <p className="text-3xl font-black mt-2">{stats.pending_verifications}</p>

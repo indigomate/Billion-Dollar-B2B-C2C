@@ -35,6 +35,7 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
         label: "Admin",
         items: [
           { to: "/admin/waitlist", label: "Waitlist", icon: Users },
+          { to: "/admin/blueprints", label: "Blueprint review", icon: Compass },
           { to: "/admin/verification", label: "Verification", icon: ShieldCheck },
           { to: "/admin/payouts", label: "Admin payouts", icon: DollarSign },
         ],
