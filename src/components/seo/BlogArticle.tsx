@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { getArticle } from "../../seo/articles";
 import { getPlaybook } from "../../seo/playbooks";
 import { loadMarkdownBySlug, markdownToHtml } from "../../seo/markdown";
-import { FaqBlock, RelatedLinks, SeoPageLayout, WaitlistCta } from "./SeoPageLayout";
+import { FaqBlock, RelatedLinks, SeoPageLayout, SignupCta } from "./SeoPageLayout";
 
 export function BlogArticle() {
   const { slug = "" } = useParams();
@@ -54,7 +54,7 @@ export function BlogArticle() {
         <p className="text-gray-600">{article.description}</p>
       )}
       <FaqBlock items={article.faqs} />
-      <WaitlistCta label="Turn this advice into a corridor-specific blueprint and a mock interview with someone who already got hired." />
+      <SignupCta label="Turn this advice into a corridor-specific blueprint and a mock interview with someone who already got hired." />
       <RelatedLinks title="Related blueprints" items={relatedPlaybooks} />
       <RelatedLinks title="Keep reading" items={relatedArticles} />
     </SeoPageLayout>

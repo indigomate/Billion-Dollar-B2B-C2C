@@ -65,25 +65,6 @@ const PRICING_FAQS: FaqItem[] = [
   },
 ];
 
-const WAITLIST_FAQS: FaqItem[] = [
-  {
-    q: "What is HIDI and how does the waitlist work?",
-    a: "HIDI is invite-only during beta. Join the waitlist to receive a priority invite code from our team — then create your seeker, earner, or lawyer account and complete onboarding.",
-  },
-  {
-    q: "Are there any upfront fees to join the waitlist?",
-    a: "No. Joining the waitlist is free. When you receive an invite code, signup unlocks your role dashboard with no waitlist fee.",
-  },
-  {
-    q: "How do Earners monetize their successful placement blueprints?",
-    a: "Earners who have landed offers upload anonymized intake blueprints and can offer 1-on-1 mock screenings. All transactions are held in escrow.",
-  },
-  {
-    q: "I already have an invite code — what do I do?",
-    a: "Go to Sign up, enter your invite code, choose your role, and finish onboarding. You do not need to wait on the list once you have a valid code.",
-  },
-];
-
 const INFO_PAGES: Array<{ path: string; title: string; description: string }> = [
   {
     path: "/privacy",
@@ -360,16 +341,6 @@ export const CATALOG: CatalogEntry[] = [
     faqs: PRICING_FAQS,
     changefreq: "weekly",
     priority: "0.9",
-  }),
-  staticPage({
-    path: "/waitlist",
-    title: "Join the HIDI waitlist | Priority access to verified blueprints",
-    description:
-      "Get a priority invite to HIDI — the peer-to-peer marketplace for CV blueprints and mock interviews with people who already got hired.",
-    keywordIds: [18],
-    faqs: WAITLIST_FAQS,
-    changefreq: "weekly",
-    priority: "0.7",
   }),
   staticPage({
     path: "/for-lawyers",

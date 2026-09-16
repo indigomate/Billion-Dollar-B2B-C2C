@@ -14,4 +14,4 @@ Coding with narration, a design or “design this feature” conversation, and c
 
 Hiring-committee packets reward clear scope and trade-offs. Decorative templates waste space. Pair with [how to stand out in a job application](/blog/how-to-stand-out-in-a-job-application).
 
-Mock with someone who recently sat a Google loop before you spend another month on random problems. Book via HIDI after waitlist; this teaser is not the full playbook.
+Mock with someone who recently sat a Google loop before you spend another month on random problems. Book via HIDI once you have an account; this teaser is not the full playbook.

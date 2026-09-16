@@ -82,15 +82,15 @@ export function FaqBlock({ items }: { items: Array<{ q: string; a: string }> }) 
   );
 }
 
-export function WaitlistCta({ label }: { label: string }) {
+export function SignupCta({ label }: { label: string }) {
   return (
     <div className="mt-10 rounded-2xl bg-[#0F2934] text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
       <p className="text-sm leading-relaxed text-white/80 max-w-xl">{label}</p>
       <a
-        href="/waitlist"
+        href="/signup?role=seeker"
         className="shrink-0 inline-flex justify-center px-5 py-2.5 rounded-xl bg-[#107A65] hover:bg-[#0e6b58] text-white text-xs font-bold uppercase tracking-wider"
       >
-        Join waitlist
+        Create free account
       </a>
     </div>
   );

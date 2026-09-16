@@ -20,7 +20,6 @@ import { Pricing } from "./components/Pricing";
 import { Footer } from "./components/Footer";
 import { DashboardRoutes } from "./components/Dashboard/DashboardRoutes";
 import { Onboarding } from "./components/Onboarding/Onboarding";
-import { Waitlist } from "./components/Waitlist/Waitlist";
 import { ForLawyers } from "./components/ForLawyers";
 import { InfoPage } from "./components/InfoPage";
 import { AdminRoutes } from "./components/Dashboard/admin/AdminRoutes";
@@ -33,7 +32,6 @@ import { BlogArticle } from "./components/seo/BlogArticle";
 import { AuthScreen } from "./components/Auth/AuthScreen";
 
 import { useAuth } from "./hooks/useAuth";
-import { syncPendingWaitlist } from "./lib/db-service";
 import { isAdminEmail } from "./lib/admin";
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
@@ -185,7 +183,7 @@ function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-// Protected route guard for Admin Waitlist Dashboard
+// Protected route guard for the admin console
 function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
   const { user, profile, isReady } = useAuth();
 
@@ -203,6 +201,19 @@ function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>;
+}
+
+/** /waitlist?role=earner → /signup?role=earner (sign-up is open; the waitlist no longer exists). */
+function WaitlistRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const next = new URLSearchParams();
+  const role = params.get("role");
+  const email = params.get("email");
+  if (role === "seeker" || role === "earner" || role === "legal_partner") next.set("role", role);
+  if (email) next.set("email", email);
+  const qs = next.toString();
+  return <Navigate to={qs ? `/signup?${qs}` : "/signup"} replace />;
 }
 
 // 404 Fallback page
@@ -242,34 +253,6 @@ function NotFoundPage() {
 
 export default function App() {
   const { isAuthPending } = useAuth();
-
-  useEffect(() => {
-    // Attempt initial waitlist sync on mount
-    syncPendingWaitlist().catch(err => {
-      console.warn("Background waitlist sync check failed:", err);
-    });
-
-    // Set up a continuous sync runner that triggers every 30 seconds
-    const syncInterval = setInterval(() => {
-      syncPendingWaitlist().catch(err => {
-        console.warn("[HIDI BACKGROUND SYNC] Periodic auto-sync check failed:", err);
-      });
-    }, 30000);
-
-    // Register online restoration sync handler
-    const handleOnline = () => {
-      console.log("[HIDI RESILIENCY] Device is back online! Triggering immediate waitlist sync...");
-      syncPendingWaitlist().catch(err => {
-        console.warn("[HIDI BACKGROUND SYNC] Instant online restoration sync failed:", err);
-      });
-    };
-    window.addEventListener('online', handleOnline);
-
-    return () => {
-      clearInterval(syncInterval);
-      window.removeEventListener('online', handleOnline);
-    };
-  }, []);
 
   return (
     <BrowserRouter>
@@ -341,8 +324,8 @@ export default function App() {
           }
         />
 
-        {/* Public Waitlist */}
-        <Route path="/waitlist" element={<Waitlist />} />
+        {/* The waitlist is closed — old links land on open sign-up with their role intact. */}
+        <Route path="/waitlist" element={<WaitlistRedirect />} />
 
         {/* Legal Partner Network Page */}
         <Route path="/for-lawyers" element={<ForLawyers />} />

@@ -30,4 +30,4 @@ After the mock, change the CV if the earner said bullets looked inflated. That l
 
 Career coaches who have not sat the loop in five years teach timeless platitudes. Employees teach perishable ones. HIDI checks identity so you are not paying a stranger LARPing as a Googler.
 
-Browse the [blueprints hub](/blueprints) for the role, then join the waitlist to book. Peer-to-peer career coaching is the product, not a content site with a chatbot footer.
+Browse the [blueprints hub](/blueprints) for the role, then create a free account to book. Peer-to-peer career coaching is the product, not a content site with a chatbot footer.

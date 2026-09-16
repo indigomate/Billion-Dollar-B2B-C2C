@@ -14,4 +14,4 @@ Sense: structure a messy prompt, name users, pick a metric, cut a V1. Execution:
 
 Impact bullets with a metric and a constraint beat title inflation. Career changers: [career change resume tips](/blog/career-change-resume-tips).
 
-Practise with a human who has sat a Stripe-style loop ([mock interviews](/blog/mock-interview-practice-online)). Unlock the anonymized packet on the waitlist.
+Practise with a human who has sat a Stripe-style loop ([mock interviews](/blog/mock-interview-practice-online)). Unlock the anonymized packet with a free HIDI account.

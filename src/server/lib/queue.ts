@@ -1,28 +1,10 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { GoogleGenAI } from "@google/genai";
 import { getRedis, redisGetJson, redisSetJson } from "./redis";
-import { dispatchTransactionalEmail } from "./email";
-import { insertWaitlistEntry } from "./data-plane";
 
 const QUEUE_NAME = "hidi-jobs";
 const GEMINI_RESULT_TTL_SEC = 3600;
 const geminiResultKey = (jobId: string) => `gemini:job:${jobId}`;
-
-export type WelcomeJobPayload = {
-  type: "waitlist_welcome";
-  email: string;
-  full_name?: string;
-  role?: string;
-  target_role?: string;
-  target_company?: string;
-  corridor_id?: string;
-  origin_country?: string;
-  destination_country?: string;
-  visa_category?: string;
-  firm_name?: string;
-  bar_number?: string;
-  jurisdiction?: string;
-};
 
 export type GeminiJobPayload = {
   type: "gemini_analyze";
@@ -30,7 +12,7 @@ export type GeminiJobPayload = {
   userId: string;
 };
 
-type JobPayload = WelcomeJobPayload | GeminiJobPayload;
+type JobPayload = GeminiJobPayload;
 
 let queue: Queue<JobPayload> | null = null;
 let worker: Worker<JobPayload> | null = null;
@@ -83,74 +65,6 @@ export function getJobQueue(): Queue<JobPayload> | null {
   return queue;
 }
 
-async function processWelcome(data: WelcomeJobPayload) {
-  const sanitizedEmail = data.email.trim().toLowerCase();
-  const sanitizedName = (data.full_name || "Valued Member").trim();
-  const userRole = data.role || "seeker";
-  const userTargetRole = data.target_role || "General Intake";
-  const userTargetCompany = data.target_company || "Elite Companies";
-
-  await insertWaitlistEntry({
-    email: sanitizedEmail,
-    fullName: sanitizedName,
-    role: userRole,
-    targetRole: userTargetRole,
-    targetCompany: userTargetCompany,
-    corridorId: data.corridor_id,
-    originCountry: data.origin_country,
-    destinationCountry: data.destination_country,
-    visaCategory: data.visa_category,
-    firmName: data.firm_name,
-    barNumber: data.bar_number,
-    jurisdiction: data.jurisdiction,
-  });
-
-  let subject = `Welcome to HIDI, ${sanitizedName}! Your Priority Queue Spot is Verified`;
-  let body = "";
-
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const ai = new GoogleGenAI({
-        apiKey: process.env.GEMINI_API_KEY,
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-      });
-      const prompt = `Write a professional, warm, and highly engaging welcome email for a user joining the waitlist for HIDI (The Insider Job Intake Blueprint Marketplace).
-Name: ${sanitizedName}
-Role type: ${userRole === "seeker" ? "Job Placement Seeker" : userRole === "legal_partner" ? "Licensed Immigration Lawyer" : "Industry Expert / Mentor (Earner)"}
-Target Role/Title: ${userTargetRole}
-Target/Current Company: ${userTargetCompany}
-
-In corporate/expert style, outline how HIDI enables users to copy placement blueprints and secure mentorship safely without employment leakage. Include 2-3 specific custom tips or words of encouragement for someone targeting the "${userTargetRole}" role at "${userTargetCompany}". Keep the tone premium, respectful, and encouraging. Respond with ONLY the email body in clear text paragraphs (no html tags, markdown headers or standard sign-offs; just the main email content).`;
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-      });
-      body = response.text || "";
-    } catch (err) {
-      console.warn("[QUEUE] Gemini welcome email failed, using template:", err);
-    }
-  }
-
-  if (!body) {
-    body = `Dear ${sanitizedName},
-
-Thank you for claiming your priority spot on the HIDI Waitlist! We are excited to welcome you.
-
-Your path focuses on ${userTargetRole} at ${userTargetCompany}. We will notify you when cohort slots open.
-
-Sincerely,
-The HIDI Executive Team`;
-  }
-
-  await dispatchTransactionalEmail({
-    to: sanitizedEmail,
-    subject,
-    body,
-    fullName: sanitizedName,
-    type: "waitlist_welcome",
-  });
-}
-
 async function processGemini(jobId: string, data: GeminiJobPayload) {
   await persistGeminiResult(jobId, { status: "processing" });
   try {
@@ -200,10 +114,6 @@ export async function runGeminiRaw(
 }
 
 async function handleJob(job: Job<JobPayload>) {
-  if (job.data.type === "waitlist_welcome") {
-    await processWelcome(job.data);
-    return;
-  }
   if (job.data.type === "gemini_analyze") {
     await processGemini(job.id!, job.data);
   }
@@ -221,21 +131,6 @@ export function startJobWorker(): void {
     console.error(`[QUEUE] job ${job?.id} failed:`, err?.message || err);
   });
   console.log("[QUEUE] BullMQ worker started");
-}
-
-export async function enqueueWelcome(payload: WelcomeJobPayload): Promise<"queued" | "inline"> {
-  const q = getJobQueue();
-  if (q) {
-    await q.add("waitlist_welcome", payload, {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 2000 },
-      removeOnComplete: 1000,
-      removeOnFail: 5000,
-    });
-    return "queued";
-  }
-  await processWelcome(payload);
-  return "inline";
 }
 
 export async function enqueueOrRunGemini(

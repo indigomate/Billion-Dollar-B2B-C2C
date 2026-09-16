@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { getPlaybook } from "../../seo/playbooks";
 import { ARTICLES } from "../../seo/articles";
 import { loadMarkdownBySlug, markdownToHtml } from "../../seo/markdown";
-import { FaqBlock, RelatedLinks, SeoPageLayout, WaitlistCta } from "./SeoPageLayout";
+import { FaqBlock, RelatedLinks, SeoPageLayout, SignupCta } from "./SeoPageLayout";
 
 export function BlueprintPublicPage() {
   const { slug = "" } = useParams();
@@ -21,7 +21,7 @@ export function BlueprintPublicPage() {
       >
         <h1 className="text-3xl font-semibold font-display mb-3">Blueprint not published yet</h1>
         <p className="text-gray-600 mb-6">
-          That long-tail playbook is not in the public catalog. Browse verified teasers or join the waitlist.
+          That long-tail playbook is not in the public catalog. Browse verified teasers or create a free account.
         </p>
         <a href="/blueprints" className="text-sm font-bold text-[#107A65] underline">
           Back to blueprints
@@ -72,7 +72,7 @@ export function BlueprintPublicPage() {
       )}
 
       <FaqBlock items={playbook.faqs} />
-      <WaitlistCta label={`Unlock the full ${playbook.role} playbook for ${playbook.company} and book a mock interview with a verified earner.`} />
+      <SignupCta label={`Unlock the full ${playbook.role} playbook for ${playbook.company} and book a mock interview with a verified earner.`} />
       <RelatedLinks title="Related blueprints" items={relatedPlaybooks} />
       <RelatedLinks title="Related guides" items={relatedArticles} />
     </SeoPageLayout>

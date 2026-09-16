@@ -103,7 +103,7 @@ export function LegalPartnersSection() {
               </div>
 
               <button
-                onClick={() => navigate('/waitlist?role=legal_partner')}
+                onClick={() => navigate('/signup?role=legal_partner')}
                 className="w-full py-2 bg-gray-50 hover:bg-gray-100 text-[#0F2934] border border-gray-200 font-semibold rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Consult Partner Directory</span>

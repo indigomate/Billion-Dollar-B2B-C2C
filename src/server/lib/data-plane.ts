@@ -27,7 +27,6 @@ import {
   sales,
   savedBlueprints,
   verificationSubmissions,
-  waitlist,
   walletLedger,
   conversations,
   chatMessages,
@@ -1001,135 +1000,6 @@ export async function claimWebhookEvent(
   } catch {
     return false;
   }
-}
-
-export async function insertWaitlistEntry(entry: {
-  email: string;
-  fullName?: string;
-  role: string;
-  targetRole?: string;
-  targetCompany?: string;
-  corridorId?: string;
-  originCountry?: string;
-  destinationCountry?: string;
-  visaCategory?: string;
-  firmName?: string;
-  barNumber?: string;
-  jurisdiction?: string;
-}) {
-  const [row] = await db
-    .insert(waitlist)
-    .values({
-      email: entry.email.trim().toLowerCase(),
-      fullName: entry.fullName || null,
-      role: entry.role,
-      targetRole: entry.targetRole || null,
-      targetCompany: entry.targetCompany || null,
-      corridorId: entry.corridorId || null,
-      originCountry: entry.originCountry || null,
-      destinationCountry: entry.destinationCountry || null,
-      visaCategory: entry.visaCategory || null,
-      firmName: entry.firmName || null,
-      barNumber: entry.barNumber || null,
-      jurisdiction: entry.jurisdiction || null,
-    })
-    .onConflictDoNothing()
-    .returning();
-  return row || null;
-}
-
-export async function getWaitlistCountsFromDb(): Promise<{
-  seekerCount: number;
-  earnerCount: number;
-  legalPartnerCount: number;
-  total: number;
-}> {
-  const rows = await db
-    .select({
-      role: waitlist.role,
-      c: count(),
-    })
-    .from(waitlist)
-    .groupBy(waitlist.role);
-
-  let seekerCount = 0;
-  let earnerCount = 0;
-  let legalPartnerCount = 0;
-  for (const row of rows) {
-    const n = Number(row.c);
-    if (row.role === "earner") earnerCount = n;
-    else if (row.role === "legal_partner") legalPartnerCount = n;
-    else seekerCount += n;
-  }
-  return {
-    seekerCount,
-    earnerCount,
-    legalPartnerCount,
-    total: seekerCount + earnerCount + legalPartnerCount,
-  };
-}
-
-export async function listWaitlistEntries(limit = 500) {
-  return db.select().from(waitlist).orderBy(desc(waitlist.createdAt)).limit(Math.min(limit, 2000));
-}
-
-export async function markWaitlistInvited(email: string, inviteCode: string) {
-  const [row] = await db
-    .update(waitlist)
-    .set({
-      status: "invited",
-      inviteCode,
-      invitedAt: new Date(),
-    })
-    .where(eq(waitlist.email, email.trim().toLowerCase()))
-    .returning();
-  return row || null;
-}
-
-export async function getWaitlistByInviteCode(code: string) {
-  const rows = await db
-    .select()
-    .from(waitlist)
-    .where(eq(waitlist.inviteCode, code.trim().toUpperCase()))
-    .limit(1);
-  return rows[0] || null;
-}
-
-export async function redeemWaitlistInvite(code: string, email?: string) {
-  const row = await getWaitlistByInviteCode(code);
-  if (!row) return { ok: false as const, reason: "invalid" as const };
-  if (email && row.email !== email.trim().toLowerCase()) {
-    return { ok: false as const, reason: "email_mismatch" as const };
-  }
-  if (row.status === "redeemed") {
-    return { ok: true as const, entry: row, already: true as const };
-  }
-  const [updated] = await db
-    .update(waitlist)
-    .set({ status: "redeemed" })
-    .where(eq(waitlist.id, row.id))
-    .returning();
-  return { ok: true as const, entry: updated || row, already: false as const };
-}
-
-export async function ensureWaitlistForInvite(opts: {
-  email: string;
-  fullName?: string;
-  role?: string;
-}) {
-  const email = opts.email.trim().toLowerCase();
-  const existing = await db.select().from(waitlist).where(eq(waitlist.email, email)).limit(1);
-  if (existing[0]) return existing[0];
-  const [row] = await db
-    .insert(waitlist)
-    .values({
-      email,
-      fullName: opts.fullName || null,
-      role: opts.role || "seeker",
-      status: "pending",
-    })
-    .returning();
-  return row;
 }
 
 export async function listActiveBlueprints(opts: {
@@ -2718,15 +2588,6 @@ export async function getAdminOverviewStats() {
   const d7 = new Date(now.getTime() - 7 * 86400000);
   const d30 = new Date(now.getTime() - 30 * 86400000);
 
-  const [waitlistRows] = await db.select({ c: count() }).from(waitlist);
-  const [seekerWaitlist] = await db
-    .select({ c: count() })
-    .from(waitlist)
-    .where(eq(waitlist.role, "seeker"));
-  const [earnerWaitlist] = await db
-    .select({ c: count() })
-    .from(waitlist)
-    .where(eq(waitlist.role, "earner"));
   const [pendingVerifications] = await db
     .select({ c: count() })
     .from(verificationSubmissions)
@@ -2774,9 +2635,6 @@ export async function getAdminOverviewStats() {
     .limit(10);
 
   return {
-    waitlist_total: Number(waitlistRows?.c || 0),
-    waitlist_seekers: Number(seekerWaitlist?.c || 0),
-    waitlist_earners: Number(earnerWaitlist?.c || 0),
     pending_verifications: Number(pendingVerifications?.c || 0),
     pending_blueprints: Number(pendingBlueprints?.c || 0),
     pending_payouts: Number(pendingPayouts?.c || 0),
