@@ -122,12 +122,11 @@ async function listJobsHandler(req: Request, res: Response) {
         }),
         new Promise((resolve) => setTimeout(resolve, 4000)),
       ]);
-    } else if (uid) {
-      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
-      void backfillOccupationFamilies().catch((err) =>
-        console.warn("[JOBS] occupation backfill skipped", err)
-      );
     } else {
+      // Logged-in and public traffic both kick a stale refresh in the background
+      // (no await — list latency stays the same). Cron still owns the guaranteed
+      // daily run when the site is quiet.
+      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
       void backfillOccupationFamilies().catch((err) =>
         console.warn("[JOBS] occupation backfill skipped", err)
       );

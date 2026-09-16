@@ -8,7 +8,13 @@
 | `STRIPE_WEBHOOK_SECRET` | Required for token pack + Pro subscription grants |
 | `DATABASE_URL` | Neon Postgres (migrations run on deploy) |
 
-## Render Cron Job
+## Daily sync (GitHub Actions)
+
+Repo workflow `.github/workflows/sync-jobs.yml` POSTs the cron route at **06:00 UTC** and can be run from **Actions → Sync live jobs → Run workflow**.
+
+Set GitHub Actions secret `CRON_SECRET` to the same value as Render `hidi-api` (`Settings → Secrets and variables → Actions`).
+
+Optional Render Cron Job (same contract):
 
 - **Schedule:** `0 6 * * *` (06:00 UTC daily)
 - **Method:** POST
