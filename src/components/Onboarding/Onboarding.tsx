@@ -698,6 +698,9 @@ export function Onboarding() {
     navigate(`/dashboard?role=${role}`);
   };
 
+  // Every step sees the signed-in email so nobody retypes it.
+  const stepData = { ...formData, email: formData.email || authEmail || auth.currentUser?.email || '' };
+
   if (!role) {
     return (
       <RoleSelectView
@@ -732,17 +735,17 @@ export function Onboarding() {
             <SeekerStep2
               onNext={handleNextStep}
               onBack={(d) => { if (d) setFormData((prev: any) => ({ ...prev, ...d })); setStep(1); }}
-              data={{ ...formData, email: formData.email || authEmail || auth.currentUser?.email || '' }}
+              data={stepData}
             />
           )
         )}
 
         {role === 'earner' && (
-          <EarnerStep1 onNext={handleNextStep} data={formData} />
+          <EarnerStep1 onNext={handleNextStep} data={stepData} />
         )}
 
         {role === 'legal_partner' && (
-          <LawyerStep1 onNext={handleNextStep} data={formData} />
+          <LawyerStep1 onNext={handleNextStep} data={stepData} />
         )}
       </div>
     </div>

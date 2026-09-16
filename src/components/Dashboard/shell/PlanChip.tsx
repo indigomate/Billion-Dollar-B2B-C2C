@@ -54,7 +54,7 @@ export function PlanChip({ role }: { role: DashboardRole }) {
       <span className="truncate sm:hidden">{plan.name}</span>
       <span className="hidden sm:inline truncate">
         {plan.name}
-        <span className="text-white/70"> · {price}</span>
+        {plan.priceCents > 0 ? <span className="text-white/70"> · {price}</span> : null}
       </span>
     </Link>
   );
