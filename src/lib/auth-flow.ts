@@ -20,7 +20,7 @@ export function friendlyAuthError(err: unknown): string {
     case "auth/user-not-found":
       return "No account found for this email. Register first or check the address.";
     case "auth/email-already-in-use":
-      return "That email already has an account. Sign in, or use Continue with Google.";
+      return "That email already has an account. Sign in instead.";
     case "auth/weak-password":
       return "Password must be at least 6 characters.";
     case "auth/too-many-requests":

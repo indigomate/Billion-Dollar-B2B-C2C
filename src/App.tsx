@@ -365,7 +365,7 @@ export default function App() {
             <div className="flex flex-col items-center space-y-4 text-center max-w-xs">
               <Loader2 className="w-8 h-8 text-white animate-spin" />
               <div className="space-y-1">
-                <h3 className="text-white font-semibold text-sm">Continuing with Google</h3>
+                <h3 className="text-white font-semibold text-sm">Signing you in</h3>
                 <p className="text-gray-300 text-xs font-medium leading-relaxed">
                   Taking you back to HIDI…
                 </p>
