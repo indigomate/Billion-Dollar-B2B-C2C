@@ -1,4 +1,5 @@
 import type { PlaybookSection, ProgressBreakdown, WorkspaceTabId } from './workspace-types';
+import type { BlueprintFieldErrors, BlueprintSubmission, BlueprintSubmissionInput } from './blueprint-submission';
 import { getApiUrl, hidiFetch } from './api-config';
 import { authBearerHeaders, requireBearerHeaders } from './auth-token';
 
@@ -21,12 +22,18 @@ export interface IntakeBlueprint {
   company_name: string;
   destination_country: string;
   blueprint_document_url?: string;
-  blueprint_status: 'active' | 'archived' | 'pending';
+  blueprint_status: 'active' | 'archived' | 'pending' | 'rejected';
   title?: string;
   description_text?: string | null;
   industry_track?: string;
   token_price?: string | number | null;
   created_at?: string;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  /** Owner view includes proof_url; seeker view omits it. */
+  submission?: Partial<BlueprintSubmission>;
+  /** Only present for the owning earner. */
+  reviewer_notes?: string | null;
   playbook_sections?: PlaybookSection[];
 }
 
@@ -480,34 +487,50 @@ export async function pushEarnerGuidance(opts: {
   return res.json();
 }
 
-export async function uploadBlueprint(
-  blueprint: Omit<IntakeBlueprint, 'blueprint_id'> & {
-    title?: string;
-    description_text?: string;
-    token_price?: string | number;
-    industry_track?: string;
+/** Server rejected the submission; `fieldErrors` mirrors validateBlueprintSubmission. */
+export class BlueprintSubmissionError extends Error {
+  fieldErrors: BlueprintFieldErrors;
+  constructor(message: string, fieldErrors: BlueprintFieldErrors) {
+    super(message);
+    this.name = 'BlueprintSubmissionError';
+    this.fieldErrors = fieldErrors;
   }
-): Promise<string> {
-  const res = await hidiFetch(getApiUrl('/api/marketplace/blueprints'), {
-    method: 'POST',
+}
+
+async function sendBlueprint(path: string, method: 'POST' | 'PUT', input: BlueprintSubmissionInput): Promise<IntakeBlueprint> {
+  const res = await hidiFetch(getApiUrl(path), {
+    method,
     headers: await requireAuthHeaders(),
     body: JSON.stringify({
-      title: blueprint.title || blueprint.role_title,
-      role_title: blueprint.role_title,
-      company_name: blueprint.company_name,
-      destination_country: blueprint.destination_country,
-      blueprint_document_url: blueprint.blueprint_document_url,
-      description_text: blueprint.description_text,
-      industry_track: blueprint.industry_track || 'general',
-      token_price: blueprint.token_price,
+      title: input.role_title,
+      role_title: input.role_title,
+      company_name: input.company_name,
+      destination_country: input.destination_country,
+      blueprint_document_url: input.blueprint_document_url,
+      description_text: input.description_text,
+      industry_track: input.industry_track,
+      token_price: input.token_price,
+      submission: input.submission,
     }),
   });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || 'Database exception during blueprint uploads.');
+    throw new BlueprintSubmissionError(
+      data?.error || 'Could not submit the blueprint.',
+      (data?.field_errors as BlueprintFieldErrors) || {}
+    );
   }
-  const data = await res.json();
-  return data.blueprint_id;
+  return data as IntakeBlueprint;
+}
+
+/** New blueprint → review queue. Resolves with the pending listing. */
+export function submitBlueprint(input: BlueprintSubmissionInput): Promise<IntakeBlueprint> {
+  return sendBlueprint('/api/marketplace/blueprints', 'POST', input);
+}
+
+/** Edit a pending / needs-changes blueprint; it re-enters the review queue. */
+export function resubmitBlueprint(blueprintId: string, input: BlueprintSubmissionInput): Promise<IntakeBlueprint> {
+  return sendBlueprint(`/api/marketplace/blueprints/${blueprintId}`, 'PUT', input);
 }
 
 export async function fetchEngagementsByRole(userId: string, role: 'seeker' | 'earner'): Promise<Engagement[]> {
@@ -1200,6 +1223,7 @@ export interface AdminOverviewStats {
   waitlist_seekers: number;
   waitlist_earners: number;
   pending_verifications: number;
+  pending_blueprints: number;
   pending_payouts: number;
   active_subscribers: number;
   open_engagements: number;
@@ -1215,6 +1239,60 @@ export interface AdminOverviewStats {
     seeker_email?: string | null;
     created_at?: string | Date | null;
   }[];
+}
+
+export interface AdminBlueprintReview {
+  blueprint_id: string;
+  title: string;
+  role_title?: string | null;
+  company_name?: string | null;
+  destination_country: string;
+  industry_track: string;
+  description_text?: string | null;
+  token_price?: string | number | null;
+  blueprint_document_url?: string | null;
+  document_text_chars: number;
+  playbook_section_count: number;
+  status: IntakeBlueprint['blueprint_status'];
+  submission: Partial<BlueprintSubmission>;
+  reviewer_notes?: string | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  earner: {
+    id: string;
+    full_name?: string | null;
+    email?: string | null;
+    company?: string | null;
+    verified: boolean;
+    current_country?: string | null;
+    role_title?: string | null;
+    visa_route?: string | null;
+  };
+}
+
+export async function fetchAdminBlueprints(status: 'pending' | 'all'): Promise<AdminBlueprintReview[]> {
+  const res = await hidiFetch(getApiUrl(`/api/admin/blueprints?status=${status}`), {
+    headers: await requireAuthHeaders(false),
+  });
+  if (!res.ok) throw new Error('Failed to load blueprint queue');
+  const data = await res.json();
+  return Array.isArray(data.blueprints) ? data.blueprints : [];
+}
+
+export async function reviewAdminBlueprint(
+  blueprintId: string,
+  decision: 'approved' | 'rejected',
+  reviewerNotes?: string
+): Promise<void> {
+  const res = await hidiFetch(getApiUrl(`/api/admin/blueprints/${blueprintId}/review`), {
+    method: 'PATCH',
+    headers: await requireAuthHeaders(),
+    body: JSON.stringify({ decision, reviewer_notes: reviewerNotes || '' }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Review failed');
+  }
 }
 
 export async function fetchAdminOverview(): Promise<AdminOverviewStats> {

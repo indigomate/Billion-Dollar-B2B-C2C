@@ -17,6 +17,7 @@ import {
   createEngagement,
   createConsultationEngagementWithEscrow,
   getProfileById,
+  isBlueprintPurchasable,
 } from "../lib/data-plane";
 import {
   CATALOG_ITEMS,
@@ -271,6 +272,10 @@ router.post("/checkout", async (req: Request, res: Response) => {
     const resolvedBlueprintId = resolvedPlanId || blueprintId || plan_id || "pro";
     const paidPlan = resolvedPlanId ? getPaidPlan(resolvedPlanId) : null;
     const resolvedTitle = paidPlan?.name || blueprintTitle || item_type || SEEKER_PLANS.pro.name;
+
+    if (isBlueprintProduct && !(await isBlueprintPurchasable(String(blueprintId || "")))) {
+      return res.status(404).json({ error: "This blueprint is not available in the marketplace." });
+    }
 
     const catalogQuote = isInsiderProduct
       ? await quoteForUser(seekerId, "insider_session")
