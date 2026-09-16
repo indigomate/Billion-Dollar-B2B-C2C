@@ -196,14 +196,9 @@ export function Hero() {
           
           <motion.div 
             variants={itemVariants}
-            className="mt-8 flex items-center justify-center gap-4 text-xs text-gray-500 font-medium"
+            className="mt-8 text-center text-xs text-gray-500 font-medium"
           >
-            <div className="flex -space-x-2.5">
-              {[1,2,3,4].map((i) => (
-                <img key={i} src={`https://i.pravatar.cc/100?img=${i+10}`} alt="avatar" className="w-8 h-8 rounded-full border-2 border-white shadow-xs relative" style={{ zIndex: 5 - i }} />
-              ))}
-            </div>
-            <p>Verified career corridor network across UK, Canada & Germany</p>
+            <p>Verified career corridor network across UK, Canada &amp; Germany</p>
           </motion.div>
         </motion.div>
       </div>
