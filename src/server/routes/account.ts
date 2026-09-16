@@ -7,6 +7,9 @@ import {
   exportAccountFromPg,
   getProfileById,
   listEntitlementBlueprintIds,
+  listNotificationsForUser,
+  markNotificationsRead,
+  setAcceptingBookings,
   stripClientEntitlementFields,
   upsertProfile,
 } from "../lib/data-plane";
@@ -96,6 +99,8 @@ function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfi
     success_score: profile.successScore,
     consultation_rate_cents: profile.consultationRateCents ?? null,
     scheduling_url: profile.schedulingUrl ?? null,
+    accepting_bookings: profile.acceptingBookings !== false,
+    stripe_connect_ready: Boolean(profile.stripeConnectAccountId),
   };
 }
 
@@ -174,11 +179,50 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       consultationRateCents,
       schedulingUrl,
     });
+    if (cleaned.accepting_bookings !== undefined) {
+      await setAcceptingBookings(uid, Boolean(cleaned.accepting_bookings));
+      profile!.acceptingBookings = Boolean(cleaned.accepting_bookings);
+    }
     const unlocked = await listEntitlementBlueprintIds(uid);
     res.json(profileToClient(profile!, unlocked));
   } catch (err: any) {
     console.error("[ACCOUNT] PATCH /me failed:", err);
     res.status(500).json({ error: err?.message || "Failed to update profile" });
+  }
+});
+
+router.get("/notifications", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const limit = parseInt(String(req.query.limit || "20"), 10) || 20;
+    const { rows, unreadCount } = await listNotificationsForUser(uid, limit);
+    res.json({
+      unread_count: unreadCount,
+      notifications: rows.map((n) => ({
+        id: n.id,
+        type: n.type,
+        title: n.title,
+        body: n.body,
+        read: Boolean(n.read),
+        metadata: n.metadata || {},
+        created_at: n.createdAt,
+      })),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to load notifications" });
+  }
+});
+
+router.post("/notifications/read", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String).slice(0, 100) : undefined;
+    await markNotificationsRead(uid, ids);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to update notifications" });
   }
 });
 
