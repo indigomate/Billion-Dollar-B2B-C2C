@@ -14,6 +14,8 @@ import {
   parseJobCv,
   PlacementError,
   saveJobCvEdits,
+  saveJobListing,
+  createApplicationPackage,
 } from "../lib/placement/service";
 import { findVault } from "../lib/placement/store";
 
@@ -145,6 +147,28 @@ export function registerJobPlacementRoutes(router: Router) {
       res.json({ kit });
     } catch (err: unknown) {
       sendPlacementError(res, err, "Failed to load apply kit");
+    }
+  });
+
+  router.post("/:id/save", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = uidOf(req);
+      if (!uid) return res.status(401).json({ error: "Unauthorized" });
+      const result = await saveJobListing(uid, req.params.id);
+      res.status(result.created ? 201 : 200).json(result);
+    } catch (err: unknown) {
+      sendPlacementError(res, err, "Failed to save job");
+    }
+  });
+
+  router.post("/:id/application-package", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = uidOf(req);
+      if (!uid) return res.status(401).json({ error: "Unauthorized" });
+      const result = await createApplicationPackage(uid, req.params.id);
+      res.json(result);
+    } catch (err: unknown) {
+      sendPlacementError(res, err, "Application package failed");
     }
   });
 }

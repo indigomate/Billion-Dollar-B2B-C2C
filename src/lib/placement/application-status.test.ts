@@ -16,6 +16,9 @@ describe("application status", () => {
   it("rejects unknown statuses from the type guard", () => {
     assert.equal(isApplicationStatus("submitted"), false);
     assert.equal(isApplicationStatus("applied"), true);
+    assert.equal(isApplicationStatus("saved"), true);
+    assert.equal(normalizeApplicationStatus("interviewing"), "interview");
+    assert.equal(applicationStatusLabel("saved"), "Saved");
     assert.equal(applicationStatusLabel("offer"), "Offer");
   });
 });

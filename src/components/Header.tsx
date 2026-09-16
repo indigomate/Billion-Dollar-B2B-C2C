@@ -21,6 +21,7 @@ export function Header() {
   const menuItems = user ? [
     { label: 'Blueprints', link: '/blueprints' },
     { label: 'Blog', link: '/blog' },
+    { label: 'Jobs', link: '/jobs' },
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
     { label: 'Legal Partners', link: '/for-lawyers' },
@@ -30,6 +31,7 @@ export function Header() {
   ] : [
     { label: 'Blueprints', link: '/blueprints' },
     { label: 'Blog', link: '/blog' },
+    { label: 'Jobs', link: '/jobs' },
     { label: 'How it Works', link: '#how-it-works' },
     { label: 'Explore Paths', link: '#explore' },
     { label: 'For Lawyers', link: '/for-lawyers' },
@@ -93,6 +95,17 @@ export function Header() {
               className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
             >
               Blog
+            </a>
+            <a
+              href="/jobs"
+              id="nav-link-jobs"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/jobs");
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
+            >
+              Jobs
             </a>
             <button
               type="button"

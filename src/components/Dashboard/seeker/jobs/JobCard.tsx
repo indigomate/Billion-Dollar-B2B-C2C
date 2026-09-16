@@ -1,5 +1,5 @@
 import React from "react";
-import { ExternalLink, FileText, Globe2, Loader2, Send } from "lucide-react";
+import { Bookmark, ExternalLink, FileText, Globe2, Loader2, Package, Send } from "lucide-react";
 import type { LiveJob } from "../../../../lib/account";
 import { applicationStatusLabel, normalizeApplicationStatus } from "../../../../lib/placement/application-status";
 import { usableApplyUrl } from "../../../../lib/placement/apply-url";
@@ -12,6 +12,8 @@ export function JobCard({
   onReport,
   onCv,
   onApply,
+  onSave,
+  onPackage,
 }: {
   job: LiveJob;
   busy: string | null;
@@ -19,9 +21,12 @@ export function JobCard({
   onReport: () => void;
   onCv: () => void;
   onApply: () => void;
+  onSave: () => void;
+  onPackage: () => void;
 }) {
   const listingUrl = usableApplyUrl(job.url) || "";
-  const tracked = Boolean(job.applicationStatus);
+  const tracked = Boolean(job.applicationStatus && job.applicationStatus !== "saved");
+  const saved = job.applicationStatus === "saved";
   const statusLabel = job.applicationStatus
     ? applicationStatusLabel(normalizeApplicationStatus(job.applicationStatus))
     : null;
@@ -54,19 +59,36 @@ export function JobCard({
         </div>
       ) : null}
       {statusLabel ? (
-        <p className="mt-2 text-[11px] font-semibold text-[var(--hidi-teal)]">In pipeline · {statusLabel}</p>
+        <p className="mt-2 text-[11px] font-semibold text-[var(--hidi-teal)]">
+          {saved ? "Saved" : `In pipeline · ${statusLabel}`}
+        </p>
       ) : null}
 
       <div className="mt-auto pt-4 flex flex-col gap-2">
-        <button
-          type="button"
-          disabled={!listingUrl}
-          onClick={onOpenListing}
-          className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl border-2 border-[var(--hidi-teal)] text-[var(--hidi-teal)] hover:bg-emerald-50 disabled:opacity-40"
-        >
-          <ExternalLink className="w-3.5 h-3.5" />
-          Open listing
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={!listingUrl}
+            onClick={onOpenListing}
+            className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl border-2 border-[var(--hidi-teal)] text-[var(--hidi-teal)] hover:bg-emerald-50 disabled:opacity-40"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Open listing
+          </button>
+          <button
+            type="button"
+            disabled={busy === `save-${job.id}` || Boolean(job.applicationStatus)}
+            onClick={onSave}
+            className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
+          >
+            {busy === `save-${job.id}` ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Bookmark className="w-3.5 h-3.5" />
+            )}
+            {job.applicationStatus ? "In tracker" : "Save"}
+          </button>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -91,6 +113,19 @@ export function JobCard({
             {job.hasCv ? "Edit CV" : `CV (${pricingTokens.token_actions.tailored_cv.tokens})`}
           </button>
         </div>
+        <button
+          type="button"
+          disabled={busy === `package-${job.id}`}
+          onClick={onPackage}
+          className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
+        >
+          {busy === `package-${job.id}` ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Package className="w-3.5 h-3.5" />
+          )}
+          Application package ({pricingTokens.token_actions.application_package.tokens})
+        </button>
         <button
           type="button"
           disabled={!listingUrl || busy === `apply-${job.id}`}

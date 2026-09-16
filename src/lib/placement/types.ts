@@ -2,6 +2,7 @@ export const FIT_VERDICTS = ["pursue", "maybe", "skip"] as const;
 export type FitVerdict = (typeof FIT_VERDICTS)[number];
 
 export const APPLICATION_STATUSES = [
+  "saved",
   "preparing",
   "applied",
   "interview",
@@ -101,6 +102,7 @@ export type JobApplicationRecord = {
   cvId: string | null;
   applyUrl: string | null;
   notes: string | null;
+  coverLetter: string | null;
   createdAt: string;
   updatedAt: string;
   jobTitle?: string;

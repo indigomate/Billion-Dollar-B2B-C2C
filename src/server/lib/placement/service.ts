@@ -1,4 +1,6 @@
 import { splitTokenSpend } from "../../../lib/plan-tokens";
+import { buildCoverLetter } from "../../../lib/placement/cover-letter";
+import { emptyParsedCv } from "../../../lib/placement/defaults";
 import { usableApplyUrl } from "../../../lib/placement/apply-url";
 import { shouldReuseSavedCv } from "../../../lib/placement/cv-reuse";
 import type { ApplyKit, ApplicationStatus, DeepReport, TailoredCvDocument } from "../../../lib/placement/types";
@@ -48,7 +50,7 @@ async function seekerProfile(uid: string): Promise<SeekerJobProfile> {
   return profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {});
 }
 
-async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply") {
+async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package") {
   const cost = getActionCost(actionId);
   const budget = await getTokenBudgetForUser(uid);
   if (!splitTokenSpend(cost, budget).affordable) {
@@ -63,7 +65,7 @@ async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailo
 /** Skip the 402 check when this job was already paid — persist may have failed after debit. */
 async function assertAffordableUnlessPaid(
   uid: string,
-  actionId: "job_deep_match" | "tailored_cv" | "job_apply",
+  actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package",
   jobId: string
 ) {
   if (await hasPaidForAction(uid, actionId, jobId)) return;
@@ -191,7 +193,7 @@ export async function confirmApply(uid: string, jobId: string) {
   if (!kit.listingAvailable) {
     throw new PlacementError("This listing has no employer apply URL. Use Open listing when a link is available.");
   }
-  if (kit.alreadyTracked && kit.application) {
+  if (kit.alreadyTracked && kit.application && kit.application.status !== "saved") {
     return {
       application: kit.application,
       applyUrl: kit.applyUrl,
@@ -222,6 +224,98 @@ export async function confirmApply(uid: string, jobId: string) {
     reused: false,
     tokenCost: kit.tokenCost,
     message: "Tracked in HIDI. Complete the form on the employer site with your tailored CV.",
+  };
+}
+
+export async function saveJobListing(uid: string, jobId: string) {
+  const job = await requireJob(jobId);
+  const existing = await findApplication(uid, jobId);
+  if (existing) {
+    return { application: existing, created: false };
+  }
+  const [report, cv] = await Promise.all([findReport(uid, jobId), findCv(uid, jobId)]);
+  const application = await upsertApplication({
+    seekerId: uid,
+    jobId,
+    status: "saved",
+    reportId: report?.id ?? null,
+    cvId: cv?.id ?? null,
+    applyUrl: usableApplyUrl(job.applyUrl) || job.applyUrl,
+  });
+  return { application, created: true };
+}
+
+export async function createApplicationPackage(uid: string, jobId: string) {
+  const job = await requireJob(jobId);
+  const existingApp = await findApplication(uid, jobId);
+  if (existingApp?.coverLetter) {
+    const cv = await findCv(uid, jobId);
+    return {
+      application: existingApp,
+      cv,
+      coverLetter: existingApp.coverLetter,
+      reused: true,
+      tokenCost: getActionCost("application_package"),
+    };
+  }
+
+  await assertAffordableUnlessPaid(uid, "application_package", job.id);
+  const profile = await seekerProfile(uid);
+  const savedReport = await findReport(uid, job.id);
+  const report: DeepReport = savedReport?.report || buildFallbackReport(profile, job);
+
+  let cv = await findCv(uid, job.id);
+  if (!cv) {
+    const vault = await findVault(uid);
+    const text = (vault?.sourceText || "").trim();
+    const parsed = text.length >= 40 ? parseCvFromText(text.slice(0, 50000)) : emptyParsedCv(profile.targetRole || job.title);
+    if (text.length >= 40) {
+      parsed.skills = parsed.skills.length ? parsed.skills : profile.skills || [];
+    } else {
+      parsed.skills = profile.skills || [];
+      parsed.headline = profile.targetRole || job.title;
+    }
+    const document = await generateTailoredCvDocument({ profile, job, parsed, report });
+    cv = await upsertCv({
+      seekerId: uid,
+      jobId: job.id,
+      sourceText: parsed.rawText || parsed.headline,
+      parsed,
+      document,
+    });
+  }
+
+  const coverLetter = buildCoverLetter({
+    profile,
+    title: job.title,
+    company: job.company || "the company",
+    location: job.location,
+    insights: report.roleDecoded,
+  });
+
+  await debitTokens({
+    seekerId: uid,
+    actionId: "application_package",
+    referenceId: job.id,
+    description: `Application package · ${job.title}`,
+  });
+
+  const application = await upsertApplication({
+    seekerId: uid,
+    jobId: job.id,
+    status: existingApp?.status && existingApp.status !== "saved" ? existingApp.status : "saved",
+    reportId: savedReport?.id ?? existingApp?.reportId ?? null,
+    cvId: cv.id,
+    applyUrl: existingApp?.applyUrl || usableApplyUrl(job.applyUrl) || job.applyUrl,
+    coverLetter,
+  });
+
+  return {
+    application,
+    cv,
+    coverLetter,
+    reused: false,
+    tokenCost: getActionCost("application_package"),
   };
 }
 

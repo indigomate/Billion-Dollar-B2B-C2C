@@ -7,6 +7,7 @@ const LEGACY_STATUS_MAP: Record<string, ApplicationStatus> = {
   submitted: "applied",
   in_progress: "preparing",
   ready: "preparing",
+  interviewing: "interview",
 };
 
 export function isApplicationStatus(value: string): value is ApplicationStatus {
@@ -21,6 +22,8 @@ export function normalizeApplicationStatus(value: string | null | undefined): Ap
 
 export function applicationStatusLabel(status: ApplicationStatus): string {
   switch (status) {
+    case "saved":
+      return "Saved";
     case "preparing":
       return "Preparing";
     case "applied":

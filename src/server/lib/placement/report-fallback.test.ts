@@ -20,6 +20,7 @@ function job(partial: Partial<JobRow> & Pick<JobRow, "title">): JobRow {
     tags: ["javascript", "react"],
     postedAt: new Date(),
     createdAt: new Date(),
+    occupationFamily: partial.occupationFamily ?? null,
     ...partial,
   };
 }

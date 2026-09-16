@@ -56,6 +56,7 @@ function mapApplication(
     cvId: row.cvId,
     applyUrl: row.applyUrl || job?.applyUrl || null,
     notes: row.notes,
+    coverLetter: row.coverLetter ?? null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
     jobTitle: job?.title,
@@ -198,6 +199,7 @@ export async function upsertApplication(opts: {
   reportId: string | null;
   cvId: string | null;
   applyUrl: string | null;
+  coverLetter?: string | null;
 }): Promise<JobApplicationRecord> {
   const [row] = await db
     .insert(jobApplications)
@@ -208,6 +210,7 @@ export async function upsertApplication(opts: {
       reportId: opts.reportId,
       cvId: opts.cvId,
       applyUrl: opts.applyUrl,
+      coverLetter: opts.coverLetter ?? null,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -217,6 +220,7 @@ export async function upsertApplication(opts: {
         reportId: opts.reportId,
         cvId: opts.cvId,
         applyUrl: opts.applyUrl,
+        ...(opts.coverLetter !== undefined ? { coverLetter: opts.coverLetter } : {}),
         updatedAt: new Date(),
       },
     })
