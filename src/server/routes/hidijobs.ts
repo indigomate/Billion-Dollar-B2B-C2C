@@ -18,7 +18,7 @@ import {
   seekerFeedFamilies,
 } from "../lib/job-intelligence";
 import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
-import { compareJobsByMatch } from "../../lib/job-feed";
+import { compareJobsByMatch, dedupeJobsForFeed } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
 import {
@@ -146,7 +146,7 @@ async function listJobsHandler(req: Request, res: Response) {
       location,
       tag,
       remote,
-      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : limit * 2,
+      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : Math.min(120, Math.max(limit * 4, 48)),
     });
 
     if (families.length) {
@@ -166,7 +166,8 @@ async function listJobsHandler(req: Request, res: Response) {
       return mapJobRow(job, { matchScore: report.matchScore });
     });
     scored.sort(compareJobsByMatch);
-    const jobs = scored.slice(0, limit);
+    const unique = dedupeJobsForFeed(scored);
+    const jobs = unique.slice(0, limit);
 
     if (uid) {
       const flags = await loadPlacementFlags(
@@ -185,7 +186,7 @@ async function listJobsHandler(req: Request, res: Response) {
     res.json({
       jobs,
       attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
-      totalMatched: rows.length,
+      totalMatched: unique.length,
       dbCount,
       scope: families.length && !scopeAll ? "qualified" : "all",
       occupationFamilies: families,

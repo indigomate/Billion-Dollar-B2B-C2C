@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareJobsByMatch, sortJobsByMatch } from "./job-feed";
+import { compareJobsByMatch, sortJobsByMatch, jobDedupeKey, dedupeJobsForFeed } from "./job-feed";
 
 describe("sortJobsByMatch", () => {
   it("ranks higher match first, then remote over on-site", () => {
@@ -19,5 +19,23 @@ describe("sortJobsByMatch", () => {
   it("treats missing scores as lowest", () => {
     assert.ok(compareJobsByMatch({ matchScore: 10 }, {}) < 0);
     assert.ok(compareJobsByMatch({}, { matchScore: 10 }) > 0);
+  });
+});
+
+describe("dedupeJobsForFeed", () => {
+  it("collapses the same title and company even when cities and sources differ", () => {
+    const unique = dedupeJobsForFeed([
+      { title: "Senior Backend Engineer (m/w/d)", company: "CarOnSale", url: "berlin" },
+      { title: "Senior Backend Engineer (m/w/d)", company: "CarOnSale", url: "munich" },
+      { title: "Senior Backend Engineer", company: "Other Co", url: "other" },
+    ]);
+    assert.deepEqual(
+      unique.map((j) => j.url),
+      ["berlin", "other"]
+    );
+    assert.equal(
+      jobDedupeKey({ title: "Kalkulator (M/W/D)", company: "4Chain Consulting" }),
+      jobDedupeKey({ title: "kalkulator m w d", company: "4chain consulting" })
+    );
   });
 });

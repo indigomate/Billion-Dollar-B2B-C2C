@@ -4,6 +4,11 @@ export type RankableJob = {
   remoteFlag?: boolean | null;
 };
 
+export type DedupeableJob = {
+  title?: string | null;
+  company?: string | null;
+};
+
 export function isRemoteJob(job: RankableJob): boolean {
   return Boolean(job.remote ?? job.remoteFlag);
 }
@@ -20,4 +25,37 @@ export function compareJobsByMatch(a: RankableJob, b: RankableJob): number {
 
 export function sortJobsByMatch<T extends RankableJob>(jobs: T[]): T[] {
   return [...jobs].sort(compareJobsByMatch);
+}
+
+function normalizeJobLabel(value: string | null | undefined): string {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Same role at the same company, even when boards clone it per city or source. */
+export function jobDedupeKey(job: DedupeableJob): string {
+  const title = normalizeJobLabel(job.title);
+  const company = normalizeJobLabel(job.company);
+  return `${title}|${company}`;
+}
+
+/** Keep the first of each title+company pair. Sort before calling so the winner is the best match. */
+export function dedupeJobsForFeed<T extends DedupeableJob>(jobs: T[]): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const job of jobs) {
+    const key = jobDedupeKey(job);
+    if (!key || key === "|") {
+      unique.push(job);
+      continue;
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(job);
+  }
+  return unique;
 }
