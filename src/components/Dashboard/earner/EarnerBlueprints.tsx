@@ -1,41 +1,57 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { UploadCloud } from "lucide-react";
-import {
-  IntakeBlueprint,
-  archiveMyBlueprint,
-  fetchMyBlueprints,
-  uploadBlueprint,
-} from "../../../lib/db-service";
-import { getApiUrl, hidiFetch } from "../../../lib/api-config";
-import { requireBearerHeaders } from "../../../lib/auth-token";
+import React, { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Clock, FileText, PencilLine } from "lucide-react";
+import { useAuth } from "../../../hooks/useAuth";
+import { IntakeBlueprint, archiveMyBlueprint, fetchMyBlueprints } from "../../../lib/db-service";
+import { isEditableBlueprintStatus } from "../../../lib/blueprint-submission";
 import { openDocumentUrl } from "../../../lib/utils";
 import { DataState, EmptyState, PageHeader } from "../shell/ui";
+import { BlueprintStatusBadge } from "../shared/BlueprintStatusBadge";
+import { BlueprintSubmissionForm } from "./BlueprintSubmissionForm";
+
+type Mode = { kind: "list" } | { kind: "new" } | { kind: "edit"; blueprint: IntakeBlueprint };
+
+function ReviewNotice({ items }: { items: IntakeBlueprint[] }) {
+  const pending = items.filter((b) => b.blueprint_status === "pending").length;
+  const rejected = items.filter((b) => b.blueprint_status === "rejected").length;
+  const live = items.filter((b) => b.blueprint_status === "active").length;
+  if (!pending && !rejected) return null;
+  return (
+    <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 flex gap-3">
+      <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+      <div className="text-sm text-amber-900 leading-relaxed">
+        {pending ? (
+          <p>
+            <strong>{pending}</strong> blueprint{pending === 1 ? " is" : "s are"} with our review team. Nothing is
+            visible to seekers until we confirm it.
+          </p>
+        ) : null}
+        {rejected ? (
+          <p>
+            <strong>{rejected}</strong> need{rejected === 1 ? "s" : ""} changes — open the reviewer notes below, fix
+            the listing, and resubmit.
+          </p>
+        ) : null}
+        {live ? <p className="text-amber-800/80 mt-1">{live} live in the marketplace.</p> : null}
+      </div>
+    </div>
+  );
+}
 
 export function EarnerBlueprints() {
+  const { profile } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<IntakeBlueprint[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [attachedFileName, setAttachedFileName] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState({
-    role_title: "",
-    company_name: "",
-    destination_country: "",
-    description_text: "",
-    token_price: "49",
-    blueprint_document_url: "",
-  });
+  const [mode, setMode] = useState<Mode>({ kind: "list" });
+  const [flash, setFlash] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       setItems(await fetchMyBlueprints());
-    } catch (e: any) {
-      setError(e?.message || "Failed to load blueprints");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load blueprints");
     } finally {
       setLoading(false);
     }
@@ -45,199 +61,72 @@ export function EarnerBlueprints() {
     load();
   }, [load]);
 
-  const clearAttachment = () => {
-    setAttachedFileName("");
-    setForm((f) => ({ ...f, blueprint_document_url: "" }));
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const onFile = async (file: File | null) => {
-    if (!file) return;
-    setAttachedFileName(file.name);
-    setUploading(true);
-    setError(null);
-    try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let binary = "";
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      const dataBase64 = btoa(binary);
-      const res = await hidiFetch(getApiUrl("/api/uploads"), {
-        method: "POST",
-        headers: await requireBearerHeaders(),
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          dataBase64,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Upload failed");
-      setForm((f) => ({ ...f, blueprint_document_url: data.url }));
-    } catch (e: any) {
-      setError(e?.message || "Upload failed");
-      setAttachedFileName("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await uploadBlueprint({
-        guide_id: "",
-        role_title: form.role_title,
-        company_name: form.company_name,
-        destination_country: form.destination_country || "global",
-        blueprint_document_url: form.blueprint_document_url,
-        blueprint_status: "active",
-        title: form.role_title,
-        description_text: form.description_text,
-        token_price: form.token_price,
-      } as any);
-      setShowForm(false);
-      setForm({
-        role_title: "",
-        company_name: "",
-        destination_country: "",
-        description_text: "",
-        token_price: "49",
-        blueprint_document_url: "",
-      });
-      setAttachedFileName("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      await load();
-    } catch (err: any) {
-      setError(err?.message || "Failed to create blueprint");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const archive = async (id: string) => {
     try {
       await archiveMyBlueprint(id);
       await load();
-    } catch (e: any) {
-      setError(e?.message || "Failed to archive");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to archive");
     }
   };
+
+  const onSubmitted = async (row: IntakeBlueprint) => {
+    setMode({ kind: "list" });
+    setFlash(
+      `"${row.title || row.role_title}" is with our review team. We check every listing manually before it goes live.`
+    );
+    await load();
+  };
+
+  const hints = {
+    currentCountry: profile?.onboardingData?.currentCountry,
+    roleTitle: profile?.onboardingData?.roleTitle,
+    visaRouteUsed: profile?.onboardingData?.visaRouteUsed,
+    originCountry: profile?.onboardingData?.originCountry,
+  };
+
+  if (mode.kind !== "list") {
+    return (
+      <div>
+        <PageHeader
+          title={mode.kind === "edit" ? "Update your blueprint" : "Submit a blueprint"}
+          description="A blueprint is a paid placement guide. Tell us exactly how you got hired abroad so a seeker from home can copy the path."
+        />
+        <BlueprintSubmissionForm
+          key={mode.kind === "edit" ? mode.blueprint.blueprint_id : "new"}
+          existing={mode.kind === "edit" ? mode.blueprint : null}
+          hints={hints}
+          onSubmitted={onSubmitted}
+          onCancel={() => setMode({ kind: "list" })}
+        />
+      </div>
+    );
+  }
 
   return (
     <div>
       <PageHeader
         title="My blueprints"
-        description="Publish placement guides seekers can unlock from the marketplace."
+        description="Placement guides seekers unlock from the marketplace. Every submission is manually confirmed by HIDI before it is listed."
         actions={
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => {
+              setFlash(null);
+              setMode({ kind: "new" });
+            }}
             className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold cursor-pointer"
           >
-            {showForm ? "Cancel" : "New blueprint"}
+            New blueprint
           </button>
         }
       />
 
-      {showForm ? (
-        <form
-          onSubmit={create}
-          className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 mb-8 grid grid-cols-1 sm:grid-cols-2 gap-3"
-        >
-          <input
-            required
-            placeholder="Role title"
-            value={form.role_title}
-            onChange={(e) => setForm({ ...form, role_title: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
-          />
-          <input
-            placeholder="Company"
-            value={form.company_name}
-            onChange={(e) => setForm({ ...form, company_name: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
-          />
-          <input
-            placeholder="Destination country"
-            value={form.destination_country}
-            onChange={(e) => setForm({ ...form, destination_country: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
-          />
-          <input
-            placeholder="Price (USD)"
-            value={form.token_price}
-            onChange={(e) => setForm({ ...form, token_price: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm"
-          />
-          {!attachedFileName ? (
-            <input
-              placeholder="Document URL (or upload below)"
-              value={form.blueprint_document_url}
-              onChange={(e) => setForm({ ...form, blueprint_document_url: e.target.value })}
-              className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm sm:col-span-2"
-            />
-          ) : null}
-          <div className="sm:col-span-2 space-y-2">
-            <p className="text-xs font-medium text-gray-600">
-              Upload blueprint file (PDF / DOC / image, max 8MB)
-            </p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
-              onChange={(e) => onFile(e.target.files?.[0] || null)}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-[var(--hidi-teal)] bg-teal-50 text-[var(--hidi-teal)] text-sm font-semibold hover:bg-teal-100 disabled:opacity-50 cursor-pointer"
-            >
-              <UploadCloud className="w-4 h-4" />
-              {attachedFileName ? "Change file" : "Choose file"}
-            </button>
-            {uploading ? <p className="text-xs text-[var(--hidi-teal)]">Uploading…</p> : null}
-            {attachedFileName && form.blueprint_document_url && !uploading ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--hidi-border)] bg-gray-50 px-3 py-2">
-                <span className="text-xs font-medium text-gray-700 truncate max-w-[200px] sm:max-w-xs">
-                  {attachedFileName}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openDocumentUrl(form.blueprint_document_url)}
-                  className="text-xs font-semibold text-[var(--hidi-teal)] hover:underline cursor-pointer"
-                >
-                  Open document
-                </button>
-                <button
-                  type="button"
-                  onClick={clearAttachment}
-                  className="text-xs font-semibold text-gray-500 hover:text-gray-700 cursor-pointer"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : null}
-          </div>
-          <textarea
-            placeholder="Description"
-            value={form.description_text}
-            onChange={(e) => setForm({ ...form, description_text: e.target.value })}
-            className="px-4 py-2.5 rounded-xl border border-[var(--hidi-border)] text-sm sm:col-span-2 min-h-[80px]"
-          />
-          <button
-            type="submit"
-            disabled={saving}
-            className="sm:col-span-2 px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-          >
-            {saving ? "Publishing…" : "Publish blueprint"}
-          </button>
-        </form>
+      {flash ? (
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+          <p className="text-sm text-emerald-900 leading-relaxed">{flash}</p>
+        </div>
       ) : null}
 
       <DataState
@@ -248,34 +137,88 @@ export function EarnerBlueprints() {
         empty={
           <EmptyState
             title="No blueprints yet"
-            description="Create your first corridor blueprint to start earning."
+            description="Document the placement you achieved abroad. Once our team confirms it, seekers can unlock it and you earn on every sale."
+            action={
+              <button
+                type="button"
+                onClick={() => setMode({ kind: "new" })}
+                className="px-4 py-2.5 rounded-xl bg-[var(--hidi-teal)] text-white text-sm font-semibold cursor-pointer"
+              >
+                Submit your first blueprint
+              </button>
+            }
           />
         }
       >
+        <ReviewNotice items={items} />
         <ul className="space-y-3">
-          {items.map((b) => (
-            <li
-              key={b.blueprint_id}
-              className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-sm font-semibold">{b.title || b.role_title}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {b.company_name || "—"} · {b.destination_country} · $
-                  {Number(b.token_price || 0).toFixed(2)} · {b.blueprint_status}
-                </p>
-              </div>
-              {b.blueprint_status !== "archived" ? (
-                <button
-                  type="button"
-                  onClick={() => archive(b.blueprint_id)}
-                  className="text-xs font-semibold px-3 py-2 rounded-lg border border-[var(--hidi-border)] hover:bg-gray-50 cursor-pointer"
-                >
-                  Archive
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {items.map((b) => {
+            const s = b.submission || {};
+            const editable = isEditableBlueprintStatus(b.blueprint_status);
+            return (
+              <li key={b.blueprint_id} className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold">{b.title || b.role_title}</p>
+                      <BlueprintStatusBadge status={b.blueprint_status} />
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {b.company_name || "—"} · {b.destination_country}
+                      {s.visa_route ? ` · ${s.visa_route}` : ""}
+                      {s.year_placed ? ` · ${s.year_placed}` : ""} · ${Number(b.token_price || 0).toFixed(0)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {b.blueprint_document_url ? (
+                      <button
+                        type="button"
+                        onClick={() => openDocumentUrl(b.blueprint_document_url || "")}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-[var(--hidi-border)] hover:bg-gray-50 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Document
+                      </button>
+                    ) : null}
+                    {editable ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFlash(null);
+                          setMode({ kind: "edit", blueprint: b });
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-[var(--hidi-slate)] text-white cursor-pointer"
+                      >
+                        <PencilLine className="w-3.5 h-3.5" />
+                        {b.blueprint_status === "rejected" ? "Fix & resubmit" : "Edit"}
+                      </button>
+                    ) : null}
+                    {b.blueprint_status !== "archived" ? (
+                      <button
+                        type="button"
+                        onClick={() => archive(b.blueprint_id)}
+                        className="text-xs font-semibold px-3 py-2 rounded-lg border border-[var(--hidi-border)] hover:bg-gray-50 cursor-pointer"
+                      >
+                        Archive
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {b.blueprint_status === "rejected" && b.reviewer_notes ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-red-700">Reviewer notes</p>
+                    <p className="text-sm text-red-800 mt-1 leading-relaxed whitespace-pre-line">{b.reviewer_notes}</p>
+                  </div>
+                ) : null}
+                {b.blueprint_status === "pending" ? (
+                  <p className="text-xs text-gray-500">
+                    Submitted {b.submitted_at ? new Date(b.submitted_at).toLocaleDateString() : "recently"}. We'll
+                    notify you here once it's confirmed.
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </DataState>
     </div>
