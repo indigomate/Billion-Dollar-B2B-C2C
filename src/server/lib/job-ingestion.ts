@@ -4,6 +4,7 @@ import { desc, eq, isNull, sql } from "drizzle-orm";
 import { isUsableApplyUrl } from "../../lib/placement/apply-url";
 import { classifyJobListing } from "../../lib/occupation-families";
 import { parseJobPostedAt } from "../../lib/job-posted-at";
+import { jobDedupeKey } from "../../lib/job-feed";
 
 export type NormalizedJob = {
   source: string;
@@ -182,8 +183,12 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
 
   const batch = jobs.slice(0, MAX_ROWS_PER_RUN);
   let written = 0;
+  const seenListings = new Set<string>();
   for (const job of batch) {
     if (!job.externalId || !isUsableApplyUrl(job.applyUrl)) continue;
+    const listingKey = jobDedupeKey(job);
+    if (listingKey && listingKey !== "|" && seenListings.has(listingKey)) continue;
+    if (listingKey && listingKey !== "|") seenListings.add(listingKey);
     const occupationFamily = classifyJobListing({
       title: job.title,
       description: job.description,
