@@ -8,14 +8,16 @@ import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
 import {
   countJobOpportunities,
-  fetchRemotiveJobs,
-  upsertJobOpportunities,
+  maybeRefreshStaleJobs,
+  backfillOccupationFamilies,
 } from "../lib/job-ingestion";
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
   locationFilterTerms,
+  seekerFeedFamilies,
 } from "../lib/job-intelligence";
+import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
 import { compareJobsByMatch } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
@@ -45,6 +47,11 @@ function mapJobRow(
     remoteFlag: job.remoteFlag,
     source: job.source,
     description: job.description || "",
+    occupationFamily: job.occupationFamily || classifyJobListing({
+      title: job.title,
+      description: job.description,
+      tags: job.tags,
+    }),
     matchScore: extras?.matchScore,
     hasReport: extras?.hasReport ?? false,
     hasCv: extras?.hasCv ?? false,
@@ -101,18 +108,31 @@ async function listJobsHandler(req: Request, res: Response) {
     const location = String(req.query.location || "").trim();
     const tag = String(req.query.tag || req.query.category || "").trim();
     const remote = String(req.query.remote || "").trim();
+    const scopeAll = String(req.query.scope || "").trim().toLowerCase() === "all";
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
-
-    let rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
-
-    if (rows.length === 0) {
-      const remotive = await fetchRemotiveJobs();
-      await upsertJobOpportunities(remotive.slice(0, 100));
-      rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
-    }
 
     const authReq = req as AuthenticatedRequest;
     const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
+    const dbCount = await countJobOpportunities();
+    if (dbCount === 0) {
+      await Promise.race([
+        maybeRefreshStaleJobs().catch((err) => {
+          console.warn("[JOBS] initial sync skipped", err);
+          return null;
+        }),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+    } else if (uid) {
+      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
+      void backfillOccupationFamilies().catch((err) =>
+        console.warn("[JOBS] occupation backfill skipped", err)
+      );
+    } else {
+      void backfillOccupationFamilies().catch((err) =>
+        console.warn("[JOBS] occupation backfill skipped", err)
+      );
+    }
+
     let profile = null;
     if (uid) {
       profile = await getProfileById(uid);
@@ -120,6 +140,24 @@ async function listJobsHandler(req: Request, res: Response) {
     const seekerProfile = profileFromOnboarding(
       (profile?.onboardingData as Record<string, unknown>) ?? {}
     );
+    const families = uid && !scopeAll ? seekerFeedFamilies(seekerProfile) : [];
+
+    let rows = await queryJobsFromDb({
+      q,
+      location,
+      tag,
+      remote,
+      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : limit * 2,
+    });
+
+    if (families.length) {
+      rows = rows.filter((job) =>
+        jobFitsSeekerFamilies(
+          classifyJobListing({ title: job.title, description: job.description, tags: job.tags }),
+          families
+        )
+      );
+    }
 
     const scored = rows.map((job) => {
       const report =
@@ -147,9 +185,11 @@ async function listJobsHandler(req: Request, res: Response) {
 
     res.json({
       jobs,
-      attribution: "Job data via Arbeitnow & Remotive",
+      attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
       totalMatched: rows.length,
-      dbCount: await countJobOpportunities(),
+      dbCount,
+      scope: families.length && !scopeAll ? "qualified" : "all",
+      occupationFamilies: families,
     });
   } catch (err: unknown) {
     console.error("[JOBS] list failed:", err);

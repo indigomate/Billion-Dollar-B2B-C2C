@@ -14,6 +14,7 @@ export interface LiveJob {
   remote: boolean;
   source: string;
   matchScore?: number;
+  occupationFamily?: string | null;
   hasReport?: boolean;
   hasCv?: boolean;
   applicationStatus?: string | null;
@@ -55,6 +56,24 @@ async function throwIfPaywall(res: Response, data: Record<string, unknown>, fall
   throw new Error(String(data.message || data.error || fallback));
 }
 
+export async function fetchPublicJobs(params?: {
+  q?: string;
+  location?: string;
+  remote?: string;
+  limit?: number;
+}): Promise<{ jobs: LiveJob[]; attribution: string; totalMatched?: number }> {
+  const sp = new URLSearchParams();
+  if (params?.q) sp.set("q", params.q);
+  if (params?.location) sp.set("location", params.location);
+  if (params?.remote) sp.set("remote", params.remote);
+  if (params?.limit) sp.set("limit", String(params.limit));
+  const qs = sp.toString();
+  const res = await hidiFetch(getApiUrl(`/api/jobs/public${qs ? `?${qs}` : ""}`));
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to load jobs");
+  return data;
+}
+
 async function authHeaders(): Promise<HeadersInit> {
   return requireBearerHeaders();
 }
@@ -66,7 +85,8 @@ export async function fetchLiveJobs(params?: {
   location?: string;
   remote?: string;
   limit?: number;
-}): Promise<{ jobs: LiveJob[]; attribution: string; cached?: boolean; totalMatched?: number }> {
+  scope?: "all" | "qualified";
+}): Promise<{ jobs: LiveJob[]; attribution: string; cached?: boolean; totalMatched?: number; scope?: string }> {
   const sp = new URLSearchParams();
   if (params?.q) sp.set('q', params.q);
   if (params?.category) sp.set('category', params.category);
@@ -74,6 +94,7 @@ export async function fetchLiveJobs(params?: {
   if (params?.location) sp.set('location', params.location);
   if (params?.remote) sp.set('remote', params.remote);
   if (params?.limit) sp.set('limit', String(params.limit));
+  if (params?.scope) sp.set('scope', params.scope);
   const qs = sp.toString();
   const res = await hidiFetch(getApiUrl(`/api/jobs${qs ? `?${qs}` : ''}`), {
     headers: await authHeaders(),

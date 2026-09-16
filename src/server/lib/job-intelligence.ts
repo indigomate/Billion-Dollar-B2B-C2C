@@ -1,3 +1,8 @@
+import {
+  classifySeekerProfile,
+  feedFamiliesFor,
+  type OccupationFamily,
+} from "../../lib/occupation-families";
 import type { jobOpportunities } from "../../db/schema";
 
 export type SeekerJobProfile = {
@@ -228,4 +233,13 @@ export function profileFromOnboarding(onboarding: Record<string, unknown> | null
     visaRoute: String(onboarding.visa_route ?? onboarding.visaRoute ?? ""),
     remotePreference: String(onboarding.remote_preference ?? onboarding.remotePreference ?? "any"),
   };
+}
+
+export function seekerOccupationFamily(profile: SeekerJobProfile): OccupationFamily | null {
+  return classifySeekerProfile({ targetRole: profile.targetRole, skills: profile.skills });
+}
+
+/** Empty means “no qualification signal — show a mixed feed”. */
+export function seekerFeedFamilies(profile: SeekerJobProfile): OccupationFamily[] {
+  return feedFamiliesFor(seekerOccupationFamily(profile));
 }

@@ -3,7 +3,12 @@ import { Loader2, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
 import { fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
-import { fetchSavedReport, generateDeepReport } from "../../../lib/placement/api";
+import {
+  fetchSavedReport,
+  generateDeepReport,
+  requestApplicationPackage,
+  saveLiveJob,
+} from "../../../lib/placement/api";
 import { usableApplyUrl } from "../../../lib/placement/apply-url";
 import type { SavedJobReport } from "../../../lib/placement/types";
 import { readCorridorFromOnboarding } from "../../../lib/corridor-profile";
@@ -18,7 +23,7 @@ import { JobCard } from "./jobs/JobCard";
 import { PlacementDrawer } from "./jobs/PlacementDrawer";
 
 type JobsTab = "listings" | "applications";
-type PanelKind = "report" | "cv" | "apply";
+type PanelKind = "report" | "cv" | "apply" | "package";
 type Panel = { kind: PanelKind; job: LiveJob };
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -43,7 +48,9 @@ export function SeekerOpportunities() {
   const [tag, setTag] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showOtherCareers, setShowOtherCareers] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [packageLetter, setPackageLetter] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [savedReport, setSavedReport] = useState<SavedJobReport | null>(null);
@@ -69,6 +76,7 @@ export function SeekerOpportunities() {
         tag,
         limit: 36,
         remote: remoteOnly ? "true" : undefined,
+        scope: showOtherCareers ? "all" : "qualified",
       });
       setJobs(sortJobsByMatch(data.jobs));
     } catch (e: unknown) {
@@ -76,7 +84,7 @@ export function SeekerOpportunities() {
     } finally {
       setLoading(false);
     }
-  }, [q, locationQuery, tag, remoteOnly]);
+  }, [q, locationQuery, tag, remoteOnly, showOtherCareers]);
 
   useEffect(() => {
     void loadJobs();
@@ -139,6 +147,42 @@ export function SeekerOpportunities() {
     if (url) window.open(url, "_blank", "noopener,noreferrer");
   };
 
+  const onSave = async (job: LiveJob) => {
+    setActionLoading(`save-${job.id}`);
+    setPaywall(null);
+    try {
+      const result = await saveLiveJob(job.id);
+      patchJob(job.id, { applicationStatus: result.application.status });
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not save this job");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const onPackage = async (job: LiveJob) => {
+    setActionLoading(`package-${job.id}`);
+    setPaywall(null);
+    setPackageLetter(null);
+    try {
+      const result = await requestApplicationPackage(job.id);
+      setPackageLetter(result.coverLetter);
+      patchJob(job.id, {
+        hasCv: true,
+        applicationStatus: job.applicationStatus || "saved",
+      });
+      setPanel({ kind: "package", job });
+    } catch (e: unknown) {
+      if (e instanceof TokenPaywallError) {
+        setPaywall(e.message);
+      } else {
+        setError(e instanceof Error ? e.message : "Application package failed");
+      }
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const corridorLabel =
     corridor.origin && corridor.destination
       ? `${corridor.origin} → ${corridor.destination}${corridor.track ? ` · ${corridor.track}` : ""}`
@@ -149,7 +193,8 @@ export function SeekerOpportunities() {
       <div className="mb-4">
         <h1 className="text-lg sm:text-xl font-display text-[var(--hidi-slate)] tracking-tight">Jobs</h1>
         <p className="mt-1 text-xs text-gray-500 leading-relaxed">
-          Live listings for {corridorLabel}. Open listing is free. Then report → CV → apply with HIDI.
+          Live listings for {corridorLabel}. HIDI hides careers that do not match your target role
+          (and close neighbors). Open listing is free. Save a job, then report → CV → apply with HIDI.
         </p>
       </div>
 
@@ -204,6 +249,17 @@ export function SeekerOpportunities() {
                 }`}
               >
                 Remote
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOtherCareers((prev) => !prev)}
+                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                  showOtherCareers
+                    ? "bg-gray-950 text-white border-gray-950"
+                    : "bg-white text-gray-600 border-gray-200"
+                }`}
+              >
+                Other careers
               </button>
               <button
                 type="button"
@@ -268,7 +324,10 @@ export function SeekerOpportunities() {
           ) : error ? (
             <p className="text-sm text-red-600">{error}</p>
           ) : rankedJobs.length === 0 ? (
-            <p className="text-sm text-gray-500">No jobs yet — sync runs daily or ask admin to trigger cron.</p>
+            <p className="text-sm text-gray-500">
+              No roles in your qualification yet. Set your target role in Settings, turn on Other careers,
+              or wait for the daily sync.
+            </p>
           ) : (
             <div className="grid sm:grid-cols-2 gap-4">
               {rankedJobs.map((job) => (
@@ -280,6 +339,8 @@ export function SeekerOpportunities() {
                   onReport={() => setPanel({ kind: "report", job })}
                   onCv={() => setPanel({ kind: "cv", job })}
                   onApply={() => setPanel({ kind: "apply", job })}
+                  onSave={() => void onSave(job)}
+                  onPackage={() => void onPackage(job)}
                 />
               ))}
             </div>
@@ -332,6 +393,33 @@ export function SeekerOpportunities() {
             onOpenCv={() => setPanel({ kind: "cv", job: panel.job })}
             onTracked={() => patchJob(panel.job.id, { applicationStatus: "applied" })}
           />
+        </PlacementDrawer>
+      ) : null}
+
+      {panel?.kind === "package" ? (
+        <PlacementDrawer
+          title="Application package"
+          subtitle={`${panel.job.title} · ${panel.job.company}`}
+          onClose={() => {
+            setPanel(null);
+            setPackageLetter(null);
+          }}
+        >
+          <div className="space-y-3 text-sm text-gray-700">
+            <p className="text-xs text-gray-500">
+              80 tokens: tailored CV plus cover letter. Guided apply (100) still adds the submit checklist.
+            </p>
+            {packageLetter ? (
+              <pre className="whitespace-pre-wrap text-xs leading-relaxed bg-gray-50 border border-gray-100 rounded-xl p-3">
+                {packageLetter}
+              </pre>
+            ) : (
+              <p className="text-xs text-gray-500">Cover letter saved to your job tracker.</p>
+            )}
+            <Link to="/dashboard/applications" className="text-xs font-semibold text-[var(--hidi-teal)]">
+              Open job tracker
+            </Link>
+          </div>
         </PlacementDrawer>
       ) : null}
     </div>

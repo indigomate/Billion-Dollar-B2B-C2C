@@ -37,4 +37,5 @@ curl -X POST "https://hidi-api.onrender.com/api/internal/cron/sync-jobs" \
 - **HIDI Pro:** $24.99/mo — 1,200 monthly tokens for job tools plus 3 blueprint unlocks (tokens still meter reports, CVs, and applies)
 - **Token packs:** legacy leftover balances only; new tokens come from the plan grant
 - **Blueprint unlock:** included allotment on Pro/Premium, otherwise member price at checkout
-- **Job deep report:** 10 tokens | **Tailored CV:** 20 | **Apply via HIDI:** 100
+- **Job deep report:** 10 tokens | **Tailored CV:** 20 | **Application package:** 80 (CV + cover letter) | **Apply via HIDI:** 100
+- **Sources:** Arbeitnow, Remotive, Jobicy, RemoteOK; optional Adzuna (`ADZUNA_APP_ID` / `ADZUNA_APP_KEY`)

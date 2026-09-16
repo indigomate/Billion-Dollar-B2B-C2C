@@ -6,6 +6,7 @@ import {
   jobLocationMatchesFilter,
   locationFilterTerms,
   matchesCorridorKeyword,
+  seekerFeedFamilies,
   scoreJobForSeeker,
   type SeekerJobProfile,
 } from "./job-intelligence";
@@ -25,6 +26,7 @@ function job(partial: Partial<JobRow> & Pick<JobRow, "title">): JobRow {
     tags: ["javascript"],
     postedAt: new Date(),
     createdAt: new Date(),
+    occupationFamily: partial.occupationFamily ?? null,
     ...partial,
   };
 }
@@ -90,5 +92,13 @@ describe("scoreJobForSeeker US corridor", () => {
     assert.ok(usa.matchScore > worldwide.matchScore, `${usa.matchScore} vs ${worldwide.matchScore}`);
     assert.ok(worldwide.matchScore > generic.matchScore, `${worldwide.matchScore} vs ${generic.matchScore}`);
     assert.ok(usa.matchScore >= 40, `expected US listing above generic 20% floor, got ${usa.matchScore}`);
+  });
+});
+
+describe("seeker feed families", () => {
+  it("keeps software seekers on IT-adjacent families", () => {
+    const families = seekerFeedFamilies(ugandaToUs);
+    assert.ok(families.includes("software"));
+    assert.equal(families.includes("education"), false);
   });
 });

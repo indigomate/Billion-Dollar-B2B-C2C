@@ -53,7 +53,7 @@ export function ApplicationsList() {
     return (
       <EmptyState
         title="No applications yet"
-        description="Open a listing free, then use Apply with HIDI to track the role here with your report and CV."
+        description="Save a listing or apply with HIDI to track the role here with your report, CV, and cover letter."
       />
     );
   }
@@ -104,7 +104,16 @@ export function ApplicationsList() {
               ) : null}
               <span className="text-[11px] text-gray-400">
                 {row.reportId ? "Report saved" : "No report"} · {row.cvId ? "CV saved" : "No CV"}
+                {row.coverLetter ? " · Cover letter" : ""}
               </span>
+              {row.coverLetter ? (
+                <details className="w-full mt-1">
+                  <summary className="text-xs font-semibold text-gray-600 cursor-pointer">Cover letter</summary>
+                  <pre className="mt-2 whitespace-pre-wrap text-[11px] text-gray-600 bg-gray-50 rounded-lg p-2">
+                    {row.coverLetter}
+                  </pre>
+                </details>
+              ) : null}
             </div>
           </article>
         );

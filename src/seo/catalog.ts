@@ -321,6 +321,33 @@ const blogIndex: CatalogEntry = {
   ]),
 };
 
+const jobsHub: CatalogEntry = {
+  path: "/jobs",
+  title: "Live jobs and HIDI apply kits | HIDI",
+  description:
+    "Browse live employer listings. Sign in to filter by your qualification, see match scores, and apply with a tailored CV and cover letter.",
+  ogType: "website",
+  robots: DEFAULT_ROBOTS,
+  changefreq: "daily",
+  priority: "0.9",
+  keywordIds: [18],
+  h1: "Open roles, then a HIDI kit to apply",
+  relatedPaths: ["/blueprints", "/pricing", "/signup"],
+  jsonLd: graph([
+    organizationNode(),
+    websiteNode(),
+    webPageNode({
+      path: "/jobs",
+      name: "HIDI live jobs",
+      description: "Public job listings with HIDI matching and apply tools for signed-in seekers.",
+    }),
+    breadcrumbNode([
+      { name: "Home", path: "/" },
+      { name: "Jobs", path: "/jobs" },
+    ]),
+  ]),
+};
+
 export const CATALOG: CatalogEntry[] = [
   staticPage({
     path: "/",
@@ -352,6 +379,7 @@ export const CATALOG: CatalogEntry[] = [
     priority: "0.75",
   }),
   blueprintsHub,
+  jobsHub,
   blogIndex,
   ...playbookEntries,
   ...articleEntries,

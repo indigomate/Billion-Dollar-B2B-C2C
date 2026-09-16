@@ -174,6 +174,7 @@ export const jobOpportunities = pgTable(
     applyUrl: text('apply_url').notNull(),
     description: text('description'),
     tags: text('tags').array().default([]),
+    occupationFamily: text('occupation_family'),
     postedAt: timestamp('posted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
@@ -181,6 +182,7 @@ export const jobOpportunities = pgTable(
     uniqueIndex('job_opportunities_source_external_uidx').on(t.source, t.externalId),
     index('job_opportunities_location_idx').on(t.location),
     index('job_opportunities_posted_idx').on(t.postedAt),
+    index('job_opportunities_family_idx').on(t.occupationFamily),
   ]
 );
 
@@ -254,6 +256,7 @@ export const jobApplications = pgTable(
     cvId: uuid('cv_id').references(() => jobCvs.id),
     applyUrl: text('apply_url'),
     notes: text('notes'),
+    coverLetter: text('cover_letter'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
