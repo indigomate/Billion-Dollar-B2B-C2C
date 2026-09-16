@@ -184,7 +184,7 @@ export function SeekerMarketplace() {
                         {b.submission?.origin_country ? `${b.submission.origin_country} → ` : ""}
                         {b.destination_country}
                       </p>
-                      <RouteMatchChip level={b.route_match} />
+                      <RouteMatchChip level={b.route_match} labelOffRoute={scope === "all" && Boolean(seekerRoute)} />
                     </div>
                     <h3 className="mt-1 text-lg font-display text-[var(--hidi-slate)]">
                       {b.title || b.role_title}
