@@ -142,3 +142,27 @@ export async function updateJobApplicationStatus(
   if (!res.ok) throw new Error(String(data.error || "Failed to update status"));
   return data.application;
 }
+
+export async function saveLiveJob(jobId: string): Promise<{ application: JobApplicationRecord; created: boolean }> {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/save`), {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(String(data.error || "Failed to save job"));
+  return data;
+}
+
+export async function requestApplicationPackage(jobId: string): Promise<{
+  coverLetter: string;
+  cv?: SavedJobCv | null;
+  reused?: boolean;
+}> {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/application-package`), {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+  const data = await res.json();
+  await throwIfPaywall(res, data, "Application package failed");
+  return data;
+}

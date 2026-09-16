@@ -29,6 +29,7 @@ import { BlueprintsHub } from "./components/seo/BlueprintsHub";
 import { BlueprintPublicPage } from "./components/seo/BlueprintPublicPage";
 import { BlogIndex } from "./components/seo/BlogIndex";
 import { BlogArticle } from "./components/seo/BlogArticle";
+import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
 
 import { useAuth } from "./hooks/useAuth";
@@ -271,6 +272,7 @@ export default function App() {
         <Route path="/blueprints/:slug" element={<BlueprintPublicPage />} />
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogArticle />} />
+        <Route path="/jobs" element={<PublicJobsPage />} />
 
         {/* Protected Onboarding routes */}
         <Route

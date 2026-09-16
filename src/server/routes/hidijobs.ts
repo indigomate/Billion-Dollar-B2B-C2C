@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
@@ -8,14 +8,15 @@ import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
 import {
   countJobOpportunities,
-  fetchRemotiveJobs,
-  upsertJobOpportunities,
+  maybeRefreshStaleJobs,
 } from "../lib/job-ingestion";
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
   locationFilterTerms,
+  seekerFeedFamilies,
 } from "../lib/job-intelligence";
+import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
 import { compareJobsByMatch } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
@@ -45,6 +46,11 @@ function mapJobRow(
     remoteFlag: job.remoteFlag,
     source: job.source,
     description: job.description || "",
+    occupationFamily: job.occupationFamily || classifyJobListing({
+      title: job.title,
+      description: job.description,
+      tags: job.tags,
+    }),
     matchScore: extras?.matchScore,
     hasReport: extras?.hasReport ?? false,
     hasCv: extras?.hasCv ?? false,
@@ -57,6 +63,7 @@ async function queryJobsFromDb(opts: {
   location?: string;
   tag?: string;
   remote?: string;
+  families?: string[];
   limit: number;
 }) {
   const conditions = [];
@@ -85,6 +92,11 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
+  if (opts.families && opts.families.length > 0) {
+    conditions.push(
+      or(inArray(jobOpportunities.occupationFamily, opts.families), isNull(jobOpportunities.occupationFamily))
+    );
+  }
 
   const whereClause = conditions.length ? and(...conditions) : undefined;
   return db
@@ -101,15 +113,16 @@ async function listJobsHandler(req: Request, res: Response) {
     const location = String(req.query.location || "").trim();
     const tag = String(req.query.tag || req.query.category || "").trim();
     const remote = String(req.query.remote || "").trim();
+    const scopeAll = String(req.query.scope || "").trim().toLowerCase() === "all";
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
 
-    let rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
-
-    if (rows.length === 0) {
-      const remotive = await fetchRemotiveJobs();
-      await upsertJobOpportunities(remotive.slice(0, 100));
-      rows = await queryJobsFromDb({ q, location, tag, remote, limit: limit * 2 });
-    }
+    await Promise.race([
+      maybeRefreshStaleJobs().catch((err) => {
+        console.warn("[JOBS] stale refresh skipped", err);
+        return null;
+      }),
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ]);
 
     const authReq = req as AuthenticatedRequest;
     const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
@@ -120,6 +133,25 @@ async function listJobsHandler(req: Request, res: Response) {
     const seekerProfile = profileFromOnboarding(
       (profile?.onboardingData as Record<string, unknown>) ?? {}
     );
+    const families = uid && !scopeAll ? seekerFeedFamilies(seekerProfile) : [];
+
+    let rows = await queryJobsFromDb({
+      q,
+      location,
+      tag,
+      remote,
+      families,
+      limit: families.length ? limit * 6 : limit * 2,
+    });
+
+    if (families.length) {
+      rows = rows.filter((job) =>
+        jobFitsSeekerFamilies(
+          classifyJobListing({ title: job.title, description: job.description, tags: job.tags }),
+          families
+        )
+      );
+    }
 
     const scored = rows.map((job) => {
       const report =
@@ -147,9 +179,11 @@ async function listJobsHandler(req: Request, res: Response) {
 
     res.json({
       jobs,
-      attribution: "Job data via Arbeitnow & Remotive",
+      attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
       totalMatched: rows.length,
       dbCount: await countJobOpportunities(),
+      scope: families.length && !scopeAll ? "qualified" : "all",
+      occupationFamilies: families,
     });
   } catch (err: unknown) {
     console.error("[JOBS] list failed:", err);
