@@ -228,6 +228,37 @@ export async function upsertApplication(opts: {
   return mapApplication(row);
 }
 
+export async function insertApplicationIfAbsent(opts: {
+  seekerId: string;
+  jobId: string;
+  status: ApplicationStatus;
+  reportId: string | null;
+  cvId: string | null;
+  applyUrl: string | null;
+}): Promise<{ application: JobApplicationRecord; created: boolean }> {
+  const [inserted] = await db
+    .insert(jobApplications)
+    .values({
+      seekerId: opts.seekerId,
+      jobId: opts.jobId,
+      status: opts.status,
+      reportId: opts.reportId,
+      cvId: opts.cvId,
+      applyUrl: opts.applyUrl,
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing({
+      target: [jobApplications.seekerId, jobApplications.jobId],
+    })
+    .returning();
+  if (inserted) return { application: mapApplication(inserted), created: true };
+  const existing = await findApplication(opts.seekerId, opts.jobId);
+  if (!existing) {
+    throw new Error("Application conflict without existing row");
+  }
+  return { application: existing, created: false };
+}
+
 export async function listApplications(seekerId: string): Promise<JobApplicationRecord[]> {
   const rows = await db
     .select({

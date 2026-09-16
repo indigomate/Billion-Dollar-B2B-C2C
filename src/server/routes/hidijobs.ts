@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
@@ -9,6 +9,7 @@ import { jobOpportunities } from "../../db/schema";
 import {
   countJobOpportunities,
   maybeRefreshStaleJobs,
+  backfillOccupationFamilies,
 } from "../lib/job-ingestion";
 import {
   scoreJobForSeeker,
@@ -63,7 +64,6 @@ async function queryJobsFromDb(opts: {
   location?: string;
   tag?: string;
   remote?: string;
-  families?: string[];
   limit: number;
 }) {
   const conditions = [];
@@ -92,11 +92,6 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
-  if (opts.families && opts.families.length > 0) {
-    conditions.push(
-      or(inArray(jobOpportunities.occupationFamily, opts.families), isNull(jobOpportunities.occupationFamily))
-    );
-  }
 
   const whereClause = conditions.length ? and(...conditions) : undefined;
   return db
@@ -116,16 +111,28 @@ async function listJobsHandler(req: Request, res: Response) {
     const scopeAll = String(req.query.scope || "").trim().toLowerCase() === "all";
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
 
-    await Promise.race([
-      maybeRefreshStaleJobs().catch((err) => {
-        console.warn("[JOBS] stale refresh skipped", err);
-        return null;
-      }),
-      new Promise((resolve) => setTimeout(resolve, 8000)),
-    ]);
-
     const authReq = req as AuthenticatedRequest;
     const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
+    const dbCount = await countJobOpportunities();
+    if (dbCount === 0) {
+      await Promise.race([
+        maybeRefreshStaleJobs().catch((err) => {
+          console.warn("[JOBS] initial sync skipped", err);
+          return null;
+        }),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+    } else if (uid) {
+      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
+      void backfillOccupationFamilies().catch((err) =>
+        console.warn("[JOBS] occupation backfill skipped", err)
+      );
+    } else {
+      void backfillOccupationFamilies().catch((err) =>
+        console.warn("[JOBS] occupation backfill skipped", err)
+      );
+    }
+
     let profile = null;
     if (uid) {
       profile = await getProfileById(uid);
@@ -140,8 +147,7 @@ async function listJobsHandler(req: Request, res: Response) {
       location,
       tag,
       remote,
-      families,
-      limit: families.length ? limit * 6 : limit * 2,
+      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : limit * 2,
     });
 
     if (families.length) {
@@ -181,7 +187,7 @@ async function listJobsHandler(req: Request, res: Response) {
       jobs,
       attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
       totalMatched: rows.length,
-      dbCount: await countJobOpportunities(),
+      dbCount,
       scope: families.length && !scopeAll ? "qualified" : "all",
       occupationFamilies: families,
     });

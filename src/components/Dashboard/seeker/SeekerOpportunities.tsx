@@ -154,7 +154,7 @@ export function SeekerOpportunities() {
       const result = await saveLiveJob(job.id);
       patchJob(job.id, { applicationStatus: result.application.status });
     } catch (e: unknown) {
-      setPaywall(e instanceof Error ? e.message : "Could not save this job");
+      setError(e instanceof Error ? e.message : "Could not save this job");
     } finally {
       setActionLoading(null);
     }
@@ -176,7 +176,7 @@ export function SeekerOpportunities() {
       if (e instanceof TokenPaywallError) {
         setPaywall(e.message);
       } else {
-        setPaywall(e instanceof Error ? e.message : "Application package failed");
+        setError(e instanceof Error ? e.message : "Application package failed");
       }
     } finally {
       setActionLoading(null);

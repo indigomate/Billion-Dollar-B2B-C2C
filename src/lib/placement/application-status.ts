@@ -45,3 +45,23 @@ export function applicationStatusLabel(status: ApplicationStatus): string {
 
 export const APPLICATION_STATUS_OPTIONS: { id: ApplicationStatus; label: string }[] =
   APPLICATION_STATUSES.map((id) => ({ id, label: applicationStatusLabel(id) }));
+
+const STATUS_RANK: Record<ApplicationStatus, number> = {
+  saved: 0,
+  preparing: 1,
+  applied: 2,
+  rejected: 2,
+  withdrawn: 2,
+  interview: 3,
+  offer: 4,
+};
+
+/** Never let a bookmark overwrite applied/interview/offer. */
+export function mergeApplicationStatus(
+  current: ApplicationStatus | null | undefined,
+  next: ApplicationStatus
+): ApplicationStatus {
+  if (!current) return next;
+  if (next === "saved") return current;
+  return STATUS_RANK[next] >= STATUS_RANK[current] ? next : current;
+}
