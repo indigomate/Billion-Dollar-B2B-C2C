@@ -62,6 +62,6 @@ that code cannot make.
 Delete when convenient (Firebase Auth + `profiles` row):
 
 - `hidi.qa.audit.903374@example.com` (seeker, Zimbabwe → United Kingdom · Software & IT)
-- `hidi.qa.earner.332880@example.com` (earner, Zimbabwe → United Kingdom · Software & IT)
+- `hidi.qa.earner.332880@example.com` and `hidi.qa.earner.914034@example.com` (earners, Zimbabwe → United Kingdom · Software & IT)
 
 Both use the password `QaAudit!2026`.
