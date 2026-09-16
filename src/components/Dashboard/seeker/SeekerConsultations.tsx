@@ -329,7 +329,7 @@ export function SeekerConsultations() {
                           Verified
                         </span>
                       ) : null}
-                      <RouteMatchChip level={earner.route_match} />
+                      <RouteMatchChip level={earner.route_match} labelOffRoute={scope === "all" && Boolean(seekerRoute)} />
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
                       {earner.role_title || "Corridor guide"}

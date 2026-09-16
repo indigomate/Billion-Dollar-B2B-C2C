@@ -89,9 +89,13 @@ export function RouteScopeBar({
   );
 }
 
-export function RouteMatchChip({ level }: { level: RouteMatchLevel | undefined }) {
+/**
+ * `labelOffRoute` is for the "All routes" view: a seeker who has a route should
+ * see at a glance that a listing is for somewhere they are not going.
+ */
+export function RouteMatchChip({ level, labelOffRoute = false }: { level: RouteMatchLevel | undefined; labelOffRoute?: boolean }) {
   if (!level) return null;
-  const meta = routeMatchLabel(level);
+  const meta = level === "none" && labelOffRoute ? { label: "Other route", tone: "gray" as const } : routeMatchLabel(level);
   if (!meta) return null;
   const tone =
     meta.tone === "emerald"
