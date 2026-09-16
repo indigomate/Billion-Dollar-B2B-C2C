@@ -18,7 +18,7 @@ import inquiriesRouter, { verificationRouter } from "./src/server/routes/inquiri
 import chatRouter from "./src/server/routes/chat";
 import uploadsRouter from "./src/server/routes/uploads";
 import { startJobWorker } from "./src/server/lib/queue";
-import { createApiRateLimiter } from "./src/server/lib/rate-limit";
+import { createApiRateLimiter, isReadRequest } from "./src/server/lib/rate-limit";
 import adminRouter from "./src/server/routes/admin";
 import internalCronRouter from "./src/server/routes/internal-cron";
 import { ensureSchemaPatches } from "./src/server/lib/ensure-schema";
@@ -97,13 +97,28 @@ app.options(
   })
 );
 
-const globalApiLimiter = createApiRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 150,
-  prefix: "rl:hidi:api:",
-  message: { error: "Too many requests from this IP, please try again after 15 minutes" },
+// Dashboard reads (jobs, wallet, messages polling) burn through a shared
+// 150/15 min IP bucket in minutes, then every page shows "failed to load".
+// Reads get a generous per-user bucket; writes keep the tight one.
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const isHealthCheck = (req: express.Request) => req.path === "/health" || req.path === "/ready";
+const apiReadLimiter = createApiRateLimiter({
+  windowMs: RATE_WINDOW_MS,
+  max: 1500,
+  prefix: "rl:hidi:api:read:",
+  keyByBearer: true,
+  skip: (req) => !isReadRequest(req) || isHealthCheck(req),
+  message: { error: "HIDI is busy right now. Please try again in a few minutes." },
 });
-app.use("/api/", globalApiLimiter);
+const apiWriteLimiter = createApiRateLimiter({
+  windowMs: RATE_WINDOW_MS,
+  max: 300,
+  prefix: "rl:hidi:api:write:",
+  keyByBearer: true,
+  skip: (req) => isReadRequest(req),
+  message: { error: "Too many requests. Please wait a few minutes and try again." },
+});
+app.use("/api/", apiReadLimiter, apiWriteLimiter);
 
 if (process.env.NODE_ENV === "production") {
   app.use(
