@@ -315,7 +315,7 @@ export function CvStudio() {
               </section>
             </div>
 
-            <aside className="space-y-4 lg:sticky lg:top-24 self-start">
+            <aside className="space-y-4 order-first lg:order-none lg:sticky lg:top-24 self-start">
               {master.health ? (
                 <CvHealthPanel health={master.health} destination={corridor.destination || null} />
               ) : (
