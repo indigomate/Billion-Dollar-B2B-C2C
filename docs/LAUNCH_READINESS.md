@@ -47,7 +47,10 @@ that code cannot make.
    Connect Express enabled for earner payouts; `ALLOW_SANDBOX_CHECKOUT`
    unset in production.
 6. **Firebase Auth**: `hidijobs.com` and `www.hidijobs.com` in authorised
-   domains; Google provider enabled; password-reset email template branded.
+   domains. Paste HIDI templates from `src/lib/hidi-email.ts` (see
+   `docs/FIREBASE_AUTH_EMAILS.md`): sender **HIDI**, from
+   `noreply@hidijobs.com`, reply-to `support@hidijobs.com`, action URL
+   `https://hidijobs.com/auth/action`, custom SMTP via SendGrid/Postmark.
 7. **GitHub repository secrets**: `CRON_SECRET` (for the daily job sync
    workflow). The keep-warm workflow needs none.
 8. **Error monitoring**: none is wired in. Adding Sentry (or Render log

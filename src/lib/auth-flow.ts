@@ -25,6 +25,9 @@ export function friendlyAuthError(err: unknown): string {
       return "Password must be at least 6 characters.";
     case "auth/too-many-requests":
       return "Too many attempts. Wait a minute and try again.";
+    case "auth/expired-action-code":
+    case "auth/invalid-action-code":
+      return "This HIDI link has expired or was already used. Request a new email from sign-in.";
     case "auth/operation-not-allowed":
       return "This sign-in method is not available. Use your email and password.";
     case "auth/popup-closed-by-user":
