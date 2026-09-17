@@ -427,11 +427,13 @@ export function DashboardSettings() {
           />
         </label>
         <label className="flex items-center justify-between gap-3 text-sm">
-          <span>Product update emails (preference)</span>
+          <span>Email me matching jobs every 3 days</span>
           <input
             type="checkbox"
-            checked={prefs.emailProductUpdates}
-            onChange={(e) => savePrefs({ ...prefs, emailProductUpdates: e.target.checked })}
+            checked={!profile?.job_digest_opt_out}
+            onChange={(e) => {
+              void updateProfile({ job_digest_opt_out: !e.target.checked });
+            }}
             className="rounded"
           />
         </label>

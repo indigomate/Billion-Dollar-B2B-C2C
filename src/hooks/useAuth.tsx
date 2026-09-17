@@ -71,6 +71,7 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
     scheduling_url: data.scheduling_url ?? null,
     accepting_bookings: data.accepting_bookings !== false,
     stripe_connect_ready: Boolean(data.stripe_connect_ready),
+    job_digest_opt_out: Boolean(data.job_digest_opt_out),
   };
 }
 
@@ -103,6 +104,7 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
     scheduling_url: data.scheduling_url ?? null,
     accepting_bookings: data.accepting_bookings !== false,
     stripe_connect_ready: Boolean(data.stripe_connect_ready),
+    job_digest_opt_out: Boolean(data.job_digest_opt_out),
   };
 }
 

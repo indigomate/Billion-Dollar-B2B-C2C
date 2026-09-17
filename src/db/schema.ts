@@ -49,12 +49,16 @@ export const profiles = pgTable(
     cancelAtPeriodEnd: boolean('cancel_at_period_end').default(false),
     isCoreEarner: boolean('is_core_earner').default(false),
     monthlyGuaranteeAmountCents: integer('monthly_guarantee_amount_cents'),
+    /** Corridor job emails every 3 days. False = send. */
+    jobDigestOptOut: boolean('job_digest_opt_out').notNull().default(false),
+    lastJobDigestAt: timestamp('last_job_digest_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [
     index('profiles_account_type_idx').on(t.accountType),
     index('profiles_stripe_customer_idx').on(t.stripeCustomerId),
     index('profiles_stripe_subscription_idx').on(t.stripeSubscriptionId),
+    index('profiles_job_digest_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.jobDigestOptOut, t.lastJobDigestAt),
   ]
 );
 
@@ -281,6 +285,24 @@ export const jobApplications = pgTable(
   (t) => [
     uniqueIndex('job_applications_seeker_job_uidx').on(t.seekerId, t.jobId),
     index('job_applications_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const jobDigestSends = pgTable(
+  'job_digest_sends',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    jobId: uuid('job_id')
+      .references(() => jobOpportunities.id)
+      .notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_digest_sends_seeker_job_uidx').on(t.seekerId, t.jobId),
+    index('job_digest_sends_seeker_sent_idx').on(t.seekerId, t.sentAt),
   ]
 );
 

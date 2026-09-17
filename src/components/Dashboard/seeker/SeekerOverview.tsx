@@ -15,6 +15,7 @@ import {
   fetchBlueprintMatches,
   fetchEngagementsByRole,
   fetchSpendingSummary,
+  fetchWallet,
 } from "../../../lib/db-service";
 import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
 import { fetchMasterCv } from "../../../lib/cv/api";
@@ -62,6 +63,7 @@ export function SeekerOverview() {
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [jobs, setJobs] = useState<LiveJob[]>([]);
   const [masterCv, setMasterCv] = useState<MasterCv | null>(null);
+  const [spendableTokens, setSpendableTokens] = useState<number | null>(null);
 
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
   const unlocked = profile?.unlocked_blueprints || [];
@@ -72,7 +74,7 @@ export function SeekerOverview() {
     setLoading(true);
     setError(null);
     try {
-      const [spending, matchRes, engs, jobRes, cvRes] = await Promise.all([
+      const [spending, matchRes, engs, jobRes, cvRes, wallet] = await Promise.all([
         fetchSpendingSummary(),
         fetchBlueprintMatches(4),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
@@ -81,12 +83,14 @@ export function SeekerOverview() {
           limit: 6,
         }).catch(() => ({ jobs: [] as LiveJob[] })),
         fetchMasterCv().catch(() => ({ master: null as MasterCv | null, versionsCount: 0 })),
+        fetchWallet().catch(() => null),
       ]);
       setSummary(spending);
       setMatches(matchRes.matches || []);
       setEngagements(engs);
       setJobs(jobRes.jobs || []);
       setMasterCv(cvRes.master);
+      setSpendableTokens(wallet ? Number(wallet.spendable ?? wallet.remaining_included ?? 0) : null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
@@ -110,6 +114,8 @@ export function SeekerOverview() {
         savedCount: summary.saved_count,
         jobCount: jobs.length,
         workspaceBlueprintId: unlocked[0] || latestEngagement?.blueprint_id || matches[0]?.blueprint_id,
+        spendableTokens,
+        planId,
       }),
     [
       corridor,
@@ -121,6 +127,8 @@ export function SeekerOverview() {
       latestEngagement,
       jobs.length,
       matches,
+      spendableTokens,
+      planId,
     ]
   );
 

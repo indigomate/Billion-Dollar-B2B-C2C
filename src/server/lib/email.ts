@@ -33,6 +33,7 @@ export async function dispatchTransactionalEmail(opts: {
   html?: string;
   fullName?: string;
   type?: string;
+  headers?: Record<string, string>;
 }): Promise<AutomatedEmailLog & { error?: string }> {
   const fromEmail = resolveTransactionalFromEmail();
   const fromName = process.env.FROM_NAME || HIDI_EMAIL_FROM_NAME;
@@ -71,6 +72,7 @@ export async function dispatchTransactionalEmail(opts: {
             { type: "text/html", value: htmlBody },
           ],
           tracking_settings: SENDGRID_TRANSACTIONAL_TRACKING,
+          headers: opts.headers || undefined,
         }),
       });
       if (!res.ok) {

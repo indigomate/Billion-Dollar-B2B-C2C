@@ -20,6 +20,7 @@ import {
 } from "../lib/session-token";
 import { isAdminEmail } from "../../lib/admin";
 import { mayCompleteOnboarding } from "../../lib/auth-flow";
+import { setJobDigestOptOut } from "../lib/job-digest-campaign";
 
 const router = Router();
 
@@ -102,6 +103,7 @@ function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfi
     scheduling_url: profile.schedulingUrl ?? null,
     accepting_bookings: profile.acceptingBookings !== false,
     stripe_connect_ready: Boolean(profile.stripeConnectAccountId),
+    job_digest_opt_out: Boolean(profile.jobDigestOptOut),
   };
 }
 
@@ -189,6 +191,13 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       consultationRateCents,
       schedulingUrl,
     });
+    if (cleaned.job_digest_opt_out !== undefined || cleaned.jobDigestOptOut !== undefined) {
+      const optOut = Boolean(
+        cleaned.job_digest_opt_out !== undefined ? cleaned.job_digest_opt_out : cleaned.jobDigestOptOut
+      );
+      await setJobDigestOptOut(uid, optOut);
+      if (profile) profile.jobDigestOptOut = optOut;
+    }
     if (cleaned.accepting_bookings !== undefined) {
       await setAcceptingBookings(uid, Boolean(cleaned.accepting_bookings));
       profile!.acceptingBookings = Boolean(cleaned.accepting_bookings);

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SEEKER_PLANS } from "../../../config/pricing";
 import { fetchWallet } from "../../../lib/db-service";
+import { APPLY_TOKEN_COST } from "../../../lib/job-digest";
 import { PLAN_PAGE_PATH } from "../../../lib/plan-tokens";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { useAuth } from "../../../hooks/useAuth";
@@ -38,9 +39,11 @@ export function TokenPlanStrip() {
   const left = spendable ?? current.includedTokens;
   const copy = unlimited
     ? "Unlimited tokens · QA account. Reports, CVs, and applies are not metered."
-    : planId === "free"
-      ? `${left.toLocaleString()} of ${included.toLocaleString()} tokens left this month — reports, a CV, and one apply.`
-      : `${current.name} · ${left.toLocaleString()} of ${included.toLocaleString()} tokens left this period.`;
+    : planId === "free" && left < APPLY_TOKEN_COST
+      ? `${left.toLocaleString()} tokens left — not enough for a HIDI apply. Starter adds 500 tokens/month.`
+      : planId === "free"
+        ? `${left.toLocaleString()} of ${included.toLocaleString()} tokens left this month — reports, a CV, and one apply.`
+        : `${current.name} · ${left.toLocaleString()} of ${included.toLocaleString()} tokens left this period.`;
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-[var(--hidi-border)] bg-white px-3 py-2">
@@ -49,7 +52,7 @@ export function TokenPlanStrip() {
         to={PLAN_PAGE_PATH}
         className="text-xs font-semibold text-[var(--hidi-teal)] shrink-0 whitespace-nowrap"
       >
-        See plans
+        {planId === "free" && left < APPLY_TOKEN_COST && !unlimited ? "Upgrade" : "See plans"}
       </Link>
     </div>
   );

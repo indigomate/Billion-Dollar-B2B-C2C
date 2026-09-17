@@ -57,13 +57,32 @@ export function SeekerOpportunities() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Deep link from the CV studio / tracker: /dashboard/opportunities?job=<id>&panel=cv
+  const [fromDigest, setFromDigest] = useState(false);
+
+  // Deep link from corridor emails / CV studio: /dashboard/opportunities?job=<id>&panel=report
   useEffect(() => {
     const jobId = searchParams.get("job");
-    if (!jobId) return;
+    const from = searchParams.get("from");
+    if (from === "digest") setFromDigest(true);
+    if (!jobId && from !== "digest") return;
     const kind = searchParams.get("panel");
-    const panelKind: PanelKind = kind === "report" || kind === "apply" || kind === "package" ? kind : "cv";
+    const panelKind: PanelKind =
+      kind === "cv" || kind === "apply" || kind === "package" ? kind : "report";
     let cancelled = false;
+    const strip = () => {
+      if (cancelled) return;
+      const next = new URLSearchParams(searchParams);
+      next.delete("job");
+      next.delete("panel");
+      next.delete("from");
+      setSearchParams(next, { replace: true });
+    };
+    if (!jobId) {
+      strip();
+      return () => {
+        cancelled = true;
+      };
+    }
     void fetchLiveJob(jobId)
       .then((job) => {
         if (cancelled || !job) return;
@@ -71,17 +90,11 @@ export function SeekerOpportunities() {
         setPanel({ kind: panelKind, job });
       })
       .catch(() => undefined)
-      .finally(() => {
-        if (cancelled) return;
-        const next = new URLSearchParams(searchParams);
-        next.delete("job");
-        next.delete("panel");
-        setSearchParams(next, { replace: true });
-      });
+      .finally(strip);
     return () => {
       cancelled = true;
     };
-  }, [searchParams.get("job")]);
+  }, [searchParams.get("job"), searchParams.get("from")]);
   const [savedReport, setSavedReport] = useState<SavedJobReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -229,6 +242,15 @@ export function SeekerOpportunities() {
       </div>
 
       <TokenPlanStrip />
+
+      {fromDigest ? (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+          <p className="text-xs text-emerald-950 leading-relaxed">
+            From your corridor email. Run the match report first (10 tokens) — that is the cheapest way to
+            see if this hire is real before you spend tokens on a CV or apply.
+          </p>
+        </div>
+      ) : null}
 
       <div className="mb-4 flex gap-1 rounded-xl bg-gray-100 p-1">
         {(["listings", "applications"] as const).map((id) => (
