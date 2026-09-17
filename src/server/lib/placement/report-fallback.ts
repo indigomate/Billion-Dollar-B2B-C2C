@@ -1,6 +1,6 @@
 import { asStringArray, clampScore, defaultDisclaimer } from "../../../lib/placement/defaults";
 import { normalizeFitVerdict } from "../../../lib/placement/fit-verdict";
-import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict } from "../../../lib/placement/types";
+import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict, type ParsedCv } from "../../../lib/placement/types";
 import type { jobOpportunities } from "../../../db/schema";
 import { scoreJobForSeeker, type SeekerJobProfile } from "../job-intelligence";
 
@@ -58,15 +58,24 @@ function splitRequirements(description: string): { must: string[]; nice: string[
   };
 }
 
-export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): DeepReport {
+export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sourceCv?: ParsedCv | null): DeepReport {
   const scored = scoreJobForSeeker(profile, job);
   const jobText = `${job.title} ${job.description ?? ""} ${(job.tags ?? []).join(" ")}`;
   const ats = keywordsFrom(jobText, 10);
+  const seekerSkills = [
+    ...(profile.skills ?? []),
+    ...(sourceCv?.skills ?? []),
+    ...(sourceCv?.experience.flatMap((role) => [role.title, ...role.bullets]) ?? []),
+  ];
   const skillHits = (profile.skills ?? []).filter((skill) =>
     jobText.toLowerCase().includes(skill.toLowerCase())
   );
+  const cvHits = ats.filter((kw) =>
+    seekerSkills.some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase()))
+  );
+  const mergedHits = Array.from(new Set([...skillHits, ...cvHits]));
   const keywordGaps = ats
-    .filter((kw) => !(profile.skills ?? []).some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase())))
+    .filter((kw) => !seekerSkills.some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase())))
     .slice(0, 6);
   const req = splitRequirements(job.description || "");
   const postedDays = job.postedAt
@@ -99,9 +108,18 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): Dee
     niceToHaves: req.nice,
     atsKeywords: ats,
     keywordGaps,
-    skillHits: skillHits.length ? skillHits : scored.insights,
+    skillHits: mergedHits.length ? mergedHits : scored.insights,
     gaps: scored.gaps,
-    cvRewriteBrief: scored.cvTips,
+    cvRewriteBrief: sourceCv
+      ? [
+          `Rewrite the uploaded CV for ${job.title}${job.company ? ` at ${job.company}` : ""} using only employers and metrics already on it.`,
+          mergedHits.length ? `Lead with evidenced keywords: ${mergedHits.slice(0, 6).join(", ")}.` : scored.cvTips[0] || "",
+          keywordGaps.length
+            ? `Do not invent proof for missing keywords (${keywordGaps.slice(0, 4).join(", ")}); leave [add metric] if the source has no number.`
+            : "",
+          ...scored.cvTips,
+        ].filter(Boolean)
+      : scored.cvTips,
     outreachAngles: [
       `Lead with a result that matches ${job.title}.`,
       job.company

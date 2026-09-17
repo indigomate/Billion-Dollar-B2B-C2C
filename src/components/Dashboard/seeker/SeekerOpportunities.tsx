@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
-import { fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
+import { useSearchParams } from "react-router-dom";
+import { fetchLiveJob, fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
 import {
   fetchSavedReport,
   generateDeepReport,
@@ -54,6 +55,33 @@ export function SeekerOpportunities() {
   const [packageLetter, setPackageLetter] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Deep link from the CV studio / tracker: /dashboard/opportunities?job=<id>&panel=cv
+  useEffect(() => {
+    const jobId = searchParams.get("job");
+    if (!jobId) return;
+    const kind = searchParams.get("panel");
+    const panelKind: PanelKind = kind === "report" || kind === "apply" || kind === "package" ? kind : "cv";
+    let cancelled = false;
+    void fetchLiveJob(jobId)
+      .then((job) => {
+        if (cancelled || !job) return;
+        setJobs((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev]));
+        setPanel({ kind: panelKind, job });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete("job");
+        next.delete("panel");
+        setSearchParams(next, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams.get("job")]);
   const [savedReport, setSavedReport] = useState<SavedJobReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -195,7 +223,8 @@ export function SeekerOpportunities() {
         <h1 className="text-lg sm:text-xl font-display text-[var(--hidi-slate)] tracking-tight">Jobs</h1>
         <p className="mt-1 text-xs text-gray-500 leading-relaxed">
           Live listings for {corridorLabel}. HIDI hides careers that do not match your target role
-          (and close neighbors). Open listing is free. Save a job, then report → CV → apply with HIDI.
+          (and close neighbors). Open listing is free. Save a job, then deep report → industry CV
+          (Word/PDF) → apply with HIDI.
         </p>
       </div>
 
@@ -368,7 +397,7 @@ export function SeekerOpportunities() {
 
       {panel?.kind === "cv" ? (
         <PlacementDrawer
-          title="CV builder"
+          title="Industry CV"
           subtitle={`${panel.job.title} · ${panel.job.company}`}
           onClose={() => setPanel(null)}
         >
@@ -376,7 +405,7 @@ export function SeekerOpportunities() {
             jobId={panel.job.id}
             jobTitle={panel.job.title}
             onPaywall={setPaywall}
-            onSaved={() => patchJob(panel.job.id, { hasCv: true })}
+            onSaved={() => patchJob(panel.job.id, { hasCv: true, hasReport: true })}
           />
         </PlacementDrawer>
       ) : null}

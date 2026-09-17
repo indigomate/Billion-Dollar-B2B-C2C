@@ -6,17 +6,6 @@ import { queryClient } from "../../db";
  */
 export async function ensureSchemaPatches(): Promise<void> {
   const statements = [
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS corridor_id text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS origin_country text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS destination_country text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS visa_category text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS firm_name text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS bar_number text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS jurisdiction text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pending'`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invite_code text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invited_at timestamptz`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS waitlist_invite_code_uidx ON waitlist (invite_code) WHERE invite_code IS NOT NULL`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_connect_account_id text`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS consultation_rate_cents integer`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS scheduling_url text`,
@@ -161,6 +150,13 @@ export async function ensureSchemaPatches(): Promise<void> {
     `ALTER TABLE intake_blueprints ALTER COLUMN status SET DEFAULT 'pending'`,
     `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS view_count integer NOT NULL DEFAULT 0`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS accepting_bookings boolean NOT NULL DEFAULT true`,
+    // CV tool: master CV document, upload metadata, health score, version
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS document jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_name text`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_type text`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_size integer`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS health jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`,
     `CREATE INDEX IF NOT EXISTS notifications_user_unread_idx ON notifications (user_id, read, created_at)`,
     `ALTER TABLE job_opportunities ADD COLUMN IF NOT EXISTS occupation_family text`,
     `CREATE INDEX IF NOT EXISTS job_opportunities_family_idx ON job_opportunities (occupation_family)`,
@@ -175,5 +171,5 @@ export async function ensureSchemaPatches(): Promise<void> {
       throw err;
     }
   }
-  console.log("[SCHEMA] waitlist/profile patches applied (idempotent)");
+  console.log("[SCHEMA] profile/marketplace patches applied (idempotent)");
 }

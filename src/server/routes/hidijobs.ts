@@ -17,6 +17,8 @@ import {
   locationFilterTerms,
   seekerFeedFamilies,
 } from "../lib/job-intelligence";
+import { findMasterCv } from "../lib/cv/store";
+import { mergeCvSkills } from "../lib/cv/service";
 import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
 import { compareJobsByMatch, dedupeJobsForFeed } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
@@ -136,8 +138,9 @@ async function listJobsHandler(req: Request, res: Response) {
     if (uid) {
       profile = await getProfileById(uid);
     }
-    const seekerProfile = profileFromOnboarding(
-      (profile?.onboardingData as Record<string, unknown>) ?? {}
+    const seekerProfile = mergeCvSkills(
+      profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}),
+      uid ? await findMasterCv(uid) : null
     );
     const families = uid && !scopeAll ? seekerFeedFamilies(seekerProfile) : [];
 
@@ -213,9 +216,10 @@ router.get("/:id", optionalAuth, async (req: AuthenticatedRequest, res: Response
     const uid = (req.user as any)?.uid || req.user?.sub;
     let matchScore: number | undefined;
     if (uid) {
-      const profile = await getProfileById(uid);
-      const seekerProfile = profileFromOnboarding(
-        (profile?.onboardingData as Record<string, unknown>) ?? {}
+      const [profile, master] = await Promise.all([getProfileById(uid), findMasterCv(uid)]);
+      const seekerProfile = mergeCvSkills(
+        profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}),
+        master
       );
       matchScore = scoreJobForSeeker(seekerProfile, job).matchScore;
     }

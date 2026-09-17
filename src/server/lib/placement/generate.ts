@@ -9,13 +9,17 @@ import { buildFallbackReport, mergeDeepReport } from "./report-fallback";
 
 type JobRow = typeof jobOpportunities.$inferSelect;
 
-export async function generateDeepReport(profile: SeekerJobProfile, job: JobRow): Promise<DeepReport> {
-  const base = buildFallbackReport(profile, job);
+export async function generateDeepReport(
+  profile: SeekerJobProfile,
+  job: JobRow,
+  sourceCv?: ParsedCv | null
+): Promise<DeepReport> {
+  const base = buildFallbackReport(profile, job, sourceCv);
   if (!process.env.GEMINI_API_KEY) {
     return base;
   }
 
-  const result = await runGeminiRaw(buildDeepReportPrompt(profile, job, base));
+  const result = await runGeminiRaw(buildDeepReportPrompt(profile, job, base, sourceCv), 32000);
   if (!result.text) {
     return base;
   }
@@ -48,15 +52,16 @@ export async function generateTailoredCvDocument(opts: {
     buildTailoredCvJsonPrompt({
       profile: opts.profile,
       job: opts.job,
-      sourceCv: opts.parsed.rawText || opts.parsed.summary,
-      rewriteBrief: opts.report.cvRewriteBrief,
-    })
+      parsed: opts.parsed,
+      report: opts.report,
+    }),
+    36000
   );
   if (!result.text) return base;
 
   try {
     const parsed = parseLlmJson<Partial<TailoredCvDocument>>(result.text);
-    return mergeTailoredCv(base, parsed, opts.parsed);
+    return mergeTailoredCv(base, parsed, opts.parsed, opts.report);
   } catch {
     return base;
   }

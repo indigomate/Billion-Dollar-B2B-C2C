@@ -14,9 +14,11 @@ import {
   hasPaidForAction,
   InsufficientTokensError,
 } from "../token-spend";
+import { findMasterCv } from "../cv/store";
+import { mergeCvSkills } from "../cv/service";
+import { cvHasContent } from "../../../lib/cv/health";
 import { parseCvFromText } from "./cv-parse";
 import { generateDeepReport, generateTailoredCvDocument } from "./generate";
-import { buildFallbackReport } from "./report-fallback";
 import {
   findApplication,
   findCv,
@@ -48,8 +50,8 @@ async function requireJob(jobId: string) {
 }
 
 async function seekerProfile(uid: string): Promise<SeekerJobProfile> {
-  const profile = await getProfileById(uid);
-  return profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {});
+  const [profile, master] = await Promise.all([getProfileById(uid), findMasterCv(uid)]);
+  return mergeCvSkills(profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}), master);
 }
 
 async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package") {
@@ -74,12 +76,28 @@ async function assertAffordableUnlessPaid(
   await assertAffordable(uid, actionId);
 }
 
+async function assertAffordableTotal(
+  uid: string,
+  cost: number,
+  actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package"
+) {
+  if (cost <= 0) return;
+  const budget = await getTokenBudgetForUser(uid);
+  if (!splitTokenSpend(cost, budget).affordable) {
+    throw new InsufficientTokensError({
+      actionId,
+      tokenCost: cost,
+      spendable: budget.spendable,
+    });
+  }
+}
+
 export async function getSavedReport(uid: string, jobId: string) {
   await requireJob(jobId);
   return findReport(uid, jobId);
 }
 
-export async function createDeepReport(uid: string, jobId: string) {
+export async function createDeepReport(uid: string, jobId: string, sourceCv?: ParsedCv | null) {
   const job = await requireJob(jobId);
   const existing = await findReport(uid, jobId);
   if (existing) {
@@ -88,7 +106,7 @@ export async function createDeepReport(uid: string, jobId: string) {
 
   await assertAffordableUnlessPaid(uid, "job_deep_match", job.id);
   const profile = await seekerProfile(uid);
-  const report = await generateDeepReport(profile, job);
+  const report = await generateDeepReport(profile, job, sourceCv);
   await debitTokens({
     seekerId: uid,
     actionId: "job_deep_match",
@@ -101,8 +119,8 @@ export async function createDeepReport(uid: string, jobId: string) {
 
 export async function getJobCv(uid: string, jobId: string) {
   await requireJob(jobId);
-  const [cv, vault] = await Promise.all([findCv(uid, jobId), findVault(uid)]);
-  return { cv, vault };
+  const [cv, vault, report] = await Promise.all([findCv(uid, jobId), findVault(uid), findReport(uid, jobId)]);
+  return { cv, vault, report };
 }
 
 export async function parseJobCv(uid: string, jobId: string, sourceText: string) {
@@ -119,28 +137,50 @@ export async function parseJobCv(uid: string, jobId: string, sourceText: string)
 export async function generateJobCv(uid: string, jobId: string, sourceText?: string) {
   const job = await requireJob(jobId);
   const existing = await findCv(uid, jobId);
-  if (existing && shouldReuseSavedCv(existing.sourceText, sourceText)) {
-    return { saved: existing, reused: true, tokenCost: getActionCost("tailored_cv") };
-  }
-
-  const vault = await findVault(uid);
-  const text = (sourceText || existing?.sourceText || vault?.sourceText || "").trim();
+  const master = await findMasterCv(uid);
+  const useMaster = !sourceText && !existing?.sourceText && cvHasContent(master?.document);
+  const text = (sourceText || existing?.sourceText || master?.sourceText || "").trim();
   if (text.length < 40) {
-    throw new PlacementError("Drop your current CV and scan it before generating a tailored version.");
+    throw new PlacementError("Upload your CV in the CV studio (or drop it here) before generating a tailored version.");
   }
 
-  await assertAffordableUnlessPaid(uid, "tailored_cv", job.id);
+  const parsed: ParsedCv =
+    useMaster && master ? { ...master.document, rawText: text } : parseCvFromText(text.slice(0, 50000));
+  const reuseCv = Boolean(existing && shouldReuseSavedCv(existing.sourceText, sourceText));
+  const existingReport = await findReport(uid, jobId);
+  const reportAlreadyPaid = await hasPaidForAction(uid, "job_deep_match", job.id);
+  const cvAlreadyPaid = await hasPaidForAction(uid, "tailored_cv", job.id);
+  const needReportTokens = !existingReport && !reportAlreadyPaid;
+  const needCvTokens = !reuseCv && !cvAlreadyPaid;
+  const tokenCost =
+    (needReportTokens ? getActionCost("job_deep_match") : 0) + (needCvTokens ? getActionCost("tailored_cv") : 0);
+  await assertAffordableTotal(uid, tokenCost, needCvTokens ? "tailored_cv" : "job_deep_match");
+
+  const reportResult = await createDeepReport(uid, jobId, parsed);
+
+  if (reuseCv && existing) {
+    return {
+      saved: existing,
+      reused: true,
+      report: reportResult.saved,
+      reportReused: reportResult.reused,
+      tokenCost,
+    };
+  }
+
   const profile = await seekerProfile(uid);
-  const parsed = parseCvFromText(text.slice(0, 50000));
-  const savedReport = await findReport(uid, jobId);
-  const report: DeepReport = savedReport?.report || buildFallbackReport(profile, job);
-  const document = await generateTailoredCvDocument({ profile, job, parsed, report });
+  const document = await generateTailoredCvDocument({
+    profile,
+    job,
+    parsed,
+    report: reportResult.saved.report,
+  });
 
   await debitTokens({
     seekerId: uid,
     actionId: "tailored_cv",
     referenceId: job.id,
-    description: `Tailored CV · ${job.title}`,
+    description: `Industry CV · ${job.title}`,
   });
   await upsertVault(uid, parsed.rawText, parsed);
   const saved = await upsertCv({
@@ -150,7 +190,13 @@ export async function generateJobCv(uid: string, jobId: string, sourceText?: str
     parsed,
     document,
   });
-  return { saved, reused: false, tokenCost: getActionCost("tailored_cv") };
+  return {
+    saved,
+    reused: false,
+    report: reportResult.saved,
+    reportReused: reportResult.reused,
+    tokenCost: tokenCost || getActionCost("tailored_cv"),
+  };
 }
 
 export async function saveJobCvEdits(uid: string, jobId: string, document: TailoredCvDocument) {
@@ -258,19 +304,36 @@ export async function createApplicationPackage(uid: string, jobId: string) {
     };
   }
 
-  await assertAffordableUnlessPaid(uid, "application_package", job.id);
+  const existingReport = await findReport(uid, job.id);
+  const reportPaid = Boolean(existingReport) || (await hasPaidForAction(uid, "job_deep_match", job.id));
+  const packagePaid = await hasPaidForAction(uid, "application_package", job.id);
+  await assertAffordableTotal(
+    uid,
+    (packagePaid ? 0 : getActionCost("application_package")) + (reportPaid ? 0 : getActionCost("job_deep_match")),
+    "application_package"
+  );
 
   const profile = await seekerProfile(uid);
-  const savedReport = await findReport(uid, job.id);
-  const report: DeepReport = savedReport?.report || buildFallbackReport(profile, job);
+  const master = await findMasterCv(uid);
+  const vault = await findVault(uid);
+  const sourceText = (master?.sourceText || vault?.sourceText || "").trim();
+  const parsedForReport: ParsedCv | null = sourceText.length >= 40
+    ? cvHasContent(master?.document) && master
+      ? { ...master.document, rawText: sourceText }
+      : parseCvFromText(sourceText.slice(0, 50000))
+    : null;
+  const reportResult = await createDeepReport(uid, job.id, parsedForReport);
+  const report: DeepReport = reportResult.saved.report;
 
   let cv = await findCv(uid, job.id);
   let pendingCv: { sourceText: string; parsed: ParsedCv; document: TailoredCvDocument } | null = null;
   if (!cv) {
-    const vault = await findVault(uid);
-    const text = (vault?.sourceText || "").trim();
-    const parsed = text.length >= 40 ? parseCvFromText(text.slice(0, 50000)) : emptyParsedCv(profile.targetRole || job.title);
-    if (text.length >= 40) {
+    const parsed =
+      parsedForReport ||
+      (sourceText.length >= 40
+        ? parseCvFromText(sourceText.slice(0, 50000))
+        : emptyParsedCv(profile.targetRole || job.title));
+    if (sourceText.length >= 40) {
       parsed.skills = parsed.skills.length ? parsed.skills : profile.skills || [];
     } else {
       parsed.skills = profile.skills || [];
@@ -313,7 +376,7 @@ export async function createApplicationPackage(uid: string, jobId: string) {
     seekerId: uid,
     jobId: job.id,
     status: mergeApplicationStatus(latest?.status, "saved"),
-    reportId: savedReport?.id ?? latest?.reportId ?? null,
+    reportId: reportResult.saved.id ?? latest?.reportId ?? null,
     cvId: cv.id,
     applyUrl: latest?.applyUrl || usableApplyUrl(job.applyUrl) || job.applyUrl,
     coverLetter,

@@ -238,6 +238,15 @@ export const seekerCvVault = pgTable('seeker_cv_vault', {
     .primaryKey(),
   sourceText: text('source_text').notNull(),
   parsed: jsonb('parsed').default({}),
+  /** Editable master CV (TailoredCvDocument shape); tailored job CVs derive from it */
+  document: jsonb('document').default({}),
+  fileName: text('file_name'),
+  fileType: text('file_type'),
+  fileSize: integer('file_size'),
+  /** Last computed CvHealth */
+  health: jsonb('health').default({}),
+  /** Bumps on every upload or save */
+  version: integer('version').notNull().default(1),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 

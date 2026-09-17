@@ -104,6 +104,14 @@ export async function fetchLiveJobs(params?: {
   return data;
 }
 
+export async function fetchLiveJob(jobId: string): Promise<LiveJob | null> {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}`), { headers: await authHeaders() });
+  if (res.status === 404) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load job');
+  return (data.job as LiveJob) ?? null;
+}
+
 export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceReport> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/insights`), {
     method: 'POST',

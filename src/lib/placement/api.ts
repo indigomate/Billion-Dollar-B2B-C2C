@@ -51,7 +51,7 @@ export async function generateDeepReport(jobId: string): Promise<SavedJobReport 
 
 export async function fetchJobCv(
   jobId: string
-): Promise<{ cv: SavedJobCv | null; vault: CvVault | null }> {
+): Promise<{ cv: SavedJobCv | null; vault: CvVault | null; report: SavedJobReport | null }> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/cv`), {
     headers: await authHeaders(),
   });
@@ -74,7 +74,7 @@ export async function parseJobCv(jobId: string, sourceText: string): Promise<{ p
 export async function generateJobCv(
   jobId: string,
   sourceText?: string
-): Promise<{ cv: SavedJobCv; reused?: boolean }> {
+): Promise<{ cv: SavedJobCv; reused?: boolean; report?: SavedJobReport | null; reportReused?: boolean; tokenCost?: number }> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/cv/generate`), {
     method: "POST",
     headers: await authHeaders(),
