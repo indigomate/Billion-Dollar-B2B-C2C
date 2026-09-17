@@ -14,9 +14,13 @@ modal into a full-stack tool that the whole seeker journey runs on.
 - The **master CV** is the seeker's truth: uploaded once (PDF, Word, text or
   markdown), parsed into a structured document, edited in place, scored for
   health, and exported to PDF/DOCX. It is free.
-- **Tailored versions** are per-job rewrites of the master (the existing
-  20-token action). They are listed, downloadable and re-openable from one
-  place instead of being buried in each job card.
+- **Tailored versions** are per-job rewrites of the master. Building one
+  **always runs (or reuses) a deep report first**, then uses that dossier —
+  must-haves, ATS keywords, rewrite brief — plus the uploaded CV and the job
+  description. Keywords that are not on the source CV stay off the document.
+  Export is Word (`.docx`) or PDF, ATS-safe. First build costs the deep report
+  (10) if you do not already have one, plus the tailored CV (20). Rebuilds
+  from the same upload are free.
 - Every other surface — job matching, the job card, the overview, the
   application tracker — reads from the master CV rather than asking the user
   to paste text again. HIDI never invents employers, dates or metrics.

@@ -97,7 +97,7 @@ function VersionsList({ versions, onError }: { versions: CvVersion[]; onError: (
     return (
       <EmptyState
         title="No tailored versions yet"
-        description="Open a job, run the deep report, then generate a CV written for that listing. Every version lands here."
+        description="Open a job and tap Industry CV. HIDI runs the deep report first, then rewrites your uploaded CV for that listing. Word and PDF land here."
         action={
           <Link to="/dashboard/opportunities" className="px-4 py-2 rounded-lg bg-[var(--hidi-slate)] text-white text-sm font-semibold">
             Browse jobs

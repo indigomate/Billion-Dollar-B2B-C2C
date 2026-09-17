@@ -110,7 +110,7 @@ export function JobCard({
             ) : (
               <FileText className="w-3.5 h-3.5" />
             )}
-            {job.hasCv ? "Edit CV" : `CV (${pricingTokens.token_actions.tailored_cv.tokens})`}
+            {job.hasCv ? "Edit CV" : "Industry CV"}
           </button>
         </div>
         <button
