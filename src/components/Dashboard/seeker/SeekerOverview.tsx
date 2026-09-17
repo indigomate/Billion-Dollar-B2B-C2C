@@ -85,7 +85,7 @@ export function SeekerOverview() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.uid, corridor.destination]);
+  }, [profile?.uid, corridor.origin, corridor.destination, corridor.track]);
 
   useEffect(() => {
     load();

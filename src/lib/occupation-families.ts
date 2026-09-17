@@ -1,3 +1,5 @@
+import { normalizeTrack } from "./route";
+
 export const OCCUPATION_FAMILIES = [
   "software",
   "data",
@@ -249,10 +251,30 @@ export function classifyJobListing(opts: {
   return classifyOccupation(`${opts.title} ${(opts.tags ?? []).join(" ")} ${(opts.description ?? "").slice(0, 400)}`);
 }
 
-export function classifySeekerProfile(opts: { targetRole?: string; skills?: string[] }): OccupationFamily | null {
+const TRACK_FAMILY: Record<string, OccupationFamily> = {
+  it: "software",
+  healthcare: "healthcare",
+  finance: "finance",
+  engineering: "ops",
+  education: "education",
+  trades: "trades",
+  hospitality: "hospitality",
+  logistics: "ops",
+  other: "other",
+};
+
+export function classifySeekerProfile(opts: {
+  targetRole?: string;
+  skills?: string[];
+  industryTrack?: string;
+}): OccupationFamily | null {
   const role = (opts.targetRole ?? "").trim();
   const skills = (opts.skills ?? []).join(" ");
-  if (!role && !skills) return null;
+  const trackKey = normalizeTrack(opts.industryTrack);
+  const trackFamily = trackKey ? TRACK_FAMILY[trackKey] : undefined;
+  // Industry track from settings is the product signal: it decides the job strip.
+  if (trackFamily && trackKey !== "other") return trackFamily;
+  if (!role && !skills) return trackFamily === "other" ? "other" : null;
   const family = classifyOccupation(`${role} ${skills}`);
   return family === "other" && !role ? null : family;
 }

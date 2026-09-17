@@ -99,10 +99,11 @@ export function Features() {
                 </button>
                 <button
                   id="feature-btn-earner"
-                  onClick={() => navigate("/signup?role=earner")}
-                  className="text-gray-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  type="button"
+                  disabled
+                  className="text-gray-400 inline-flex items-center gap-1 cursor-not-allowed"
                 >
-                  Apply as Earner <ArrowRight className="w-3.5 h-3.5" />
+                  Apply as Earner · Coming soon
                 </button>
               </div>
             </div>
@@ -141,10 +142,11 @@ export function Features() {
             <div className="pt-6 mt-6 border-t border-white/10">
               <button
                 id="feature-btn-lawyer"
-                onClick={() => navigate("/for-lawyers")}
-                className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+                type="button"
+                disabled
+                className="text-xs font-semibold text-emerald-300/70 inline-flex items-center gap-1.5 cursor-not-allowed"
               >
-                Join Legal Directory <ArrowRight className="w-3.5 h-3.5" />
+                Legal directory · Coming soon
               </button>
             </div>
           </div>

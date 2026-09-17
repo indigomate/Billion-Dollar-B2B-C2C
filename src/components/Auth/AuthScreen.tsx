@@ -13,6 +13,7 @@ import { enforceRateLimit } from "../../lib/rateLimiter";
 import { getApiUrl } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
 import { AuthLayout } from "./AuthLayout";
+import { publicSignupRole } from "../../config/launch";
 import {
   AUTH_PROFILE_TIMEOUT_MS,
   destinationForUid,
@@ -23,10 +24,6 @@ import {
   withTimeout,
   type AuthMode,
 } from "../../lib/auth-flow";
-// Google sign-in — restore later:
-// import { GoogleMark } from "./GoogleMark";
-// import { consumeGoogleRedirect, signInWithGoogle } from "../../lib/auth-google";
-// import { prefersRedirectAuth } from "../../lib/auth-flow";
 
 function persistPathwayPrefs(search: string) {
   const params = new URLSearchParams(search);
@@ -50,9 +47,8 @@ function persistPathwayPrefs(search: string) {
   }
 }
 
-function pickedRole(search: string): "seeker" | "earner" | "legal_partner" | undefined {
-  const roleParam = new URLSearchParams(search).get("role");
-  return roleParam === "seeker" || roleParam === "earner" || roleParam === "legal_partner" ? roleParam : undefined;
+function pickedRole(search: string) {
+  return publicSignupRole(new URLSearchParams(search).get("role")) ?? undefined;
 }
 
 function carrySearch(from: string): URLSearchParams {
@@ -76,7 +72,6 @@ export function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [showResetForm, setShowResetForm] = useState(false);
-  // const [finishingGoogle, setFinishingGoogle] = useState(false);
 
   useEffect(() => {
     persistPathwayPrefs(location.search);
@@ -87,7 +82,6 @@ export function AuthScreen() {
   useEffect(() => {
     if (!isReady || !user || isProcessing) return;
     const dest = destinationForUid(user.uid, profile);
-    // A signed-in user arriving via a role CTA (/signup?role=earner) keeps that role into onboarding.
     const role = dest.role ?? pickedRole(location.search);
     navigate(postAuthPath({ ...dest, role }, carrySearch(location.search)));
   }, [isReady, user, profile, location.search, isProcessing]);
@@ -145,16 +139,11 @@ export function AuthScreen() {
     // Returning user without a confirmed profile stays on login until useAuth syncs.
   };
 
-  // Google sign-in redirect return — restore later with consumeGoogleRedirect.
-  // useEffect(() => { ... }, []);
-
   const setMode = (next: AuthMode) => {
     setErrorMessage("");
     const search = location.search;
     navigate(next === "register" ? `/signup${search}` : `/login${search}`);
   };
-
-  // const handleGoogle = async () => { ... restore Google sign-in later };
 
   const handleForgotPassword = async () => {
     if (!email) {
@@ -235,7 +224,7 @@ export function AuthScreen() {
     ? "We’ll email you a link to choose a new password."
     : mode === "login"
       ? "Sign in to continue your corridor journey."
-      : "Takes a few seconds. You pick your role next.";
+      : "Takes a few seconds. Then tell us your corridor."
 
   const busy = isProcessing;
 
@@ -251,8 +240,6 @@ export function AuthScreen() {
 
   return (
     <AuthLayout title={title} subtitle={subtitle}>
-      {/* Google sign-in overlay — restore later: Finishing Google sign-in… */}
-
       {!showResetForm ? (
         <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-bold text-gray-600 mb-4">
           <button
@@ -412,8 +399,6 @@ export function AuthScreen() {
           </button>
         </form>
       )}
-
-      {/* Google sign-in — restore later: "or" divider + Continue / Sign up with Google button */}
     </AuthLayout>
   );
 }

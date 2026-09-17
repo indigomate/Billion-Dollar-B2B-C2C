@@ -25,17 +25,14 @@ export function friendlyAuthError(err: unknown): string {
       return "Password must be at least 6 characters.";
     case "auth/too-many-requests":
       return "Too many attempts. Wait a minute and try again.";
+    case "auth/operation-not-allowed":
+      return "This sign-in method is not available. Use your email and password.";
     case "auth/popup-closed-by-user":
     case "auth/cancelled-popup-request":
-      return "Google sign-in was cancelled.";
     case "auth/popup-blocked":
-      return "Your browser blocked the Google window. Try again, or use Continue with Google on this page.";
-    case "auth/operation-not-allowed":
-      return "This sign-in method is disabled. Contact support.";
     case "auth/unauthorized-domain":
-      return "This domain is not authorized for Google sign-in.";
     case "auth/account-exists-with-different-credential":
-      return "An account already exists with this email. Sign in with email and password, then link Google.";
+      return "This sign-in method is not available. Use your email and password.";
     default: {
       const message =
         err instanceof Error ? err.message : typeof err === "object" && err && "message" in err

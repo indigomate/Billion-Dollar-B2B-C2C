@@ -12,6 +12,7 @@ export type SeekerJobProfile = {
   skills?: string[];
   visaRoute?: string;
   remotePreference?: string;
+  industryTrack?: string;
 };
 
 export type JobIntelligenceResult = {
@@ -232,11 +233,18 @@ export function profileFromOnboarding(onboarding: Record<string, unknown> | null
     skills,
     visaRoute: String(onboarding.visa_route ?? onboarding.visaRoute ?? ""),
     remotePreference: String(onboarding.remote_preference ?? onboarding.remotePreference ?? "any"),
+    industryTrack: String(
+      onboarding.industry_track ?? onboarding.industryTrack ?? onboarding.track ?? ""
+    ),
   };
 }
 
 export function seekerOccupationFamily(profile: SeekerJobProfile): OccupationFamily | null {
-  return classifySeekerProfile({ targetRole: profile.targetRole, skills: profile.skills });
+  return classifySeekerProfile({
+    targetRole: profile.targetRole,
+    skills: profile.skills,
+    industryTrack: profile.industryTrack,
+  });
 }
 
 /** Empty means “no qualification signal — show a mixed feed”. */

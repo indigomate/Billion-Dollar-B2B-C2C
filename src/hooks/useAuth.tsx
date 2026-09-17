@@ -253,9 +253,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (saved) {
         setProfile(saved);
         localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(saved));
+        return;
       }
+      throw new Error("Could not save profile");
     } catch (err) {
       console.error("Failed to update profile in database:", err);
+      if (profile) {
+        setProfile(profile);
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+      }
+      throw err;
     }
   };
 

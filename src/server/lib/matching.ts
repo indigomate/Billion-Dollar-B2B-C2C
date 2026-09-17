@@ -48,7 +48,12 @@ function seekerSignals(profile: NonNullable<Awaited<ReturnType<typeof getProfile
   const destination = asString(
     onboarding?.destinationCountry || onboarding?.destination_country || onboarding?.country || ""
   );
-  const industry = asString(onboarding?.industry || onboarding?.industryTrack || onboarding?.track);
+  const industry = asString(
+    onboarding?.industry_track ||
+      onboarding?.industryTrack ||
+      onboarding?.industry ||
+      onboarding?.track
+  );
   const company = asString(profile.currentCompany || targetCompany);
   const route = seekerRouteFromOnboarding(onboarding);
 
