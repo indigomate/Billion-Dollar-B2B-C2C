@@ -49,7 +49,7 @@ that code cannot make.
 6. **Firebase Auth**: `hidijobs.com` and `www.hidijobs.com` in authorised
    domains. Paste HIDI templates from `src/lib/hidi-email.ts` (see
    `docs/FIREBASE_AUTH_EMAILS.md`): sender **HIDI**, from
-   `noreply@hidijobs.com`, reply-to `support@hidijobs.com`, action URL
+   `donotreply@hidijobs.com`, reply-to `support@hidijobs.com`, action URL
    `https://hidijobs.com/auth/action`, custom SMTP via SendGrid/Postmark.
 7. **GitHub repository secrets**: `CRON_SECRET` (for the daily job sync
    workflow). The keep-warm workflow needs none.

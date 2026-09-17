@@ -1,9 +1,23 @@
 /** Shared HIDI transactional email chrome. Used by the API and Firebase Auth templates. */
 
 export const HIDI_EMAIL_FROM_NAME = "HIDI";
-export const HIDI_EMAIL_FROM = "noreply@hidijobs.com";
+/** Product sender. Repo used noreply@hidijobs.com; SendGrid/Firebase used donotreply@. */
+export const HIDI_EMAIL_FROM = "donotreply@hidijobs.com";
 export const HIDI_EMAIL_REPLY_TO = "support@hidijobs.com";
 export const HIDI_AUTH_ACTION_PATH = "/auth/action";
+
+const LEGACY_FROM_ALIASES = new Set([
+  "noreply@hidijobs.com",
+  "noreply@hidi.marketplace",
+  "noreply@hidi-career-market.firebaseapp.com",
+]);
+
+/** Prefer donotreply@ even when Render still has the old noreply FROM_EMAIL. */
+export function resolveTransactionalFromEmail(envFrom = process.env.FROM_EMAIL): string {
+  const raw = (envFrom || "").trim();
+  if (!raw || LEGACY_FROM_ALIASES.has(raw.toLowerCase())) return HIDI_EMAIL_FROM;
+  return raw;
+}
 
 export function publicAppOrigin(): string {
   const fromEnv =
@@ -27,13 +41,21 @@ export function rewriteFirebaseActionLink(generatedLink: string, origin = public
   return dest.toString();
 }
 
+/** SendGrid must not wrap these — branded urlNNNN.hidijobs.com has no valid SSL cert. */
+export function hidiEmailAnchor(href: string, label: string, style: string): string {
+  return `<a clicktracking="off" href="${href}" style="${style}">${label}</a>`;
+}
+
 export function wrapHidiEmailHtml(opts: {
   innerHtml: string;
   cta?: { href: string; label: string };
 }): string {
+  const buttonStyle =
+    "display:inline-block;background:#107A65;color:#ffffff;font-family:Inter,Segoe UI,Arial,sans-serif;font-weight:700;font-size:13px;letter-spacing:0.02em;text-decoration:none;padding:12px 18px;border-radius:12px;";
   const cta = opts.cta
     ? `<tr><td style="padding:4px 24px 20px;">
-        <a href="${opts.cta.href}" style="display:inline-block;background:#107A65;color:#ffffff;font-family:Inter,Segoe UI,Arial,sans-serif;font-weight:700;font-size:13px;letter-spacing:0.02em;text-decoration:none;padding:12px 18px;border-radius:12px;">${opts.cta.label}</a>
+        ${hidiEmailAnchor(opts.cta.href, opts.cta.label, buttonStyle)}
+        <div style="margin-top:12px;font-size:11px;line-height:1.5;color:#64748b;word-break:break-all;">${opts.cta.href}</div>
       </td></tr>`
     : "";
 
@@ -51,8 +73,12 @@ export function wrapHidiEmailHtml(opts: {
         </td></tr>
         ${cta}
         <tr><td style="padding:0 24px 24px;font-size:12px;color:#64748b;">
-          If the button does not work, copy this link into your browser.<br/>
-          <a href="https://hidijobs.com" style="color:#107A65;font-weight:700;text-decoration:none;">Open HIDI →</a>
+          If the button does not work, copy the URL above into your browser.<br/>
+          ${hidiEmailAnchor(
+            "https://hidijobs.com",
+            "Open HIDI →",
+            "color:#107A65;font-weight:700;text-decoration:none;"
+          )}
         </td></tr>
       </table>
       <p style="max-width:560px;margin:16px 0 0;font-size:11px;line-height:1.5;color:#94a3b8;">

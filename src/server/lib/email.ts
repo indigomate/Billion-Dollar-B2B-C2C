@@ -1,4 +1,9 @@
-import { HIDI_EMAIL_FROM, HIDI_EMAIL_FROM_NAME, HIDI_EMAIL_REPLY_TO, wrapHidiEmailHtml } from "../../lib/hidi-email";
+import {
+  HIDI_EMAIL_FROM_NAME,
+  HIDI_EMAIL_REPLY_TO,
+  resolveTransactionalFromEmail,
+  wrapHidiEmailHtml,
+} from "../../lib/hidi-email";
 
 export interface AutomatedEmailLog {
   id: string;
@@ -15,6 +20,12 @@ export interface AutomatedEmailLog {
 
 export const automatedEmailLogs: AutomatedEmailLog[] = [];
 
+/** Auth links must stay on hidijobs.com. SendGrid branded click-tracking (urlNNNN.hidijobs.com) has no SSL cert. */
+export const SENDGRID_TRANSACTIONAL_TRACKING = {
+  click_tracking: { enable: false, enable_text: false },
+  open_tracking: { enable: false },
+};
+
 export async function dispatchTransactionalEmail(opts: {
   to: string;
   subject: string;
@@ -23,7 +34,7 @@ export async function dispatchTransactionalEmail(opts: {
   fullName?: string;
   type?: string;
 }): Promise<AutomatedEmailLog & { error?: string }> {
-  const fromEmail = process.env.FROM_EMAIL || HIDI_EMAIL_FROM;
+  const fromEmail = resolveTransactionalFromEmail();
   const fromName = process.env.FROM_NAME || HIDI_EMAIL_FROM_NAME;
   let provider = "none";
   let status: AutomatedEmailLog["status"] = "logged_only";
@@ -59,6 +70,7 @@ export async function dispatchTransactionalEmail(opts: {
             { type: "text/plain", value: opts.body },
             { type: "text/html", value: htmlBody },
           ],
+          tracking_settings: SENDGRID_TRANSACTIONAL_TRACKING,
         }),
       });
       if (!res.ok) {
