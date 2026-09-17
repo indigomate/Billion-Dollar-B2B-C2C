@@ -5,6 +5,7 @@ import { navigate } from "../App";
 import BlurText from "./ui/BlurText";
 import DotField from "./ui/DotField";
 import { useAuth } from "../hooks/useAuth";
+import { EARNER_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from "../config/launch";
 import { CountryFlag } from "./ui/CountryFlag";
 import { HidiLogo } from "./ui/HidiLogo";
 
@@ -184,17 +185,17 @@ export function Hero() {
                 <h3 className="text-base font-semibold text-gray-900 font-display inline-flex items-center gap-2">
                   {earnerWorkspaceOpen ? "Enter Earner Workspace" : "Earners"}
                   {!earnerWorkspaceOpen ? (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-900 text-white">Coming soon</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-900 text-white">{SIGNUP_LOCK_BADGE}</span>
                   ) : null}
                 </h3>
                 <p className="text-xs text-gray-500 font-normal mt-1 mb-4 leading-relaxed">
                   {earnerWorkspaceOpen
                     ? "Manage your contributor badge, review application blueprints, and process referrals."
-                    : "We are onboarding seekers first. Existing earners can still sign in to their workspace."}
+                    : EARNER_SIGNUP_LOCK_COPY}
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-[#107A65]">
-                {earnerWorkspaceOpen ? "Go to Dashboard" : "Not open for new sign-ups yet"}
+                {earnerWorkspaceOpen ? "Go to Dashboard" : SIGNUP_LOCK_BADGE}
                 {earnerWorkspaceOpen ? <ArrowRight className="w-3.5 h-3.5" /> : null}
               </div>
             </div>

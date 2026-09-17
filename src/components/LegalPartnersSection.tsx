@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Scale, ShieldCheck, CheckCircle2, ArrowRight, Building, Lock } from 'lucide-react';
 import { navigate } from '../App';
 import { LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
+import { SIGNUP_LOCK_BADGE } from '../config/launch';
 
 const SAMPLE_LAWYER_PARTNERS = [
   {
@@ -107,7 +108,7 @@ export function LegalPartnersSection() {
                 disabled
                 className="w-full py-2 bg-gray-50 text-gray-400 border border-gray-200 font-semibold rounded-lg text-xs cursor-not-allowed flex items-center justify-center gap-1.5"
               >
-                <span>Directory signup · Coming soon</span>
+                <span>Directory signup · {SIGNUP_LOCK_BADGE}</span>
               </button>
             </div>
           ))}

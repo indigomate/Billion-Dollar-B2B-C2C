@@ -14,6 +14,7 @@ import {
 import { motion } from "motion/react";
 import { navigate } from "../App";
 import { EARNER_PAYOUT } from "../config/pricing";
+import { SIGNUP_LOCK_BADGE } from "../config/launch";
 
 export function Features() {
   const pipelineStages = [
@@ -103,7 +104,7 @@ export function Features() {
                   disabled
                   className="text-gray-400 inline-flex items-center gap-1 cursor-not-allowed"
                 >
-                  Apply as Earner · Coming soon
+                  Apply as Earner · {SIGNUP_LOCK_BADGE}
                 </button>
               </div>
             </div>
@@ -146,7 +147,7 @@ export function Features() {
                 disabled
                 className="text-xs font-semibold text-emerald-300/70 inline-flex items-center gap-1.5 cursor-not-allowed"
               >
-                Legal directory · Coming soon
+                Legal directory · {SIGNUP_LOCK_BADGE}
               </button>
             </div>
           </div>

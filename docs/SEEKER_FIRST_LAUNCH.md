@@ -1,11 +1,11 @@
 # Seeker-first launch
 
-Public product is **seekers only**. Earners and legal partners stay in the app for people who already have those accounts; new visitors cannot sign up as either.
+Public product is **seekers only**. The earner and legal sides are **not deleted** — they stay in the app, **temporarily locked** for public signup until HIDI onboards those people itself. Existing logged-in earners and legal partners keep their dashboards.
 
 ## Goals
 
 1. Sign in and sign up are email + password. Google is gone from the whole auth flow. Users type their own details (name, corridor, industry, target role) during onboarding and settings.
-2. Earner and legal public onboarding is **Coming soon**. Existing logged-in earners and legal partners keep their dashboards.
+2. Earner and legal public onboarding is **Temporarily locked** until HIDI onboards those people. Existing logged-in earners and legal partners keep their dashboards. The desks, routes, and `/for-lawyers` page stay.
 3. The seeker loop works: onboarding → home → jobs/blueprints on their route. Changing settings (especially origin, destination, **industry track**, target role, skills) updates the homepage corridor bar, copy, and job feed.
 4. Admin Users groups people by role and lets ops filter by signup date so they can see how many they have.
 
@@ -17,9 +17,9 @@ Public product is **seekers only**. Earners and legal partners stay in the app f
 
 ## Onboarding and marketing
 
-- Role picker: Job Seeker is the only live path. Earner and Licensed Lawyer cards show **Coming soon** and do not start those flows.
+- Role picker: Job Seeker is the only live path. Earner and Licensed Lawyer cards show **Temporarily locked** and do not start those flows.
 - Exception: if the signed-in profile is already `earner` or `legal_partner` and still in first-time onboarding, they finish the matching step (so current earners are not locked out).
-- Hero, Features, Pricing, For Lawyers, legal directory CTAs that used to open `/signup?role=earner|legal_partner` become Coming soon, except a logged-in earner still goes to `/dashboard`.
+- Hero, Features, Pricing, For Lawyers, legal directory CTAs that used to open `/signup?role=earner|legal_partner` become Temporarily locked, except a logged-in earner still goes to `/dashboard`.
 
 ## Settings → homepage
 
