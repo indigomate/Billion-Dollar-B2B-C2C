@@ -34,6 +34,7 @@ import { AuthScreen } from "./components/Auth/AuthScreen";
 
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
+import { isPublicSignupRole } from "./config/launch";
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -204,14 +205,14 @@ function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** /waitlist?role=earner → /signup?role=earner (sign-up is open; the waitlist no longer exists). */
+/** /waitlist → /signup (public signup is seekers only). */
 function WaitlistRedirect() {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
   const next = new URLSearchParams();
   const role = params.get("role");
   const email = params.get("email");
-  if (role === "seeker" || role === "earner" || role === "legal_partner") next.set("role", role);
+  if (isPublicSignupRole(role)) next.set("role", role);
   if (email) next.set("email", email);
   const qs = next.toString();
   return <Navigate to={qs ? `/signup?${qs}` : "/signup"} replace />;

@@ -15,7 +15,7 @@ describe("friendlyAuthError", () => {
   it("maps common Firebase codes to short copy", () => {
     assert.equal(friendlyAuthError({ code: "auth/invalid-credential" }), "Invalid email or password.");
     assert.equal(friendlyAuthError({ code: "auth/email-already-in-use" }).includes("already"), true);
-    assert.equal(friendlyAuthError({ code: "auth/popup-blocked" }).includes("blocked"), true);
+    assert.equal(friendlyAuthError({ code: "auth/popup-blocked" }).includes("email"), true);
   });
 
   it("falls back to a generic message", () => {

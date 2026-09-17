@@ -265,11 +265,11 @@ export function Pricing() {
                 </div>
                 <button
                   id="pricing-become-earner-btn"
-                  onClick={() => navigate('/signup?role=earner')}
-                  className="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                  type="button"
+                  disabled
+                  className="px-6 py-3 bg-white/10 text-white font-bold rounded-xl text-xs cursor-not-allowed flex items-center gap-2"
                 >
-                  Apply to Become an Earner
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Become an Earner · Coming soon
                 </button>
               </div>
             </div>

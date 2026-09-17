@@ -4,6 +4,9 @@ import { navigate } from '../../App';
 import { auth } from '../../lib/supabaseClient';
 import { getApiUrl, hidiFetch } from '../../lib/api-config';
 import { getBearerToken } from '../../lib/auth-token';
+import { useAuth } from '../../hooks/useAuth';
+import { isPublicSignupRole } from '../../config/launch';
+import { mergeSeekerOnboarding } from '../../lib/onboarding-blob';
 import { 
   ChevronRight, 
   X,
@@ -59,13 +62,14 @@ function isOnboardingRole(value: unknown): value is OnboardingRole {
   return value === 'seeker' || value === 'earner' || value === 'legal_partner';
 }
 
-/** Role comes from ?role= (sign-up CTA), else the role picked earlier in this session (survives reloads and redirects that drop the query). */
-function readInitialRole(search: string): OnboardingRole | null {
+/** Role comes from an existing earner/legal account, else public signup is seeker-only. */
+function readInitialRole(search: string, existingRole?: string | null): OnboardingRole | null {
+  if (existingRole === 'earner' || existingRole === 'legal_partner') return existingRole;
   const fromQuery = new URLSearchParams(search).get('role');
-  if (isOnboardingRole(fromQuery)) return fromQuery;
+  if (isPublicSignupRole(fromQuery)) return fromQuery;
   try {
     const stored = sessionStorage.getItem(ROLE_SESSION_KEY);
-    if (isOnboardingRole(stored)) return stored;
+    if (isPublicSignupRole(stored)) return stored;
   } catch {
     /* sessionStorage unavailable */
   }
@@ -117,51 +121,40 @@ const RoleSelectView = ({
               <div>
                 <h3 className="text-sm font-bold text-[#0F2934]">Job Seeker</h3>
                 <p className="text-xs text-gray-500 mt-0.5 leading-snug">
-                  Copy proven blueprints and match with earners and licensed lawyers.
+                  Pick your corridor, see live jobs, and unlock verified blueprints.
                 </p>
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                triggerToast("🟢 Role selected: Corridor Earner & Mentor");
-                onAuthComplete('earner');
-              }}
-              className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-gray-100 hover:border-[#0F2934] hover:bg-gray-50 transition-all flex items-start gap-3 group cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+            <div className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-start gap-3 opacity-80">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 font-bold">
                 <Award className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner</h3>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">Coming soon</span>
+                </div>
                 <p className="text-xs text-gray-500 mt-0.5 leading-snug">
-                  Share your relocation path and earn advising candidates from home.
+                  We are onboarding seekers first. Existing earners can still sign in.
                 </p>
               </div>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                triggerToast("🟢 Role selected: Licensed Immigration Lawyer / Firm");
-                onAuthComplete('legal_partner');
-              }}
-              className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/40 hover:border-emerald-500 hover:bg-emerald-50 transition-all flex items-start gap-3 group cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform font-bold">
+            <div className="w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-start gap-3 opacity-80">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 text-[#0F2934] flex items-center justify-center shrink-0 font-bold">
                 <Scale className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-[#0F2934]">Licensed Lawyer</h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-600 text-white rounded uppercase">Bar Verified</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">Coming soon</span>
                 </div>
-                <p className="text-xs text-gray-600 mt-0.5 leading-snug">
-                  Receive pre-screened corridor inquiries on a flat-fee listing.
+                <p className="text-xs text-gray-500 mt-0.5 leading-snug">
+                  Legal partner listings will open after the seeker loop is live.
                 </p>
               </div>
-            </button>
+            </div>
           </div>
         </div>
       </motion.div>
@@ -597,7 +590,12 @@ const LawyerStep1 = ({ onNext, data }: StepProps) => {
 // --- MAIN CONTROLLER ---
 
 export function Onboarding() {
-  const [role, setRoleState] = useState<OnboardingRole | null>(() => readInitialRole(window.location.search));
+  const { profile } = useAuth();
+  const existingRole =
+    profile?.role === 'earner' || profile?.role === 'legal_partner' ? profile.role : null;
+  const [role, setRoleState] = useState<OnboardingRole | null>(() =>
+    readInitialRole(window.location.search, existingRole)
+  );
   const setRole = (next: OnboardingRole | null) => {
     setRoleState(next);
     try {
@@ -607,6 +605,10 @@ export function Onboarding() {
       /* sessionStorage unavailable */
     }
   };
+
+  useEffect(() => {
+    if (existingRole) setRole(existingRole);
+  }, [existingRole]);
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<any>(() => {
     try {
@@ -640,7 +642,10 @@ export function Onboarding() {
   const triggerToast = (msg: string) => setToastMsg(msg);
 
   const handleNextStep = async (stepData: any) => {
-    const updated = { ...formData, ...stepData };
+    const updated =
+      (role || 'seeker') === 'seeker'
+        ? mergeSeekerOnboarding(formData, stepData)
+        : { ...formData, ...stepData };
     setFormData(updated);
 
     const uid = authUid || auth.currentUser?.uid || '';
@@ -719,7 +724,7 @@ export function Onboarding() {
       </div>
 
       <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-gray-100 p-5 sm:p-8">
-        {step === 1 ? (
+        {step === 1 && !existingRole ? (
           <button
             type="button"
             onClick={() => setRole(null)}

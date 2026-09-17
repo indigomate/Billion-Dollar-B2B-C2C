@@ -35,4 +35,17 @@ describe("occupation families", () => {
     );
     assert.equal(jobFitsSeekerFamilies(classifyJobListing({ title: "ICU Nurse" }), allowed), true);
   });
+
+  it("lets industry track from settings win over a mismatched job title", () => {
+    const family = classifySeekerProfile({
+      targetRole: "Software Engineer",
+      industryTrack: "healthcare",
+    });
+    assert.equal(family, "healthcare");
+    const allowed = feedFamiliesFor(family);
+    assert.equal(
+      jobFitsSeekerFamilies(classifyJobListing({ title: "Staff Nurse", tags: ["nhs"] }), allowed),
+      true
+    );
+  });
 });

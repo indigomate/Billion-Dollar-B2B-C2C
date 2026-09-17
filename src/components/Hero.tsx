@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, ShieldCheck, Scale, Compass, Award } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import React, { useState } from "react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
@@ -7,7 +7,6 @@ import DotField from "./ui/DotField";
 import { useAuth } from "../hooks/useAuth";
 import { CountryFlag } from "./ui/CountryFlag";
 import { HidiLogo } from "./ui/HidiLogo";
-import { EARNER_PAYOUT } from "../config/pricing";
 
 export function Hero() {
   const { user, profile } = useAuth();
@@ -15,6 +14,7 @@ export function Hero() {
 
   const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
   const dashboardLink = hasCompletedOnboarding ? '/dashboard' : '/onboarding';
+  const earnerWorkspaceOpen = Boolean(user && profile?.role === "earner");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,27 +169,33 @@ export function Hero() {
             <div 
               id="hero-earner-cta-btn"
               onClick={() => {
-                if (user) {
-                  navigate(dashboardLink);
-                } else {
-                  navigate("/signup?role=earner");
-                }
+                if (earnerWorkspaceOpen) navigate(dashboardLink);
               }}
-              className="group bg-white border border-gray-200 hover:border-[#107A65] p-6 rounded-2xl text-left cursor-pointer transition-all hover:shadow-md flex flex-col justify-between hover:-translate-y-0.5 duration-300"
+              className={`group bg-white border border-gray-200 p-6 rounded-2xl text-left transition-all flex flex-col justify-between ${
+                earnerWorkspaceOpen
+                  ? "cursor-pointer hover:border-[#107A65] hover:shadow-md hover:-translate-y-0.5 duration-300"
+                  : "cursor-default"
+              }`}
             >
               <div>
-                <div className="w-9 h-9 rounded-xl bg-[#107A65]/10 flex items-center justify-center text-[#107A65] mb-4 group-hover:scale-105 transition-transform duration-300">
+                <div className="w-9 h-9 rounded-xl bg-[#107A65]/10 flex items-center justify-center text-[#107A65] mb-4">
                   <svg className="w-4 h-4 text-[#107A65]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                 </div>
-                <h3 className="text-base font-semibold text-gray-900 font-display">
-                  {user ? "Enter Earner Workspace" : "Start as an Earner"}
+                <h3 className="text-base font-semibold text-gray-900 font-display inline-flex items-center gap-2">
+                  {earnerWorkspaceOpen ? "Enter Earner Workspace" : "Earners"}
+                  {!earnerWorkspaceOpen ? (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-900 text-white">Coming soon</span>
+                  ) : null}
                 </h3>
                 <p className="text-xs text-gray-500 font-normal mt-1 mb-4 leading-relaxed">
-                  {user ? "Manage your contributor badge, review application blueprints, and process referrals." : `Monetize your career success — keep ${EARNER_PAYOUT.tier1Bps / 100}% of your first ${EARNER_PAYOUT.tier1Through} transactions each month.`}
+                  {earnerWorkspaceOpen
+                    ? "Manage your contributor badge, review application blueprints, and process referrals."
+                    : "We are onboarding seekers first. Existing earners can still sign in to their workspace."}
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-xs font-bold text-[#107A65] group-hover:translate-x-1 transition-transform duration-300">
-                {user ? "Go to Dashboard" : "Apply as an earner"} <ArrowRight className="w-3.5 h-3.5" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#107A65]">
+                {earnerWorkspaceOpen ? "Go to Dashboard" : "Not open for new sign-ups yet"}
+                {earnerWorkspaceOpen ? <ArrowRight className="w-3.5 h-3.5" /> : null}
               </div>
             </div>
           </motion.div>

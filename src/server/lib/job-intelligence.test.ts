@@ -8,6 +8,7 @@ import {
   matchesCorridorKeyword,
   seekerFeedFamilies,
   scoreJobForSeeker,
+  profileFromOnboarding,
   type SeekerJobProfile,
 } from "./job-intelligence";
 
@@ -100,5 +101,18 @@ describe("seeker feed families", () => {
     const families = seekerFeedFamilies(ugandaToUs);
     assert.ok(families.includes("software"));
     assert.equal(families.includes("education"), false);
+  });
+
+  it("reads industry_track from the settings blob", () => {
+    const profile = profileFromOnboarding({
+      origin_country: "Mozambique",
+      destination_country: "Sweden",
+      industry_track: "healthcare",
+      target_role: "Nurse",
+    });
+    assert.equal(profile.industryTrack, "healthcare");
+    const families = seekerFeedFamilies(profile);
+    assert.ok(families.includes("healthcare") || families.includes("nursing"));
+    assert.equal(families.includes("software"), false);
   });
 });

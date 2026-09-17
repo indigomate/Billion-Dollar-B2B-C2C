@@ -93,8 +93,6 @@ export interface User {
   providerData: any[];
 }
 
-export const googleProvider = new fbGoogleAuthProvider();
-
 // Custom types/enums for compatibility
 export enum OperationType {
   CREATE = 'create',

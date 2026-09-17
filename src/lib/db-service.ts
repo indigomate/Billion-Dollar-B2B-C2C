@@ -1400,6 +1400,13 @@ export interface AdminOverviewStats {
   open_engagements: number;
   revenue_7d: number;
   revenue_30d: number;
+  users_total: number;
+  users_seekers: number;
+  users_earners: number;
+  users_legal: number;
+  users_today: number;
+  users_7d: number;
+  users_30d: number;
   recent_sales: {
     id: string;
     amount: number;
@@ -1562,15 +1569,48 @@ export interface AdminUserRow {
   unlocked_count: number;
   wallet_balance_cents: number;
   created_at?: string | Date | null;
+  is_first_time_onboarding?: boolean;
+  origin_country?: string | null;
+  destination_country?: string | null;
+  industry_track?: string | null;
 }
 
-export async function fetchAdminUsers(q = ''): Promise<AdminUserRow[]> {
-  const res = await hidiFetch(getApiUrl(`/api/admin/users?q=${encodeURIComponent(q)}`), {
+export interface AdminUserList {
+  users: AdminUserRow[];
+  total: number;
+  counts: { all: number; seeker: number; earner: number; legal_partner: number };
+  recent: { today: number; d7: number; d30: number };
+  limit: number;
+  offset: number;
+}
+
+export async function fetchAdminUsers(opts: {
+  q?: string;
+  role?: string;
+  from?: string;
+  to?: string;
+  onboarded?: string;
+} = {}): Promise<AdminUserList> {
+  const sp = new URLSearchParams();
+  if (opts.q) sp.set("q", opts.q);
+  if (opts.role) sp.set("role", opts.role);
+  if (opts.from) sp.set("from", opts.from);
+  if (opts.to) sp.set("to", opts.to);
+  if (opts.onboarded) sp.set("onboarded", opts.onboarded);
+  const qs = sp.toString();
+  const res = await hidiFetch(getApiUrl(`/api/admin/users${qs ? `?${qs}` : ""}`), {
     headers: await requireAuthHeaders(false),
   });
-  if (!res.ok) throw new Error('Failed to search users');
+  if (!res.ok) throw new Error("Failed to search users");
   const data = await res.json();
-  return data.users || [];
+  return {
+    users: data.users || [],
+    total: Number(data.total || 0),
+    counts: data.counts || { all: 0, seeker: 0, earner: 0, legal_partner: 0 },
+    recent: data.recent || { today: 0, d7: 0, d30: 0 },
+    limit: Number(data.limit || 50),
+    offset: Number(data.offset || 0),
+  };
 }
 
 export interface AdminEngagementRow {

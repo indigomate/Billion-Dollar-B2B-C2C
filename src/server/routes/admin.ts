@@ -7,7 +7,6 @@ import {
   searchAdminUsers,
   listAdminEngagements,
   listAllPayoutsHistory,
-  listEntitlementBlueprintIds,
   listEntitlementsDetailed,
   listBlueprintsForReview,
   logAdminAction,
@@ -16,8 +15,7 @@ import {
   getProfileById,
 } from "../lib/data-plane";
 import { db } from "../../db/index";
-import { walletLedger } from "../../db/schema";
-import { eq, desc, sql } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { legacyStatusForPlan, parseCheckoutPlanId } from "../../lib/subscription-plan";
 import { setCoreEarnerFlags } from "../lib/payout-ledger";
 import { EARNER_PAYOUT } from "../../config/pricing";
@@ -85,31 +83,16 @@ router.patch("/subscriptions/:userId", requireAdmin, async (req: AuthenticatedRe
 
 router.get("/users", requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const q = String(req.query.q || "");
-    const rows = await searchAdminUsers(q);
-    const users = await Promise.all(
-      rows.map(async (p) => {
-        const entitlements = await listEntitlementBlueprintIds(p.id);
-        const [wallet] = await db
-          .select({ balance: sql<number>`coalesce(sum(case when ${walletLedger.entryType} = 'credit' then ${walletLedger.amountCents} else -${walletLedger.amountCents} end), 0)` })
-          .from(walletLedger)
-          .where(eq(walletLedger.seekerId, p.id));
-        return {
-          id: p.id,
-          email: p.email,
-          full_name: p.fullName,
-          account_type: p.accountType,
-          subscription_status: p.subscriptionStatus,
-          subscription_plan: p.subscriptionPlan,
-          is_core_earner: Boolean(p.isCoreEarner),
-          monthly_guarantee_amount_cents: p.monthlyGuaranteeAmountCents ?? null,
-          unlocked_count: entitlements.length,
-          wallet_balance_cents: Number(wallet?.balance || 0),
-          created_at: p.createdAt,
-        };
-      })
-    );
-    res.json({ users });
+    const result = await searchAdminUsers({
+      q: String(req.query.q || ""),
+      role: String(req.query.role || "all"),
+      from: String(req.query.from || ""),
+      to: String(req.query.to || ""),
+      onboarded: String(req.query.onboarded || "all"),
+      limit: parseInt(String(req.query.limit || "50"), 10) || 50,
+      offset: parseInt(String(req.query.offset || "0"), 10) || 0,
+    });
+    res.json(result);
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : "Failed to search users" });
   }
