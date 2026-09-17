@@ -32,10 +32,16 @@ import { BlogArticle } from "./components/seo/BlogArticle";
 import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
 import { AuthActionScreen } from "./components/Auth/AuthActionScreen";
+import { ConfirmEmailScreen } from "./components/Auth/ConfirmEmailScreen";
 
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
 import { isPublicSignupRole } from "./config/launch";
+import {
+  destinationAfterAuth,
+  needsEmailConfirmation,
+  postAuthPath,
+} from "./lib/auth-flow";
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -92,8 +98,7 @@ function LandingPage() {
   const path = location.pathname.replace(/\/$/, "");
 
   if (isReady && user && (path === "" || path === "/")) {
-    const destination = profile && profile.isFirstTimeOnboarding === false ? "/dashboard" : "/onboarding";
-    return <Navigate to={destination} replace />;
+    return <Navigate to={postAuthPath(destinationAfterAuth(user, profile))} replace />;
   }
 
   const searchParams = new URLSearchParams(location.search);
@@ -155,6 +160,10 @@ function ProtectedDashboardGuard({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (needsEmailConfirmation(user, profile)) {
+    return <Navigate to="/confirm-email" replace />;
+  }
+
   if (profile && profile.isFirstTimeOnboarding !== false) {
     return <Navigate to="/onboarding" replace />;
   }
@@ -177,6 +186,10 @@ function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (needsEmailConfirmation(user, profile)) {
+    return <Navigate to="/confirm-email" replace />;
   }
 
   if (profile && profile.isFirstTimeOnboarding === false) {
@@ -269,6 +282,7 @@ export default function App() {
         <Route path="/pricing" element={<LandingPage />} />
         <Route path="/login" element={<AuthScreen />} />
         <Route path="/signup" element={<AuthScreen />} />
+        <Route path="/confirm-email" element={<ConfirmEmailScreen />} />
         <Route path="/auth/action" element={<AuthActionScreen />} />
         <Route path="/auth" element={<Navigate to="/login" replace />} />
         <Route path="/blueprints" element={<BlueprintsHub />} />

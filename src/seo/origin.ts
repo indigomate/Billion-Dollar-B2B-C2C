@@ -34,6 +34,7 @@ export const PRIVATE_PATH_PREFIXES = [
   "/admin",
   "/login",
   "/signup",
+  "/confirm-email",
   "/auth",
 ] as const;
 

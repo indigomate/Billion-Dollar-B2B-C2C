@@ -4,12 +4,18 @@ import { authActionCopy, isAuthActionMode, parseAuthActionSearch } from "./auth-
 
 describe("parseAuthActionSearch", () => {
   it("reads Firebase oob links", () => {
-    const parsed = parseAuthActionSearch(
+    const reset = parseAuthActionSearch(
       "?mode=resetPassword&oobCode=TOKEN&continueUrl=https://hidijobs.com/login"
     );
-    assert.equal(parsed.mode, "resetPassword");
-    assert.equal(parsed.oobCode, "TOKEN");
-    assert.equal(parsed.continuePath, "/login");
+    assert.equal(reset.mode, "resetPassword");
+    assert.equal(reset.oobCode, "TOKEN");
+    assert.equal(reset.continuePath, "/login");
+
+    const verify = parseAuthActionSearch(
+      "?mode=verifyEmail&oobCode=TOKEN&continueUrl=https://hidijobs.com/confirm-email"
+    );
+    assert.equal(verify.mode, "verifyEmail");
+    assert.equal(verify.continuePath, "/confirm-email");
   });
 
   it("rejects unknown modes and off-site continue URLs", () => {

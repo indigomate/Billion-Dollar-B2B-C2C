@@ -686,8 +686,16 @@ export function Onboarding() {
           throw new Error(typeof data.error === 'string' ? data.error : 'Could not save profile');
         }
       } catch (e) {
-        triggerToast('Could not save your profile. Check your connection and try again.');
+        const detail = e instanceof Error ? e.message : '';
+        triggerToast(
+          /confirm your email/i.test(detail)
+            ? 'Confirm your email before finishing setup.'
+            : 'Could not save your profile. Check your connection and try again.'
+        );
         console.warn('Profile API write warning:', e);
+        if (/confirm your email/i.test(detail)) {
+          navigate('/confirm-email');
+        }
         return;
       }
     }

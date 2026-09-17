@@ -13,6 +13,7 @@ Public product is **seekers only**. The earner and legal sides are **not deleted
 
 - Remove the Google sign-in/up entry points (`auth-google`, Google mark, leftover comments). Calendar/Meet/Drive OAuth for earners who already use those tools is unchanged.
 - Signup always creates a **seeker**. `?role=earner` and `?role=legal_partner` are ignored.
+- New accounts confirm email (`/confirm-email`) before onboarding. The API will not mark setup complete until Firebase `email_verified` is true.
 - Server `PATCH /me` will not elevate a seeker to earner or legal partner. Existing earners/legal can keep their `account_type`.
 
 ## Onboarding and marketing

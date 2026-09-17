@@ -146,7 +146,7 @@ export function mapSupabaseUser(user: any) {
     uid: user.uid || user.id,
     email: user.email || null,
     displayName: user.displayName || user.user_metadata?.full_name || null,
-    emailVerified: true,
+    emailVerified: Boolean(user.emailVerified),
     isAnonymous: false,
     tenantId: null,
     providerData: []
