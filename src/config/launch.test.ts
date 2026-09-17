@@ -36,10 +36,10 @@ describe("launch account types", () => {
   it("describes a temporary lock, not a deleted desk", () => {
     assert.equal(SIGNUP_LOCK_BADGE, "Temporarily locked");
     assert.match(EARNER_SIGNUP_LOCK_COPY, /temporarily locked/i);
-    assert.match(EARNER_SIGNUP_LOCK_COPY, /onboard earners ourselves/);
+    assert.match(EARNER_SIGNUP_LOCK_COPY, /onboards earners ourselves/);
     assert.match(EARNER_SIGNUP_LOCK_COPY, /keep their workspace/);
     assert.match(LEGAL_SIGNUP_LOCK_COPY, /temporarily locked/i);
-    assert.match(LEGAL_SIGNUP_LOCK_COPY, /onboard licensed partners ourselves/);
+    assert.match(LEGAL_SIGNUP_LOCK_COPY, /onboards licensed partners ourselves/);
     assert.match(LEGAL_SIGNUP_LOCK_COPY, /keep their desk/);
   });
 });
