@@ -99,6 +99,13 @@
       "when": 1754360000000,
       "tag": "0013_job_occupation_family",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1754370000000,
+      "tag": "0014_cv_tool",
+      "breakpoints": true
     }
   ]
 }
