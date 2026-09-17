@@ -2,7 +2,7 @@
 
 Firebase Console → Authentication → Templates cannot be updated from git.
 Use this page while looking at that screen. HIDI still sends password-reset
-and signup-confirm through `hidi-api` (SendGrid/Postmark, `donotreply@hidijobs.com`)
+and signup-confirm through `hidi-api` (SendGrid/Postmark, `noreply@hidijobs.com`)
 when those secrets are set. Console templates cover the emails Firebase itself
 sends (MFA enrolment, email-address change, and the fallback if the API cannot send).
 
@@ -11,12 +11,12 @@ sends (MFA enrolment, email-address change, and the fallback if the API cannot s
 | Field | Value |
 | --- | --- |
 | Sender name | HIDI |
-| From | donotreply@hidijobs.com |
+| From | noreply@hidijobs.com |
 | Reply to | support@hidijobs.com |
 | Customize action URL | https://hidijobs.com/auth/action |
 
-Do not leave From as `noreply@hidi-career-market.firebaseapp.com`. The API also maps the older
-`noreply@hidijobs.com` sender onto `donotreply@hidijobs.com`. SendGrid click tracking is off so
+Do not leave From as `noreply@hidi-career-market.firebaseapp.com`. The API maps leftover
+`donotreply@hidijobs.com` onto `noreply@hidijobs.com`. SendGrid click tracking is off so
 links stay on `https://hidijobs.com`, not `urlNNNN.hidijobs.com` (that host has no SSL cert).
 
 ## SMTP settings
@@ -26,7 +26,7 @@ Use the same provider as the API (`SENDGRID_API_KEY` or Postmark):
 - Host `smtp.sendgrid.net`, port `587`, TLS
 - Username `apikey`
 - Password = SendGrid API key
-- Sender `donotreply@hidijobs.com` (authenticated hidijobs.com domain)
+- Sender `noreply@hidijobs.com` (authenticated hidijobs.com domain)
 
 ## Templates
 

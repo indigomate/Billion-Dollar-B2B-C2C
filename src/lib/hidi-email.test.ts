@@ -15,7 +15,7 @@ import {
 
 describe("HIDI auth emails", () => {
   it("keeps Firebase console templates on HIDI branding and required placeholders", () => {
-    assert.equal(HIDI_EMAIL_FROM, "donotreply@hidijobs.com");
+    assert.equal(HIDI_EMAIL_FROM, "noreply@hidijobs.com");
     for (const template of Object.values(FIREBASE_AUTH_EMAILS)) {
       assert.equal(template.senderName, HIDI_EMAIL_FROM_NAME);
       assert.equal(template.from, HIDI_EMAIL_FROM);
@@ -58,10 +58,11 @@ describe("HIDI auth emails", () => {
     assert.match(verify.html, /clicktracking="off"/);
   });
 
-  it("maps the old noreply sender onto donotreply@hidijobs.com", () => {
+  it("maps leftover donotreply onto noreply@hidijobs.com", () => {
     assert.equal(resolveTransactionalFromEmail(""), HIDI_EMAIL_FROM);
-    assert.equal(resolveTransactionalFromEmail("noreply@hidijobs.com"), HIDI_EMAIL_FROM);
+    assert.equal(resolveTransactionalFromEmail("donotreply@hidijobs.com"), HIDI_EMAIL_FROM);
     assert.equal(resolveTransactionalFromEmail("noreply@hidi.marketplace"), HIDI_EMAIL_FROM);
+    assert.equal(resolveTransactionalFromEmail("noreply@hidijobs.com"), HIDI_EMAIL_FROM);
     assert.equal(resolveTransactionalFromEmail("support@hidijobs.com"), "support@hidijobs.com");
   });
 });

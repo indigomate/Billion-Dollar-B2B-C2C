@@ -1,18 +1,18 @@
 /** Shared HIDI transactional email chrome. Used by the API and Firebase Auth templates. */
 
 export const HIDI_EMAIL_FROM_NAME = "HIDI";
-/** Product sender. Repo used noreply@hidijobs.com; SendGrid/Firebase used donotreply@. */
-export const HIDI_EMAIL_FROM = "donotreply@hidijobs.com";
+/** Product sender on the authenticated hidijobs.com domain. */
+export const HIDI_EMAIL_FROM = "noreply@hidijobs.com";
 export const HIDI_EMAIL_REPLY_TO = "support@hidijobs.com";
 export const HIDI_AUTH_ACTION_PATH = "/auth/action";
 
 const LEGACY_FROM_ALIASES = new Set([
-  "noreply@hidijobs.com",
+  "donotreply@hidijobs.com",
   "noreply@hidi.marketplace",
   "noreply@hidi-career-market.firebaseapp.com",
 ]);
 
-/** Prefer donotreply@ even when Render still has the old noreply FROM_EMAIL. */
+/** Prefer noreply@ even if FROM_EMAIL is still a leftover donotreply or marketplace alias. */
 export function resolveTransactionalFromEmail(envFrom = process.env.FROM_EMAIL): string {
   const raw = (envFrom || "").trim();
   if (!raw || LEGACY_FROM_ALIASES.has(raw.toLowerCase())) return HIDI_EMAIL_FROM;
