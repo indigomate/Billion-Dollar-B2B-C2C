@@ -1,9 +1,20 @@
 /**
- * Public launch switches. Flip these when earner / legal signup is ready.
- * Existing accounts of those types keep working either way.
+ * Public launch switches. Flip these when HIDI is ready to open self-serve
+ * earner / legal signup. The desks themselves stay in the product either way —
+ * existing earners and legal partners keep their dashboards, and HIDI onboards
+ * new people on those sides itself while these flags are false.
  */
 export const PUBLIC_EARNER_SIGNUP = false;
 export const PUBLIC_LEGAL_SIGNUP = false;
+
+/** Badge on marketing / onboarding CTAs while public signup is locked. */
+export const SIGNUP_LOCK_BADGE = "Temporarily locked";
+
+export const EARNER_SIGNUP_LOCK_COPY =
+  "Public earner signup is temporarily locked until HIDI onboards earners ourselves. Existing earners keep their workspace.";
+
+export const LEGAL_SIGNUP_LOCK_COPY =
+  "Public legal signup is temporarily locked until HIDI onboards licensed partners ourselves. Existing legal partners keep their desk.";
 
 export type AccountType = "seeker" | "earner" | "legal_partner";
 

@@ -12,6 +12,7 @@ import { Footer } from './Footer';
 import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
 import { CountryFlag } from './ui/CountryFlag';
 import { LEGAL_PLANS, formatUsdFromCents } from '../config/pricing';
+import { LEGAL_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from '../config/launch';
 
 export function ForLawyers() {
   return (
@@ -70,7 +71,7 @@ export function ForLawyers() {
                 </p>
               </div>
               <span className="shrink-0 px-6 py-3.5 bg-white/10 text-white font-semibold rounded-xl text-sm">
-                Partner applications · Coming soon
+                Partner applications · {SIGNUP_LOCK_BADGE}
               </span>
             </div>
           </div>
@@ -261,13 +262,13 @@ export function ForLawyers() {
         <section id="register-partner" className="max-w-2xl mx-auto px-4 sm:px-6 py-16">
           <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-md space-y-4 text-center">
             <span className="inline-flex text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gray-900 text-white">
-              Coming soon
+              {SIGNUP_LOCK_BADGE}
             </span>
             <h3 className="text-2xl font-bold text-[#0F2934] font-display">
-              Legal partner signup is paused
+              Legal partner signup is temporarily locked
             </h3>
             <p className="text-sm text-gray-500 leading-relaxed">
-              HIDI is opening to job seekers first. Licensed firms already on the platform can still sign in. New partner applications will open here when the legal desk is ready.
+              {LEGAL_SIGNUP_LOCK_COPY} This page and the legal desk stay in the product.
             </p>
             <a
               href="/signup?role=seeker"

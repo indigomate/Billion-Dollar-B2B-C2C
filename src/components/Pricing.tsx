@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Check, Sparkles, ShieldCheck, HelpCircle, ArrowRight, Award, Scale, Clock, RefreshCw } from "lucide-react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
+import { SIGNUP_LOCK_BADGE } from "../config/launch";
 import {
   CATALOG_ITEMS,
   EARNER_PAYOUT,
@@ -269,7 +270,7 @@ export function Pricing() {
                   disabled
                   className="px-6 py-3 bg-white/10 text-white font-bold rounded-xl text-xs cursor-not-allowed flex items-center gap-2"
                 >
-                  Become an Earner · Coming soon
+                  Become an Earner · {SIGNUP_LOCK_BADGE}
                 </button>
               </div>
             </div>

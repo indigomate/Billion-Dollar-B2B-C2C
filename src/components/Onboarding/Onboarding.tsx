@@ -5,7 +5,7 @@ import { auth } from '../../lib/supabaseClient';
 import { getApiUrl, hidiFetch } from '../../lib/api-config';
 import { getBearerToken } from '../../lib/auth-token';
 import { useAuth } from '../../hooks/useAuth';
-import { isPublicSignupRole } from '../../config/launch';
+import { EARNER_SIGNUP_LOCK_COPY, isPublicSignupRole, LEGAL_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from '../../config/launch';
 import { mergeSeekerOnboarding } from '../../lib/onboarding-blob';
 import { 
   ChevronRight, 
@@ -133,10 +133,10 @@ const RoleSelectView = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-[#0F2934]">Corridor Earner</h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">Coming soon</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">{SIGNUP_LOCK_BADGE}</span>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5 leading-snug">
-                  We are onboarding seekers first. Existing earners can still sign in.
+                  {EARNER_SIGNUP_LOCK_COPY}
                 </p>
               </div>
             </div>
@@ -148,10 +148,10 @@ const RoleSelectView = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-[#0F2934]">Licensed Lawyer</h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">Coming soon</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-gray-800 text-white rounded uppercase">{SIGNUP_LOCK_BADGE}</span>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5 leading-snug">
-                  Legal partner listings will open after the seeker loop is live.
+                  {LEGAL_SIGNUP_LOCK_COPY}
                 </p>
               </div>
             </div>

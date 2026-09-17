@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  EARNER_SIGNUP_LOCK_COPY,
+  LEGAL_SIGNUP_LOCK_COPY,
+  SIGNUP_LOCK_BADGE,
   isPublicSignupRole,
   publicSignupRole,
   resolveInsertAccountType,
@@ -28,5 +31,15 @@ describe("launch account types", () => {
     assert.equal(resolveWritableAccountType("seeker", "earner"), "seeker");
     assert.equal(resolveWritableAccountType("legal_partner", "legal_partner"), "legal_partner");
     assert.equal(resolveWritableAccountType("seeker", "legal_partner"), "seeker");
+  });
+
+  it("describes a temporary lock, not a deleted desk", () => {
+    assert.equal(SIGNUP_LOCK_BADGE, "Temporarily locked");
+    assert.match(EARNER_SIGNUP_LOCK_COPY, /temporarily locked/i);
+    assert.match(EARNER_SIGNUP_LOCK_COPY, /onboard earners ourselves/);
+    assert.match(EARNER_SIGNUP_LOCK_COPY, /keep their workspace/);
+    assert.match(LEGAL_SIGNUP_LOCK_COPY, /temporarily locked/i);
+    assert.match(LEGAL_SIGNUP_LOCK_COPY, /onboard licensed partners ourselves/);
+    assert.match(LEGAL_SIGNUP_LOCK_COPY, /keep their desk/);
   });
 });
