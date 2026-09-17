@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareJobsByMatch, sortJobsByMatch, jobDedupeKey, dedupeJobsForFeed } from "./job-feed";
+import { compareJobsByMatch, sortJobsByMatch, jobDedupeKey, dedupeJobsForFeed, jobCardDescription } from "./job-feed";
 
 describe("sortJobsByMatch", () => {
   it("ranks higher match first, then remote over on-site", () => {
@@ -37,5 +37,15 @@ describe("dedupeJobsForFeed", () => {
       jobDedupeKey({ title: "Kalkulator (M/W/D)", company: "4Chain Consulting" }),
       jobDedupeKey({ title: "kalkulator m w d", company: "4chain consulting" })
     );
+  });
+});
+
+describe("jobCardDescription", () => {
+  it("keeps short copy and trims long listings for the feed", () => {
+    assert.equal(jobCardDescription("  Remote React role  "), "Remote React role");
+    const long = "x".repeat(400);
+    const excerpt = jobCardDescription(long, 280);
+    assert.ok(excerpt.endsWith("…"));
+    assert.ok(excerpt.length <= 280);
   });
 });

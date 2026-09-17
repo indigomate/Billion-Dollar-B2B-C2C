@@ -1,3 +1,9 @@
+export function jobCardDescription(text: string | null | undefined, max = 280): string {
+  const raw = String(text || "").replace(/\s+/g, " ").trim();
+  if (raw.length <= max) return raw;
+  return `${raw.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
+}
+
 export type RankableJob = {
   matchScore?: number | null;
   remote?: boolean | null;

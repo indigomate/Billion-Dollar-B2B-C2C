@@ -1,9 +1,11 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { GoogleGenAI } from "@google/genai";
+import { withTimeout } from "../../lib/with-timeout";
 import { getRedis, redisGetJson, redisSetJson } from "./redis";
 
 const QUEUE_NAME = "hidi-jobs";
 const GEMINI_RESULT_TTL_SEC = 3600;
+const GEMINI_TIMEOUT_MS = 45_000;
 const geminiResultKey = (jobId: string) => `gemini:job:${jobId}`;
 
 export type GeminiJobPayload = {
@@ -35,19 +37,23 @@ async function callGemini(prompt: string): Promise<string> {
     httpOptions: { headers: { "User-Agent": "aistudio-build" } },
   });
   const cleanPrompt = prompt.slice(0, 12000);
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `You are an executive job placement advisor for HIDI Marketplace. Analyze the following candidate query strictly adhering to high-value career standards and zero-leak confidentiality:\n\n[USER INPUT]\n${cleanPrompt}`,
-          },
-        ],
-      },
-    ],
-  });
+  const response = await withTimeout(
+    ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `You are an executive job placement advisor for HIDI Marketplace. Analyze the following candidate query strictly adhering to high-value career standards and zero-leak confidentiality:\n\n[USER INPUT]\n${cleanPrompt}`,
+            },
+          ],
+        },
+      ],
+    }),
+    GEMINI_TIMEOUT_MS,
+    "Gemini"
+  );
   return response.text || "No response generated.";
 }
 
@@ -103,10 +109,14 @@ export async function runGeminiRaw(
       apiKey: process.env.GEMINI_API_KEY,
       httpOptions: { headers: { "User-Agent": "aistudio-build" } },
     });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [{ role: "user", parts: [{ text: prompt.slice(0, maxChars) }] }],
-    });
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [{ role: "user", parts: [{ text: prompt.slice(0, maxChars) }] }],
+      }),
+      GEMINI_TIMEOUT_MS,
+      "Gemini"
+    );
     return { text: response.text || "" };
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : "Gemini failed" };
@@ -121,6 +131,10 @@ async function handleJob(job: Job<JobPayload>) {
 
 export function startJobWorker(): void {
   if (worker) return;
+  if (process.env.WORKER_ENABLED === "false") {
+    console.log("[QUEUE] WORKER_ENABLED=false — skipping in-process worker");
+    return;
+  }
   const conn = connectionOpts();
   if (!conn) {
     console.log("[QUEUE] REDIS_URL not set — jobs will run inline");
