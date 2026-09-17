@@ -1,5 +1,7 @@
 import { Router, Request, Response } from "express";
 import { syncAllJobSources } from "../lib/job-ingestion";
+import { runJobDigestCampaign } from "../lib/job-digest-campaign";
+import { runMonthlyEarnerPayouts } from "../lib/payout-ledger";
 
 const router = Router();
 
@@ -30,10 +32,23 @@ router.post("/cron/sync-jobs", async (req: Request, res: Response) => {
   }
 });
 
+router.post("/cron/job-digest", async (req: Request, res: Response) => {
+  if (!authorizeCron(req, res)) return;
+  try {
+    const result = await runJobDigestCampaign({
+      limit: req.body?.limit ? parseInt(String(req.body.limit), 10) : undefined,
+    });
+    console.log("[CRON] job-digest complete", result);
+    res.json(result);
+  } catch (err: unknown) {
+    console.error("[CRON] job-digest failed:", err);
+    res.status(500).json({ error: String(err) });
+  }
+});
+
 router.post("/cron/earner-payouts", async (req: Request, res: Response) => {
   if (!authorizeCron(req, res)) return;
   try {
-    const { runMonthlyEarnerPayouts } = await import("../lib/payout-ledger");
     const result = await runMonthlyEarnerPayouts({ month: req.body?.month });
     console.log("[CRON] earner-payouts complete", {
       month: result.month,

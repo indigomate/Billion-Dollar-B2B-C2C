@@ -114,4 +114,15 @@ describe("computeSeekerNextStep", () => {
     assert.equal(step.id, "talk_to_counsel");
     assert.equal(step.to, "/dashboard/consultations");
   });
+
+  it("sends a free seeker with jobs but no apply tokens to Starter", () => {
+    const step = computeSeekerNextStep({
+      ...base,
+      jobCount: 8,
+      planId: "free",
+      spendableTokens: 12,
+    });
+    assert.equal(step.id, "upgrade_plan");
+    assert.equal(step.to, "/dashboard/wallet");
+  });
 });

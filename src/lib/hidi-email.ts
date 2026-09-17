@@ -49,6 +49,7 @@ export function hidiEmailAnchor(href: string, label: string, style: string): str
 export function wrapHidiEmailHtml(opts: {
   innerHtml: string;
   cta?: { href: string; label: string };
+  footerHtml?: string;
 }): string {
   const buttonStyle =
     "display:inline-block;background:#107A65;color:#ffffff;font-family:Inter,Segoe UI,Arial,sans-serif;font-weight:700;font-size:13px;letter-spacing:0.02em;text-decoration:none;padding:12px 18px;border-radius:12px;";
@@ -57,6 +58,9 @@ export function wrapHidiEmailHtml(opts: {
         ${hidiEmailAnchor(opts.cta.href, opts.cta.label, buttonStyle)}
         <div style="margin-top:12px;font-size:11px;line-height:1.5;color:#64748b;word-break:break-all;">${opts.cta.href}</div>
       </td></tr>`
+    : "";
+  const extraFooter = opts.footerHtml
+    ? `<div style="margin-top:10px;">${opts.footerHtml}</div>`
     : "";
 
   return `<!DOCTYPE html>
@@ -79,6 +83,7 @@ export function wrapHidiEmailHtml(opts: {
             "Open HIDI →",
             "color:#107A65;font-weight:700;text-decoration:none;"
           )}
+          ${extraFooter}
         </td></tr>
       </table>
       <p style="max-width:560px;margin:16px 0 0;font-size:11px;line-height:1.5;color:#94a3b8;">

@@ -2,6 +2,8 @@ import { Router, Response, Request } from "express";
 import { AuthenticatedRequest, authenticateToken } from "../middleware/auth";
 import { dispatchTransactionalEmail } from "../lib/email";
 import { sendHidiPasswordResetEmail, sendHidiVerifyEmail } from "../lib/auth-emails";
+import { verifyJobDigestUnsubscribeToken } from "../lib/job-digest-token";
+import { setJobDigestOptOut } from "../lib/job-digest-campaign";
 
 /**
  * Transactional email endpoints. The invite-only waitlist that used to live
@@ -75,5 +77,35 @@ router.post("/verify-email", authenticateToken, async (req: AuthenticatedRequest
   }
   return res.json({ ok: true });
 });
+
+function unsubscribeHtml(ok: boolean): string {
+  const title = ok ? "Job emails stopped" : "This unsubscribe link is invalid";
+  const body = ok
+    ? "You will no longer receive HIDI corridor job emails. You can turn them back on in Settings."
+    : "The link may have expired. Sign in and turn off job emails in Settings.";
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${title}</title></head>
+<body style="font-family:Inter,Segoe UI,Arial,sans-serif;background:#f8fafc;color:#0F2934;padding:40px 16px;">
+  <div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;">
+    <div style="font-weight:800;letter-spacing:0.06em;">HIDI</div>
+    <h1 style="font-size:20px;margin:16px 0 8px;">${title}</h1>
+    <p style="font-size:14px;line-height:1.6;color:#475569;">${body}</p>
+    <p style="margin:20px 0 0;"><a href="https://hidijobs.com/dashboard/settings" style="color:#107A65;font-weight:700;">Open settings</a></p>
+  </div>
+</body></html>`;
+}
+
+async function handleJobDigestUnsubscribe(req: Request, res: Response) {
+  const token = String(req.query.token || req.body?.token || "");
+  const parsed = verifyJobDigestUnsubscribeToken(token);
+  if (!parsed) {
+    res.status(400).type("html").send(unsubscribeHtml(false));
+    return;
+  }
+  await setJobDigestOptOut(parsed.uid, true);
+  res.type("html").send(unsubscribeHtml(true));
+}
+
+router.get("/unsubscribe", handleJobDigestUnsubscribe);
+router.post("/unsubscribe", handleJobDigestUnsubscribe);
 
 export default router;

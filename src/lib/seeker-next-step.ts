@@ -1,6 +1,7 @@
 import { PIPELINE_STAGE_LABELS } from "./blueprint-workspace-utils";
 import { asPipelineStage, type CorridorSnapshot } from "./corridor-profile";
 import type { PipelineStage } from "./db-service";
+import { APPLY_TOKEN_COST } from "./job-digest";
 
 export type SeekerNextStep = {
   id:
@@ -10,7 +11,8 @@ export type SeekerNextStep = {
     | "book_mentor"
     | "open_workspace"
     | "update_pipeline"
-    | "talk_to_counsel";
+    | "talk_to_counsel"
+    | "upgrade_plan";
   title: string;
   body: string;
   cta: string;
@@ -27,6 +29,8 @@ export type SeekerNextStepInput = {
   savedCount: number;
   jobCount: number;
   workspaceBlueprintId?: string | null;
+  spendableTokens?: number | null;
+  planId?: string | null;
 };
 
 /**
@@ -70,6 +74,23 @@ export function computeSeekerNextStep(input: SeekerNextStepInput): SeekerNextSte
       to: "/dashboard/pipeline",
       secondaryCta: input.unlockedCount > 0 ? "Open workspace" : undefined,
       secondaryTo: input.unlockedCount > 0 ? workspaceTo : undefined,
+    };
+  }
+
+  if (
+    input.jobCount > 0 &&
+    input.planId === "free" &&
+    input.spendableTokens != null &&
+    input.spendableTokens < APPLY_TOKEN_COST
+  ) {
+    return {
+      id: "upgrade_plan",
+      title: "Your free tokens are gone — Starter keeps the loop going",
+      body: "The jobs are still there. Starter grants 500 tokens a month so you can keep running reports, tailoring CVs, and applying through HIDI.",
+      cta: "See Starter",
+      to: "/dashboard/wallet",
+      secondaryCta: "Keep browsing jobs",
+      secondaryTo: "/dashboard/opportunities",
     };
   }
 
