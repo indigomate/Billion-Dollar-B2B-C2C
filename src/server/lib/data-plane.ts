@@ -136,6 +136,19 @@ export async function getProfileById(id: string) {
   return rows[0] || null;
 }
 
+export async function getProfilesByIds(ids: string[]) {
+  const unique = [...new Set(ids.map((id) => String(id || "").trim()).filter(Boolean))];
+  if (unique.length === 0) return [];
+  return db
+    .select({
+      id: profiles.id,
+      fullName: profiles.fullName,
+      accountType: profiles.accountType,
+    })
+    .from(profiles)
+    .where(inArray(profiles.id, unique));
+}
+
 export async function upsertProfile(
   id: string,
   data: {
@@ -1507,22 +1520,17 @@ export async function deleteAccountFromPg(uid: string) {
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
 export async function getWalletBalanceTokens(seekerId: string): Promise<number> {
-  const rows = await db
+  const [row] = await db
     .select({
-      entryType: walletLedger.entryType,
-      amountCents: walletLedger.amountCents,
-      ledgerUnit: walletLedger.ledgerUnit,
+      balance: sql<number>`coalesce(sum(case
+        when ${walletLedger.ledgerUnit} in ('usd_legacy', 'plan_tokens') then 0
+        when ${walletLedger.entryType} = 'credit' then ${walletLedger.amountCents}
+        else -${walletLedger.amountCents}
+      end), 0)::int`,
     })
     .from(walletLedger)
     .where(eq(walletLedger.seekerId, seekerId));
-
-  let balance = 0;
-  for (const row of rows) {
-    if (row.ledgerUnit === "usd_legacy" || row.ledgerUnit === "plan_tokens") continue;
-    if (row.entryType === "credit") balance += row.amountCents;
-    else balance -= row.amountCents;
-  }
-  return balance;
+  return Number(row?.balance ?? 0);
 }
 
 /** @deprecated Use getWalletBalanceTokens — wallet now stores HIDI tokens. */
@@ -2144,7 +2152,8 @@ export async function listConversationsForUser(userId: string) {
     .select()
     .from(conversations)
     .where(or(eq(conversations.participantA, userId), eq(conversations.participantB, userId)))
-    .orderBy(desc(conversations.lastMessageAt));
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(100);
 }
 
 export async function listMessages(conversationId: string, limit = 100) {

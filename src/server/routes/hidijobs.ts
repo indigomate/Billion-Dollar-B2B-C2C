@@ -1,16 +1,12 @@
 import { Router, Request, Response } from "express";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
 import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
-import {
-  countJobOpportunities,
-  maybeRefreshStaleJobs,
-  backfillOccupationFamilies,
-} from "../lib/job-ingestion";
+import { countJobOpportunities, maybeRefreshStaleJobs } from "../lib/job-ingestion";
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
@@ -20,7 +16,7 @@ import {
 import { findMasterCv } from "../lib/cv/store";
 import { mergeCvSkills } from "../lib/cv/service";
 import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
-import { compareJobsByMatch, dedupeJobsForFeed } from "../../lib/job-feed";
+import { compareJobsByMatch, dedupeJobsForFeed, jobCardDescription } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
 import {
@@ -34,7 +30,8 @@ const router = Router();
 
 function mapJobRow(
   job: typeof jobOpportunities.$inferSelect,
-  extras?: { matchScore?: number; hasReport?: boolean; hasCv?: boolean; applicationStatus?: string | null }
+  extras?: { matchScore?: number; hasReport?: boolean; hasCv?: boolean; applicationStatus?: string | null },
+  opts?: { excerpt?: boolean }
 ) {
   return {
     id: job.id,
@@ -48,7 +45,7 @@ function mapJobRow(
     remote: job.remoteFlag,
     remoteFlag: job.remoteFlag,
     source: job.source,
-    description: job.description || "",
+    description: opts?.excerpt ? jobCardDescription(job.description) : job.description || "",
     occupationFamily: job.occupationFamily || classifyJobListing({
       title: job.title,
       description: job.description,
@@ -66,6 +63,7 @@ async function queryJobsFromDb(opts: {
   location?: string;
   tag?: string;
   remote?: string;
+  families?: string[];
   limit: number;
 }) {
   const conditions = [];
@@ -74,8 +72,7 @@ async function queryJobsFromDb(opts: {
     conditions.push(
       or(
         ilike(jobOpportunities.title, pattern),
-        ilike(jobOpportunities.company, pattern),
-        ilike(jobOpportunities.description, pattern)
+        ilike(jobOpportunities.company, pattern)
       )
     );
   }
@@ -94,10 +91,21 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
+  if (opts.families?.length) {
+    conditions.push(
+      or(inArray(jobOpportunities.occupationFamily, opts.families), isNull(jobOpportunities.occupationFamily))
+    );
+  }
 
   const whereClause = conditions.length ? and(...conditions) : undefined;
+  const { description: _fullDescription, ...jobListColumns } = getTableColumns(jobOpportunities);
+  void _fullDescription;
   return db
-    .select()
+    .select({
+      ...jobListColumns,
+      // Scoring only needs a prefix; full HTML listings would dominate list-query I/O.
+      description: sql<string | null>`left(${jobOpportunities.description}, 4000)`,
+    })
     .from(jobOpportunities)
     .where(whereClause)
     .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
@@ -124,14 +132,6 @@ async function listJobsHandler(req: Request, res: Response) {
         }),
         new Promise((resolve) => setTimeout(resolve, 4000)),
       ]);
-    } else {
-      // Logged-in and public traffic both kick a stale refresh in the background
-      // (no await — list latency stays the same). Cron still owns the guaranteed
-      // daily run when the site is quiet.
-      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
-      void backfillOccupationFamilies().catch((err) =>
-        console.warn("[JOBS] occupation backfill skipped", err)
-      );
     }
 
     let profile = null;
@@ -149,7 +149,8 @@ async function listJobsHandler(req: Request, res: Response) {
       location,
       tag,
       remote,
-      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : Math.min(120, Math.max(limit * 4, 48)),
+      families,
+      limit: families.length ? Math.min(120, Math.max(48, limit * 5)) : Math.min(80, Math.max(limit * 3, 36)),
     });
 
     if (families.length) {
@@ -166,7 +167,7 @@ async function listJobsHandler(req: Request, res: Response) {
         uid && profile
           ? scoreJobForSeeker(seekerProfile, job)
           : { matchScore: undefined as number | undefined };
-      return mapJobRow(job, { matchScore: report.matchScore });
+      return mapJobRow(job, { matchScore: report.matchScore }, { excerpt: true });
     });
     scored.sort(compareJobsByMatch);
     const unique = dedupeJobsForFeed(scored);

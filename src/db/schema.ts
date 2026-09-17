@@ -51,7 +51,11 @@ export const profiles = pgTable(
     monthlyGuaranteeAmountCents: integer('monthly_guarantee_amount_cents'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
-  (t) => [index('profiles_account_type_idx').on(t.accountType)]
+  (t) => [
+    index('profiles_account_type_idx').on(t.accountType),
+    index('profiles_stripe_customer_idx').on(t.stripeCustomerId),
+    index('profiles_stripe_subscription_idx').on(t.stripeSubscriptionId),
+  ]
 );
 
 export const intakeBlueprints = pgTable(
@@ -89,6 +93,7 @@ export const intakeBlueprints = pgTable(
   (t) => [
     index('blueprints_earner_id_idx').on(t.earnerId),
     index('blueprints_status_idx').on(t.status),
+    index('blueprints_status_created_idx').on(t.status, t.createdAt),
   ]
 );
 
@@ -158,7 +163,10 @@ export const walletLedger = pgTable(
     referenceId: text('reference_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
-  (t) => [index('wallet_ledger_seeker_id_idx').on(t.seekerId)]
+  (t) => [
+    index('wallet_ledger_seeker_id_idx').on(t.seekerId),
+    index('wallet_ledger_seeker_ref_idx').on(t.seekerId, t.referenceType, t.referenceId),
+  ]
 );
 
 export const jobOpportunities = pgTable(
@@ -182,6 +190,7 @@ export const jobOpportunities = pgTable(
     uniqueIndex('job_opportunities_source_external_uidx').on(t.source, t.externalId),
     index('job_opportunities_location_idx').on(t.location),
     index('job_opportunities_posted_idx').on(t.postedAt),
+    index('job_opportunities_posted_created_idx').on(t.postedAt, t.createdAt),
     index('job_opportunities_family_idx').on(t.occupationFamily),
   ]
 );
@@ -419,6 +428,7 @@ export const sales = pgTable(
   },
   (t) => [
     index('sales_seeker_id_idx').on(t.seekerId),
+    index('sales_earner_id_idx').on(t.earnerId),
     uniqueIndex('sales_provider_tx_uidx').on(t.provider, t.providerTransactionId),
   ]
 );

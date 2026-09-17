@@ -23,12 +23,22 @@ const MAX_ROWS_PER_RUN = 800;
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 12000;
 const INGEST_UA = "HIDI-Jobs/1.0 (https://hidijobs.com)";
+/** Avoid a COUNT(*) on every job-list request. Cron/upsert still invalidates. */
+export const JOB_COUNT_CACHE_MS = 90_000;
+/** Failed or empty ingest must not stampede the public job board. */
+export const JOB_REFRESH_COOLDOWN_MS = 15 * 60 * 1000;
 
 let syncInFlight: Promise<{
   ingested: number;
   sources: Record<string, number>;
   durationMs: number;
 }> | null = null;
+let cachedJobCount: { value: number; at: number } | null = null;
+let lastRefreshAttemptAt = 0;
+
+export function invalidateJobCountCache(): void {
+  cachedJobCount = null;
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -225,6 +235,7 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
       });
     written += 1;
   }
+  if (written > 0) invalidateJobCountCache();
   return written;
 }
 
@@ -263,10 +274,15 @@ export async function syncAllJobSources(): Promise<{
 }
 
 export async function countJobOpportunities(): Promise<number> {
+  if (cachedJobCount && Date.now() - cachedJobCount.at < JOB_COUNT_CACHE_MS) {
+    return cachedJobCount.value;
+  }
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(jobOpportunities);
-  return Number(row?.count ?? 0);
+  const value = Number(row?.count ?? 0);
+  cachedJobCount = { value, at: Date.now() };
+  return value;
 }
 
 export async function newestJobPostedAt(): Promise<Date | null> {
@@ -318,11 +334,15 @@ export async function maybeRefreshStaleJobs(): Promise<{
   sources: Record<string, number>;
   durationMs: number;
 } | null> {
+  if (syncInFlight) return syncInFlight;
+  if (lastRefreshAttemptAt && Date.now() - lastRefreshAttemptAt < JOB_REFRESH_COOLDOWN_MS) {
+    return null;
+  }
   const count = await countJobOpportunities();
   const newest = await newestJobPostedAt();
   const stale = count === 0 || !newest || Date.now() - newest.getTime() > STALE_AFTER_MS;
   if (!stale) return null;
-  if (syncInFlight) return syncInFlight;
+  lastRefreshAttemptAt = Date.now();
   syncInFlight = syncAllJobSources().finally(() => {
     syncInFlight = null;
   });
