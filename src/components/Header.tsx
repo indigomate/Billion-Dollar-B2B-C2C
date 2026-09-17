@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { navigate } from "../App";
 import { StaggeredMenu } from "./ui/StaggeredMenu";
+import { destinationAfterAuth, postAuthPath } from "../lib/auth-flow";
 import { useAuth } from "../hooks/useAuth";
 import { HidiLogo } from "./ui/HidiLogo";
 
@@ -14,9 +15,10 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const { user, profile, signOut } = useAuth();
 
-  const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
-  const dashboardLink = hasCompletedOnboarding ? '/dashboard' : '/onboarding';
-  const dashboardLabel = hasCompletedOnboarding ? 'Dashboard' : 'Setup Profile';
+  const dest = user ? destinationAfterAuth(user, profile) : null;
+  const dashboardLink = dest ? postAuthPath(dest) : "/login";
+  const dashboardLabel =
+    dest?.to === "/confirm-email" ? "Confirm email" : dest?.to === "/dashboard" ? "Dashboard" : "Setup Profile";
 
   const menuItems = user ? [
     { label: 'Blueprints', link: '/blueprints' },

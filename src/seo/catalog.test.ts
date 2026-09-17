@@ -48,6 +48,7 @@ describe("SEO catalog", () => {
 
   it("noindexes auth and unknown routes", () => {
     assert.equal(resolveSeoForPath("/login").robots, NOINDEX_ROBOTS);
+    assert.equal(resolveSeoForPath("/confirm-email").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/dashboard/marketplace").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/not-a-real-page").robots, NOINDEX_ROBOTS);
     assert.match(resolveSeoForPath("/not-a-real-page").title, /Page not found/);

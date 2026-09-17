@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { navigate } from "../App";
 import BlurText from "./ui/BlurText";
 import DotField from "./ui/DotField";
+import { destinationAfterAuth, postAuthPath } from "../lib/auth-flow";
 import { useAuth } from "../hooks/useAuth";
 import { EARNER_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from "../config/launch";
 import { CountryFlag } from "./ui/CountryFlag";
@@ -13,8 +14,8 @@ export function Hero() {
   const { user, profile } = useAuth();
   const [email, setEmail] = useState("");
 
-  const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
-  const dashboardLink = hasCompletedOnboarding ? '/dashboard' : '/onboarding';
+  const dest = user ? destinationAfterAuth(user, profile) : null;
+  const dashboardLink = dest ? postAuthPath(dest) : "/signup";
   const earnerWorkspaceOpen = Boolean(user && profile?.role === "earner");
 
   const handleSubmit = (e: React.FormEvent) => {

@@ -19,6 +19,7 @@ import {
   signHidiSession,
 } from "../lib/session-token";
 import { isAdminEmail } from "../../lib/admin";
+import { mayCompleteOnboarding } from "../../lib/auth-flow";
 
 const router = Router();
 
@@ -150,6 +151,15 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       cleaned.isFirstTimeOnboarding !== undefined
         ? Boolean(cleaned.isFirstTimeOnboarding)
         : undefined;
+    if (
+      isFirstTimeOnboarding === false &&
+      !mayCompleteOnboarding({
+        emailVerified: Boolean(req.user?.email_verified),
+        isAdmin: isAdminEmail(req.user?.email),
+      })
+    ) {
+      return res.status(403).json({ error: "Confirm your email before finishing setup." });
+    }
     const onboardingData =
       cleaned.onboardingData !== undefined ? cleaned.onboardingData : undefined;
     const consultationRateCents =

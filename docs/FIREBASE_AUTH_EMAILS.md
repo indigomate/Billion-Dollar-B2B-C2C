@@ -19,6 +19,8 @@ Do not leave From as `noreply@hidi-career-market.firebaseapp.com`. The API maps 
 `donotreply@hidijobs.com` onto `noreply@hidijobs.com`. SendGrid click tracking is off so
 links stay on `https://hidijobs.com`, not `urlNNNN.hidijobs.com` (that host has no SSL cert).
 
+New signups land on `/confirm-email` until they tap Confirm email. Onboarding cannot finish until the address is verified.
+
 ## SMTP settings
 
 Use the same provider as the API (`SENDGRID_API_KEY` or Postmark):

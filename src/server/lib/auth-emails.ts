@@ -1,5 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
 import { getFirebaseAdmin } from "../../lib/firebaseAdmin";
+import { CONFIRM_EMAIL_PATH } from "../../lib/auth-flow";
 import {
   passwordResetEmailBodies,
   publicAppOrigin,
@@ -8,9 +9,9 @@ import {
 } from "../../lib/hidi-email";
 import { dispatchTransactionalEmail } from "./email";
 
-function actionCodeSettings() {
+function actionCodeSettings(continuePath = "/login") {
   return {
-    url: `${publicAppOrigin()}/login`,
+    url: `${publicAppOrigin()}${continuePath}`,
     handleCodeInApp: true,
   };
 }
@@ -43,7 +44,7 @@ export async function sendHidiVerifyEmail(email: string): Promise<AuthEmailSendR
   const admin = getFirebaseAdmin();
   if (!admin) return "fallback";
   try {
-    const generated = await getAuth(admin).generateEmailVerificationLink(email, actionCodeSettings());
+    const generated = await getAuth(admin).generateEmailVerificationLink(email, actionCodeSettings(CONFIRM_EMAIL_PATH));
     const bodies = verifyEmailBodies(rewriteFirebaseActionLink(generated));
     const emailLog = await dispatchTransactionalEmail({
       to: email,

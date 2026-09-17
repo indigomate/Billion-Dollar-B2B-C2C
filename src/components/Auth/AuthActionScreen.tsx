@@ -41,6 +41,11 @@ export function AuthActionScreen() {
         const accountEmail = info.data.email || "";
         if (!cancelled && accountEmail) setEmail(accountEmail);
         await applyActionCode(auth, parsed.oobCode);
+        if (auth.currentUser) {
+          await auth.currentUser.reload();
+          await auth.currentUser.getIdToken(true);
+          window.dispatchEvent(new Event("hidi_auth_change"));
+        }
         if (!cancelled) setStatus("success");
       } catch (err: unknown) {
         if (!cancelled) {
@@ -91,10 +96,15 @@ export function AuthActionScreen() {
   }
 
   if (status === "success") {
+    const verified = Boolean(auth.currentUser?.emailVerified);
+    const next =
+      parsed.mode === "verifyEmail" ? (verified ? "/onboarding" : "/login") : "/login";
+    const label =
+      parsed.mode === "verifyEmail" && verified ? "Continue setup" : "Sign in to HIDI";
     return (
       <AuthLayout title="Done" subtitle={copy.success}>
         {email ? <p className="text-xs text-gray-500 mb-3">Account: {email}</p> : null}
-        <GoToLogin />
+        <GoToLogin label={label} to={next} />
       </AuthLayout>
     );
   }
@@ -171,11 +181,11 @@ export function AuthActionScreen() {
   );
 }
 
-function GoToLogin({ label = "Sign in to HIDI" }: { label?: string }) {
+function GoToLogin({ label = "Sign in to HIDI", to = "/login" }: { label?: string; to?: string }) {
   return (
     <button
       type="button"
-      onClick={() => navigate("/login")}
+      onClick={() => navigate(to)}
       className="w-full bg-[#0F2934] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 flex items-center justify-center gap-2"
     >
       <CheckCircle2 className="w-4 h-4" />

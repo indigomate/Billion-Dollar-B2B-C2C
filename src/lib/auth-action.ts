@@ -40,7 +40,7 @@ function continuePathFromUrl(continueUrl: string): string {
   try {
     const url = new URL(continueUrl, "https://hidijobs.com");
     const path = `${url.pathname}${url.search}` || "/login";
-    if (path.startsWith("/login") || path.startsWith("/signup") || path.startsWith("/dashboard")) {
+    if (path.startsWith("/login") || path.startsWith("/signup") || path.startsWith("/dashboard") || path.startsWith("/confirm-email") || path.startsWith("/onboarding")) {
       return path;
     }
     return "/login";
@@ -61,7 +61,7 @@ export function authActionCopy(mode: AuthActionMode): { title: string; subtitle:
       return {
         title: "Confirm your email",
         subtitle: "This proves the address on your HIDI account is yours.",
-        success: "Email confirmed. You can continue into HIDI.",
+        success: "Email confirmed. Continue into HIDI to set up your corridor.",
       };
     case "recoverEmail":
       return {

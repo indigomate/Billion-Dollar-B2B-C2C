@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import type { User } from "firebase/auth";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { navigate } from "../../App";
 import {
   auth,
   createUserWithEmailAndPassword,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
 } from "../../lib/supabaseClient";
@@ -16,9 +14,10 @@ import { getApiUrl } from "../../lib/api-config";
 import { isAdminEmail } from "../../lib/admin";
 import { AuthLayout } from "./AuthLayout";
 import { publicSignupRole } from "../../config/launch";
+import { sendHidiVerification } from "../../lib/hidi-verify-email";
 import {
   AUTH_PROFILE_TIMEOUT_MS,
-  destinationForUid,
+  destinationAfterAuth,
   friendlyAuthError,
   isLikelyNewFirebaseUser,
   postAuthPath,
@@ -53,23 +52,6 @@ function pickedRole(search: string) {
   return publicSignupRole(new URLSearchParams(search).get("role")) ?? undefined;
 }
 
-async function sendHidiVerification(user: User) {
-  try {
-    const token = await user.getIdToken();
-    const res = await fetch(getApiUrl("/api/auth/verify-email"), {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) return;
-    await sendEmailVerification(user, {
-      url: `${window.location.origin}/login`,
-      handleCodeInApp: true,
-    });
-  } catch {
-    /* Signup continues even if the confirmation email cannot send. */
-  }
-}
-
 function carrySearch(from: string): URLSearchParams {
   const params = new URLSearchParams(from);
   params.delete("role");
@@ -100,15 +82,21 @@ export function AuthScreen() {
 
   useEffect(() => {
     if (!isReady || !user || isProcessing) return;
-    const dest = destinationForUid(user.uid, profile);
-    const role = dest.role ?? pickedRole(location.search);
-    navigate(postAuthPath({ ...dest, role }, carrySearch(location.search)));
+    const dest = destinationAfterAuth(user, profile);
+    const role = dest.to === "/confirm-email" ? undefined : dest.role ?? pickedRole(location.search);
+    navigate(
+      postAuthPath(
+        dest.to === "/confirm-email" ? dest : { ...dest, role },
+        carrySearch(location.search)
+      )
+    );
   }, [isReady, user, profile, location.search, isProcessing]);
 
   const finishSession = async (
     firebaseUser: {
       uid: string;
       email: string | null;
+      emailVerified?: boolean;
       getIdToken: () => Promise<string>;
       metadata?: { creationTime?: string | null; lastSignInTime?: string | null };
     },
@@ -123,7 +111,7 @@ export function AuthScreen() {
     if (treatAsNew) {
       localStorage.removeItem("hidi_user_profile");
       window.dispatchEvent(new Event("hidi_auth_change"));
-      navigate(postAuthPath({ to: "/onboarding", role: picked }, carrySearch(location.search)));
+      navigate(postAuthPath({ to: "/confirm-email" }, carrySearch(location.search)));
       return;
     }
 
@@ -151,11 +139,12 @@ export function AuthScreen() {
       localStorage.setItem("hidi_user_profile", JSON.stringify(hint));
     }
     window.dispatchEvent(new Event("hidi_auth_change"));
-    const dest = destinationForUid(firebaseUser.uid, hint);
-    if (dest.to === "/dashboard") {
+    const dest = destinationAfterAuth(firebaseUser, hint);
+    if (dest.to === "/confirm-email") {
       navigate(postAuthPath(dest, carrySearch(location.search)));
+      return;
     }
-    // Returning user without a confirmed profile stays on login until useAuth syncs.
+    navigate(postAuthPath({ ...dest, role: dest.role ?? picked }, carrySearch(location.search)));
   };
 
   const setMode = (next: AuthMode) => {
@@ -268,7 +257,7 @@ export function AuthScreen() {
     ? "We’ll email you a link to choose a new password."
     : mode === "login"
       ? "Sign in to continue your corridor journey."
-      : "Takes a few seconds. Then tell us your corridor."
+      : "Takes a few seconds. Then confirm your email.";
 
   const busy = isProcessing;
 

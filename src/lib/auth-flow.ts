@@ -2,7 +2,14 @@ export type AuthMode = "login" | "register";
 
 export type PostAuthDestination =
   | { to: "/dashboard"; role: string }
-  | { to: "/onboarding"; role?: string };
+  | { to: "/onboarding"; role?: string }
+  | { to: "/confirm-email" };
+
+export const CONFIRM_EMAIL_PATH = "/confirm-email";
+
+export function confirmEmailContinueUrl(origin: string): string {
+  return `${origin.replace(/\/$/, "")}${CONFIRM_EMAIL_PATH}`;
+}
 
 export function prefersRedirectAuth(): boolean {
   if (typeof window === "undefined") return false;
@@ -79,6 +86,36 @@ export function destinationForUid(uid: string, profile: ProfileHint): PostAuthDe
   return destinationAfterProfile(profile);
 }
 
+export function isEmailVerified(user: { emailVerified?: boolean } | null | undefined): boolean {
+  return Boolean(user?.emailVerified);
+}
+
+/**
+ * New accounts must confirm email before onboarding. People who already finished
+ * setup stay in the product even if Firebase still has them unverified.
+ */
+export function needsEmailConfirmation(
+  user: { emailVerified?: boolean } | null | undefined,
+  profile: { isFirstTimeOnboarding?: boolean } | null | undefined
+): boolean {
+  if (!user) return false;
+  if (isEmailVerified(user)) return false;
+  if (profile && profile.isFirstTimeOnboarding === false) return false;
+  return true;
+}
+
+export function destinationAfterAuth(
+  user: { uid: string; emailVerified?: boolean },
+  profile: ProfileHint
+): PostAuthDestination {
+  if (needsEmailConfirmation(user, profile)) return { to: "/confirm-email" };
+  return destinationForUid(user.uid, profile);
+}
+
+export function mayCompleteOnboarding(opts: { emailVerified: boolean; isAdmin?: boolean }): boolean {
+  return Boolean(opts.isAdmin || opts.emailVerified);
+}
+
 export function readCachedProfile(): ProfileHint {
   if (typeof localStorage === "undefined") return null;
   try {
@@ -118,14 +155,24 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | nul
 
 export function postAuthPath(dest: PostAuthDestination, extra?: URLSearchParams): string {
   const params = extra ? new URLSearchParams(extra) : new URLSearchParams();
-  if (dest.to === "/dashboard") {
-    if (dest.role) params.set("role", dest.role);
-    const q = params.toString();
-    return q ? `/dashboard?${q}` : "/dashboard";
+  switch (dest.to) {
+    case "/dashboard": {
+      if (dest.role) params.set("role", dest.role);
+      const q = params.toString();
+      return q ? `/dashboard?${q}` : "/dashboard";
+    }
+    case "/onboarding": {
+      if (dest.role) params.set("role", dest.role);
+      const q = params.toString();
+      return q ? `/onboarding?${q}` : "/onboarding";
+    }
+    case "/confirm-email": {
+      const q = params.toString();
+      return q ? `/confirm-email?${q}` : "/confirm-email";
+    }
+    default: {
+      const _never: never = dest;
+      return _never;
+    }
   }
-  if (dest.role) params.set("role", dest.role);
-  const q = params.toString();
-  return q ? `/onboarding?${q}` : "/onboarding";
 }
-
-/** Keep a typed user shape so UI code does not import Firebase in every screen. */
