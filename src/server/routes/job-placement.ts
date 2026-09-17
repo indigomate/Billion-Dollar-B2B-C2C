@@ -120,6 +120,8 @@ export function registerJobPlacementRoutes(router: Router) {
         cv: result.saved,
         reused: result.reused,
         tokenCost: result.tokenCost,
+        report: result.report,
+        reportReused: result.reportReused,
       });
     } catch (err: unknown) {
       sendPlacementError(res, err, "Failed to generate CV");
@@ -205,6 +207,8 @@ export async function postTailoredCvHandler(req: AuthenticatedRequest, res: Resp
       text: result.saved.markdown,
       reused: result.reused,
       tokenCost: result.tokenCost,
+      report: result.report,
+      reportReused: result.reportReused,
     });
   } catch (err: unknown) {
     sendPlacementError(res, err, "Tailored CV failed");

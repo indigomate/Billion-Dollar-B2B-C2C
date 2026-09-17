@@ -223,7 +223,8 @@ export function SeekerOpportunities() {
         <h1 className="text-lg sm:text-xl font-display text-[var(--hidi-slate)] tracking-tight">Jobs</h1>
         <p className="mt-1 text-xs text-gray-500 leading-relaxed">
           Live listings for {corridorLabel}. HIDI hides careers that do not match your target role
-          (and close neighbors). Open listing is free. Save a job, then report → CV → apply with HIDI.
+          (and close neighbors). Open listing is free. Save a job, then deep report → industry CV
+          (Word/PDF) → apply with HIDI.
         </p>
       </div>
 
@@ -396,7 +397,7 @@ export function SeekerOpportunities() {
 
       {panel?.kind === "cv" ? (
         <PlacementDrawer
-          title="CV builder"
+          title="Industry CV"
           subtitle={`${panel.job.title} · ${panel.job.company}`}
           onClose={() => setPanel(null)}
         >
@@ -404,7 +405,7 @@ export function SeekerOpportunities() {
             jobId={panel.job.id}
             jobTitle={panel.job.title}
             onPaywall={setPaywall}
-            onSaved={() => patchJob(panel.job.id, { hasCv: true })}
+            onSaved={() => patchJob(panel.job.id, { hasCv: true, hasReport: true })}
           />
         </PlacementDrawer>
       ) : null}
