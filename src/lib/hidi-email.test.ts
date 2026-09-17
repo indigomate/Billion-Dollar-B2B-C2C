@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  FIREBASE_AUTH_EMAILS,
+  FIREBASE_AUTH_SMS,
+  HIDI_EMAIL_FROM,
+  HIDI_EMAIL_FROM_NAME,
+  HIDI_EMAIL_REPLY_TO,
+  hidiAuthActionUrl,
+  passwordResetEmailBodies,
+  rewriteFirebaseActionLink,
+  verifyEmailBodies,
+} from "./hidi-email";
+
+describe("HIDI auth emails", () => {
+  it("keeps Firebase console templates on HIDI branding and required placeholders", () => {
+    for (const template of Object.values(FIREBASE_AUTH_EMAILS)) {
+      assert.equal(template.senderName, HIDI_EMAIL_FROM_NAME);
+      assert.equal(template.from, HIDI_EMAIL_FROM);
+      assert.equal(template.replyTo, HIDI_EMAIL_REPLY_TO);
+      assert.match(template.html, /%LINK%/);
+      assert.match(template.html, /HIDI/);
+      assert.match(template.html, /#107A65/);
+      assert.match(template.html, /#0F2934/);
+      assert.doesNotMatch(template.html, /firebaseapp\.com/);
+      assert.doesNotMatch(template.subject, /%APP_NAME%/);
+    }
+    assert.match(FIREBASE_AUTH_EMAILS.verifyEmail.html, /Confirm email/);
+    assert.match(FIREBASE_AUTH_EMAILS.passwordReset.html, /%EMAIL%/);
+    assert.match(FIREBASE_AUTH_EMAILS.emailChange.html, /%NEW_EMAIL%/);
+    assert.match(FIREBASE_AUTH_EMAILS.mfaEnrollment.html, /%SECOND_FACTOR%/);
+    assert.match(FIREBASE_AUTH_SMS, /%LOGIN_CODE%/);
+    assert.match(FIREBASE_AUTH_SMS, /HIDI/);
+  });
+
+  it("rewrites Firebase action links onto hidijobs.com", () => {
+    const generated =
+      "https://hidi-career-market.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=abc&apiKey=key";
+    const rewritten = rewriteFirebaseActionLink(generated, "https://hidijobs.com");
+    assert.equal(
+      rewritten,
+      "https://hidijobs.com/auth/action?mode=resetPassword&oobCode=abc&apiKey=key"
+    );
+    assert.equal(hidiAuthActionUrl("https://hidijobs.com"), "https://hidijobs.com/auth/action");
+  });
+
+  it("builds API-sent reset and verify bodies around the HIDI action link", () => {
+    const reset = passwordResetEmailBodies("https://hidijobs.com/auth/action?oobCode=1");
+    assert.match(reset.html, /hidijobs\.com\/auth\/action/);
+    assert.match(reset.text, /hidijobs\.com\/auth\/action/);
+    const verify = verifyEmailBodies("https://hidijobs.com/auth/action?oobCode=2");
+    assert.equal(verify.subject, "Confirm your HIDI email");
+  });
+});

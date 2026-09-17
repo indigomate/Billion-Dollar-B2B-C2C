@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
+import type { User } from "firebase/auth";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { navigate } from "../../App";
 import {
   auth,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
 } from "../../lib/supabaseClient";
@@ -49,6 +51,23 @@ function persistPathwayPrefs(search: string) {
 
 function pickedRole(search: string) {
   return publicSignupRole(new URLSearchParams(search).get("role")) ?? undefined;
+}
+
+async function sendHidiVerification(user: User) {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch(getApiUrl("/api/auth/verify-email"), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) return;
+    await sendEmailVerification(user, {
+      url: `${window.location.origin}/login`,
+      handleCodeInApp: true,
+    });
+  } catch {
+    /* Signup continues even if the confirmation email cannot send. */
+  }
 }
 
 function carrySearch(from: string): URLSearchParams {
@@ -159,10 +178,34 @@ export function AuthScreen() {
     setIsProcessing(true);
     setErrorMessage("");
     try {
-      await sendPasswordResetEmail(auth, email);
+      const resetRes = await fetch(getApiUrl("/api/auth/password-reset"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      if (!resetRes.ok) {
+        const data = (await resetRes.json().catch(() => ({}))) as { fallback?: boolean };
+        if (data.fallback || resetRes.status >= 500) {
+          await sendPasswordResetEmail(auth, email, {
+            url: `${window.location.origin}/login`,
+            handleCodeInApp: true,
+          });
+        } else {
+          setErrorMessage("Enter a valid email.");
+          return;
+        }
+      }
       setResetSent(true);
     } catch (err: unknown) {
-      setErrorMessage(friendlyAuthError(err));
+      try {
+        await sendPasswordResetEmail(auth, email, {
+          url: `${window.location.origin}/login`,
+          handleCodeInApp: true,
+        });
+        setResetSent(true);
+      } catch (fallbackErr: unknown) {
+        setErrorMessage(friendlyAuthError(fallbackErr || err));
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -202,6 +245,7 @@ export function AuthScreen() {
 
       if (mode === "register") {
         const creds = await createUserWithEmailAndPassword(auth, email, password);
+        await sendHidiVerification(creds.user);
         await finishSession(creds.user, true);
         return;
       }

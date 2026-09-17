@@ -31,6 +31,7 @@ import { BlogIndex } from "./components/seo/BlogIndex";
 import { BlogArticle } from "./components/seo/BlogArticle";
 import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
+import { AuthActionScreen } from "./components/Auth/AuthActionScreen";
 
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
@@ -268,6 +269,7 @@ export default function App() {
         <Route path="/pricing" element={<LandingPage />} />
         <Route path="/login" element={<AuthScreen />} />
         <Route path="/signup" element={<AuthScreen />} />
+        <Route path="/auth/action" element={<AuthActionScreen />} />
         <Route path="/auth" element={<Navigate to="/login" replace />} />
         <Route path="/blueprints" element={<BlueprintsHub />} />
         <Route path="/blueprints/:slug" element={<BlueprintPublicPage />} />

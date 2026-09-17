@@ -1,3 +1,5 @@
+import { HIDI_EMAIL_FROM, HIDI_EMAIL_FROM_NAME, HIDI_EMAIL_REPLY_TO, wrapHidiEmailHtml } from "../../lib/hidi-email";
+
 export interface AutomatedEmailLog {
   id: string;
   email: string;
@@ -17,33 +19,27 @@ export async function dispatchTransactionalEmail(opts: {
   to: string;
   subject: string;
   body: string;
+  html?: string;
   fullName?: string;
   type?: string;
 }): Promise<AutomatedEmailLog & { error?: string }> {
-  const fromEmail = process.env.FROM_EMAIL || "noreply@hidijobs.com";
-  const fromName = process.env.FROM_NAME || "HIDI";
+  const fromEmail = process.env.FROM_EMAIL || HIDI_EMAIL_FROM;
+  const fromName = process.env.FROM_NAME || HIDI_EMAIL_FROM_NAME;
   let provider = "none";
   let status: AutomatedEmailLog["status"] = "logged_only";
   let errorMessage: string | undefined;
 
-  const safeBody = opts.body.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const htmlBody = `<!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-        <tr><td style="background:#0B2530;padding:20px 24px;">
-          <div style="color:#fff;font-size:18px;font-weight:800;letter-spacing:0.04em;">HIDI</div>
-          <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Insider career marketplace</div>
-        </td></tr>
-        <tr><td style="padding:24px;font-size:14px;line-height:1.6;white-space:pre-wrap;">${safeBody}</td></tr>
-        <tr><td style="padding:0 24px 24px;font-size:12px;color:#64748b;">
-          <a href="https://hidijobs.com" style="color:#0f766e;font-weight:700;text-decoration:none;">Open HIDI →</a>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body></html>`;
+  const safeBody = opts.body
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\n/g, "<br/>");
+  const htmlBody =
+    opts.html ||
+    wrapHidiEmailHtml({
+      innerHtml: `<div style="white-space:normal;">${safeBody}</div>`,
+      cta: { href: "https://hidijobs.com", label: "Open HIDI" },
+    });
 
   try {
     if (process.env.SENDGRID_API_KEY) {
@@ -57,7 +53,7 @@ export async function dispatchTransactionalEmail(opts: {
         body: JSON.stringify({
           personalizations: [{ to: [{ email: opts.to }] }],
           from: { email: fromEmail, name: fromName },
-          reply_to: { email: fromEmail, name: fromName },
+          reply_to: { email: HIDI_EMAIL_REPLY_TO, name: fromName },
           subject: opts.subject,
           content: [
             { type: "text/plain", value: opts.body },
@@ -85,6 +81,7 @@ export async function dispatchTransactionalEmail(opts: {
           Subject: opts.subject,
           TextBody: opts.body,
           HtmlBody: htmlBody,
+          ReplyTo: HIDI_EMAIL_REPLY_TO,
           MessageStream: "outbound",
         }),
       });

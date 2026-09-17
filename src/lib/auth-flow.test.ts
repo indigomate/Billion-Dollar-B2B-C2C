@@ -16,6 +16,7 @@ describe("friendlyAuthError", () => {
     assert.equal(friendlyAuthError({ code: "auth/invalid-credential" }), "Invalid email or password.");
     assert.equal(friendlyAuthError({ code: "auth/email-already-in-use" }).includes("already"), true);
     assert.equal(friendlyAuthError({ code: "auth/popup-blocked" }).includes("email"), true);
+    assert.match(friendlyAuthError({ code: "auth/expired-action-code" }), /expired/);
   });
 
   it("falls back to a generic message", () => {
