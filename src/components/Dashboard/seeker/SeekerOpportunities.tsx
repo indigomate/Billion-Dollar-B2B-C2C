@@ -50,7 +50,6 @@ export function SeekerOpportunities() {
   const [tag, setTag] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [showOtherCareers, setShowOtherCareers] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [packageLetter, setPackageLetter] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
@@ -118,7 +117,6 @@ export function SeekerOpportunities() {
         tag,
         limit: 36,
         remote: remoteOnly ? "true" : undefined,
-        scope: showOtherCareers ? "all" : "qualified",
       });
       setJobs(sortJobsByMatch(data.jobs));
     } catch (e: unknown) {
@@ -126,7 +124,7 @@ export function SeekerOpportunities() {
     } finally {
       setLoading(false);
     }
-  }, [q, locationQuery, tag, remoteOnly, showOtherCareers]);
+  }, [q, locationQuery, tag, remoteOnly]);
 
   useEffect(() => {
     void loadJobs();
@@ -304,17 +302,6 @@ export function SeekerOpportunities() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowOtherCareers((prev) => !prev)}
-                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border ${
-                  showOtherCareers
-                    ? "bg-gray-950 text-white border-gray-950"
-                    : "bg-white text-gray-600 border-gray-200"
-                }`}
-              >
-                Other careers
-              </button>
-              <button
-                type="button"
                 onClick={() => setFiltersOpen((prev) => !prev)}
                 aria-expanded={filtersOpen}
                 className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
@@ -377,8 +364,8 @@ export function SeekerOpportunities() {
             <p className="text-sm text-red-600">{error}</p>
           ) : rankedJobs.length === 0 ? (
             <p className="text-sm text-gray-500">
-              No roles in your qualification yet. Set your target role in Settings, turn on Other careers,
-              or wait for the daily sync.
+              No roles on your {corridor.track ? `${corridor.track} · ` : ""}
+              {corridor.destination || "corridor"} yet. Change industry in Settings or wait for the daily job sync.
             </p>
           ) : (
             <div className="grid sm:grid-cols-2 gap-4">
