@@ -33,6 +33,7 @@ import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
 import { AuthActionScreen } from "./components/Auth/AuthActionScreen";
 import { ConfirmEmailScreen } from "./components/Auth/ConfirmEmailScreen";
+import { JoinCorridor } from "./components/JoinCorridor";
 
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
@@ -42,6 +43,7 @@ import {
   needsEmailConfirmation,
   postAuthPath,
 } from "./lib/auth-flow";
+import { persistSearchPathwayPrefs } from "./lib/referral";
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -101,27 +103,8 @@ function LandingPage() {
     return <Navigate to={postAuthPath(destinationAfterAuth(user, profile))} replace />;
   }
 
-  const searchParams = new URLSearchParams(location.search);
   if (typeof window !== "undefined") {
-    const origin = searchParams.get("origin");
-    const destination = searchParams.get("destination");
-    const track = searchParams.get("track");
-    if (origin || destination || track) {
-      try {
-        const existing = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
-        sessionStorage.setItem(
-          "hidi_pathway_prefs",
-          JSON.stringify({
-            ...existing,
-            ...(origin ? { origin } : {}),
-            ...(destination ? { destination } : {}),
-            ...(track ? { track } : {}),
-          })
-        );
-      } catch {
-        /* ignore */
-      }
-    }
+    persistSearchPathwayPrefs(location.search);
   }
 
   return (
@@ -290,6 +273,8 @@ export default function App() {
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogArticle />} />
         <Route path="/jobs" element={<PublicJobsPage />} />
+        <Route path="/join/:slug" element={<JoinCorridor />} />
+        <Route path="/join" element={<JoinCorridor />} />
 
         {/* Protected Onboarding routes */}
         <Route

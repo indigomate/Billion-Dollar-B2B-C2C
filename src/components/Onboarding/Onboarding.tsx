@@ -679,6 +679,14 @@ export function Onboarding() {
             isFirstTimeOnboarding: false,
             fullName: updated.fullName || updated.name || undefined,
             current_company: updated.company || updated.currentCompany || undefined,
+            referred_code: (() => {
+              try {
+                const prefs = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
+                return prefs.ref || undefined;
+              } catch {
+                return undefined;
+              }
+            })(),
           }),
         });
         if (!res.ok) {

@@ -9,6 +9,7 @@ import {
 import { getApiUrl, hidiFetch } from "../lib/api-config";
 import { getBearerToken } from "../lib/auth-token";
 import { AUTH_PENDING_MAX_MS, PROFILE_CACHE_KEY, readCachedProfile } from "../lib/auth-flow";
+import { readPathwayPrefs } from "../lib/referral";
 
 export interface UserProfile {
   uid: string;
@@ -108,6 +109,12 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
   };
 }
 
+async function attachPendingReferral() {
+  const code = readPathwayPrefs().ref;
+  if (!code) return;
+  await patchProfileApi({ referred_code: code });
+}
+
 function firstTimeStub(userObj: { uid: string; email?: string | null; displayName?: string | null }): UserProfile {
   return {
     uid: userObj.uid,
@@ -177,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (apiProfile) {
           setProfile(apiProfile);
           localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(apiProfile));
+          void attachPendingReferral();
           return;
         }
       } catch {
@@ -192,6 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (apiProfile) {
         setProfile(apiProfile);
         localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(apiProfile));
+        void attachPendingReferral();
         return;
       }
       const cached = readCachedProfile();

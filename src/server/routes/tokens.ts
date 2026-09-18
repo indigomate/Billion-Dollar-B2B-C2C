@@ -1,6 +1,6 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthenticatedRequest } from "../middleware/auth";
-import { debitTokens, InsufficientTokensError, buildUpgradePayload } from "../lib/token-spend";
+import { debitTokens, InsufficientTokensError, StarterRequiredError, buildUpgradePayload } from "../lib/token-spend";
 import pricingTokens from "../../pricing_tokens.json";
 import { isPlacementTokenAction, type TokenActionId } from "../lib/token-actions";
 import { PLAN_PAGE_PATH } from "../../lib/plan-tokens";
@@ -40,6 +40,9 @@ router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: 
 
     res.json({ ok: true, ...result });
   } catch (err: unknown) {
+    if (err instanceof StarterRequiredError) {
+      return res.status(402).json(buildUpgradePayload(err.actionId, 0, { reason: "plan", jobTitle: err.jobTitle }));
+    }
     if (err instanceof InsufficientTokensError) {
       return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
     }

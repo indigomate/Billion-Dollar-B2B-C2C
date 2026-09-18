@@ -11,6 +11,7 @@ import { getActionMeta, isPlacementTokenAction } from "../lib/token-actions";
 import {
   debitTokens,
   InsufficientTokensError,
+  StarterRequiredError,
   buildUpgradePayload,
   getPlanTokenSummary,
 } from "../lib/token-spend";
@@ -202,6 +203,12 @@ router.post("/spend", authenticateToken, async (req: AuthenticatedRequest, res: 
 
     res.json({ ok: true, ...result });
   } catch (err: unknown) {
+    if (err instanceof StarterRequiredError) {
+      return res.status(402).json({
+        ...buildUpgradePayload(err.actionId, 0, { reason: "plan", jobTitle: err.jobTitle }),
+        error: err.message,
+      });
+    }
     if (err instanceof InsufficientTokensError) {
       return res.status(402).json({
         ...buildUpgradePayload(err.actionId, err.spendable),

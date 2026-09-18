@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchWallet, fetchWalletLedger, startPathwaySubscriptionCheckout } from "../../../lib/db-service";
+import { fetchWallet, fetchWalletLedger, fetchReferral, startPathwaySubscriptionCheckout } from "../../../lib/db-service";
+import {
+  REFERRAL_MONTHLY_CAP,
+  REFERRAL_REWARD_TOKENS,
+} from "../../../lib/referral";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 import {
   SEEKER_PLANS,
@@ -32,7 +36,7 @@ function tokenAmount(row: LedgerRow): number {
 function ledgerGroupLabel(referenceType?: string, description?: string): string {
   if (referenceType === "plan_token_spend") return "Plan tokens";
   if (referenceType === "token_spend") return "Leftover tokens";
-  if (referenceType === "topup") return "Previous pack credits";
+  if (referenceType === "referral_bonus") return "Corridor invites";
   if (referenceType === "consultation_hold") return "Consultation holds";
   if (referenceType === "sale" || description?.toLowerCase().includes("unlock")) {
     return "Blueprint unlocks";
@@ -58,12 +62,20 @@ export function SeekerWallet() {
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string>("");
+  const [inviteCode, setInviteCode] = useState<string>("");
+  const [inviteCredited, setInviteCredited] = useState(0);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [wallet, entries] = await Promise.all([fetchWallet(), fetchWalletLedger()]);
+      const [wallet, entries, referral] = await Promise.all([
+        fetchWallet(),
+        fetchWalletLedger(),
+        fetchReferral().catch(() => null),
+      ]);
       setIncluded(Number(wallet.included_tokens ?? current.includedTokens));
       setUsed(Number(wallet.tokens_used ?? 0));
       setPurchased(Number(wallet.purchased_balance ?? 0));
@@ -74,6 +86,11 @@ export function SeekerWallet() {
       setPeriodEnd(wallet.period_end ? String(wallet.period_end) : null);
       setUnlocked(wallet.unlocked_blueprints?.length || 0);
       setLedger(entries);
+      if (referral) {
+        setInviteUrl(referral.join_url);
+        setInviteCode(referral.code);
+        setInviteCredited(Number(referral.credited_this_month || 0));
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load plan");
     } finally {
@@ -221,6 +238,34 @@ export function SeekerWallet() {
           <p className="text-[11px] text-gray-500 mt-3">
             Corridor Blueprints are not bought with tokens. Pro includes 3 unlocks per period; extra unlocks check out at the member price.
           </p>
+        </section>
+
+        <section className="mb-8 rounded-2xl border border-[var(--hidi-border)] bg-white p-5">
+          <h2 className="text-lg font-display mb-1">Send this corridor home</h2>
+          <p className="text-sm text-gray-600 mt-1 mb-3">
+            Share your join link. You both get {REFERRAL_REWARD_TOKENS} tokens when they start Starter — not on
+            signup. {inviteCredited} of {REFERRAL_MONTHLY_CAP} paid invite credits used this month (UTC).
+          </p>
+          {inviteUrl ? (
+            <>
+              <p className="text-xs font-mono break-all bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">{inviteUrl}</p>
+              <p className="text-[11px] text-gray-500 mt-2">Code {inviteCode}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteUrl).then(() => {
+                    setInviteCopied(true);
+                    window.setTimeout(() => setInviteCopied(false), 2000);
+                  });
+                }}
+                className="mt-3 text-xs font-semibold text-[var(--hidi-teal)]"
+              >
+                {inviteCopied ? "Copied" : "Copy join link"}
+              </button>
+            </>
+          ) : (
+            <p className="text-xs text-gray-500">Your invite link will appear after your corridor is saved.</p>
+          )}
         </section>
 
         <section className="mb-8">

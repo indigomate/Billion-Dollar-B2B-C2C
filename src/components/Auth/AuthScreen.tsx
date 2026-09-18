@@ -26,27 +26,7 @@ import {
   type AuthMode,
 } from "../../lib/auth-flow";
 
-function persistPathwayPrefs(search: string) {
-  const params = new URLSearchParams(search);
-  const origin = params.get("origin");
-  const destination = params.get("destination");
-  const track = params.get("track");
-  if (!origin && !destination && !track) return;
-  try {
-    const existing = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
-    sessionStorage.setItem(
-      "hidi_pathway_prefs",
-      JSON.stringify({
-        ...existing,
-        ...(origin ? { origin } : {}),
-        ...(destination ? { destination } : {}),
-        ...(track ? { track } : {}),
-      })
-    );
-  } catch {
-    /* ignore */
-  }
-}
+import { persistSearchPathwayPrefs } from "../../lib/referral";
 
 function pickedRole(search: string) {
   return publicSignupRole(new URLSearchParams(search).get("role")) ?? undefined;
@@ -75,7 +55,7 @@ export function AuthScreen() {
   const [showResetForm, setShowResetForm] = useState(false);
 
   useEffect(() => {
-    persistPathwayPrefs(location.search);
+    persistSearchPathwayPrefs(location.search);
     const emailParam = new URLSearchParams(location.search).get("email");
     if (emailParam) setEmail(emailParam);
   }, [location.search]);

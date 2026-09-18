@@ -4,25 +4,30 @@ import type { LiveJob } from "../../../../lib/account";
 import { applicationStatusLabel, normalizeApplicationStatus } from "../../../../lib/placement/application-status";
 import { usableApplyUrl } from "../../../../lib/placement/apply-url";
 import pricingTokens from "../../../../pricing_tokens.json";
+import { starterPaywallCopy } from "../../../../lib/referral";
 
 export function JobCard({
   job,
   busy,
+  lockPaidTools,
   onOpenListing,
   onReport,
   onCv,
   onApply,
   onSave,
   onPackage,
+  onUpgrade,
 }: {
   job: LiveJob;
   busy: string | null;
+  lockPaidTools?: boolean;
   onOpenListing: () => void;
   onReport: () => void;
   onCv: () => void;
   onApply: () => void;
   onSave: () => void;
   onPackage: () => void;
+  onUpgrade?: (actionId: "job_apply" | "application_package") => void;
 }) {
   const listingUrl = usableApplyUrl(job.url) || "";
   const tracked = Boolean(job.applicationStatus && job.applicationStatus !== "saved");
@@ -116,7 +121,10 @@ export function JobCard({
         <button
           type="button"
           disabled={busy === `package-${job.id}`}
-          onClick={onPackage}
+          onClick={() => {
+            if (lockPaidTools && onUpgrade) onUpgrade("application_package");
+            else onPackage();
+          }}
           className="flex items-center justify-center gap-1.5 text-[11px] font-semibold py-2 rounded-xl border border-gray-200 hover:bg-gray-50"
         >
           {busy === `package-${job.id}` ? (
@@ -124,20 +132,30 @@ export function JobCard({
           ) : (
             <Package className="w-3.5 h-3.5" />
           )}
-          Application package ({pricingTokens.token_actions.application_package.tokens})
+          {lockPaidTools
+            ? "Application package · Starter"
+            : `Application package (${pricingTokens.token_actions.application_package.tokens})`}
         </button>
         <button
           type="button"
           disabled={!listingUrl || busy === `apply-${job.id}`}
-          onClick={onApply}
+          onClick={() => {
+            if (lockPaidTools && !tracked && onUpgrade) onUpgrade("job_apply");
+            else onApply();
+          }}
           className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 rounded-xl bg-gray-950 text-white hover:bg-gray-800 disabled:opacity-40"
         >
           {busy === `apply-${job.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           {tracked
             ? "Continue application"
-            : `Apply with HIDI (${pricingTokens.token_actions.job_apply.tokens})`}
+            : lockPaidTools
+              ? "Apply with HIDI · Starter"
+              : `Apply with HIDI (${pricingTokens.token_actions.job_apply.tokens})`}
         </button>
         <p className="text-[11px] text-gray-400">{job.source}</p>
+        {lockPaidTools && !tracked ? (
+          <p className="text-[11px] text-gray-500 leading-relaxed">{starterPaywallCopy("job_apply", job.title)}</p>
+        ) : null}
       </div>
     </article>
   );
