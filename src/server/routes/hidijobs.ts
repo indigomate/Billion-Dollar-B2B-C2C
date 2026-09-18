@@ -21,6 +21,7 @@ import { mergeCvSkills } from "../lib/cv/service";
 import { classifyJobListing } from "../../lib/occupation-families";
 import { normalizeTrack } from "../../lib/route";
 import { compareJobsByMatch, dedupeJobsForFeed, jobCardDescription } from "../../lib/job-feed";
+import { htmlToPlainText } from "../../lib/plain-text";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
 import {
@@ -49,10 +50,10 @@ function mapJobRow(
     remote: job.remoteFlag,
     remoteFlag: job.remoteFlag,
     source: job.source,
-    description: opts?.excerpt ? jobCardDescription(job.description) : job.description || "",
+    description: opts?.excerpt ? jobCardDescription(job.description) : htmlToPlainText(job.description),
     occupationFamily: job.occupationFamily || classifyJobListing({
       title: job.title,
-      description: job.description,
+      description: htmlToPlainText(job.description),
       tags: job.tags,
     }),
     matchScore: extras?.matchScore,
@@ -327,7 +328,7 @@ async function handleGeminiAnalyze(req: AuthenticatedRequest, res: Response) {
     if (result.mode === "queued" || wantAsync) {
       return res.status(202).json({ status: "queued", jobId: result.jobId });
     }
-    res.json({ text: result.text || "No response generated.", jobId: result.jobId });
+    res.json({ text: htmlToPlainText(result.text) || "No response generated.", jobId: result.jobId });
   } catch (error) {
     console.error("[ALERT] Gemini Proxy Failure:", error);
     res.status(500).json({ error: "Failed to process AI content analysis" });
@@ -340,7 +341,10 @@ router.post("/analyze", authenticateToken, handleGeminiAnalyze);
 router.get("/gemini/jobs/:jobId", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   const result = await getGeminiJobResult(req.params.jobId);
   if (!result) return res.status(404).json({ error: "Job not found" });
-  res.json(result);
+  res.json({
+    ...result,
+    text: result.text ? htmlToPlainText(result.text) : result.text,
+  });
 });
 
 router.post("/intake", authenticateToken, (req: AuthenticatedRequest, res: Response) => {

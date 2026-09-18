@@ -1,5 +1,6 @@
+import { sanitizeGeneratedText } from "../plain-text";
 import { fitVerdictLabel } from "./fit-verdict";
-import { reportViewSections } from "./report-view";
+import { reportViewSections, reportViewSummary } from "./report-view";
 import type { DeepReport } from "./types";
 
 export function reportToMarkdown(report: DeepReport, heading: string): string {
@@ -8,7 +9,7 @@ export function reportToMarkdown(report: DeepReport, heading: string): string {
     "",
     `**Fit verdict:** ${fitVerdictLabel(report.verdict)} · match ${report.matchScore}%`,
     "",
-    report.verdictSummary,
+    reportViewSummary(report),
     "",
   ];
 
@@ -20,6 +21,6 @@ export function reportToMarkdown(report: DeepReport, heading: string): string {
     lines.push("");
   }
 
-  lines.push("## Disclaimer", "", report.disclaimer, "");
+  lines.push("## Disclaimer", "", sanitizeGeneratedText(report.disclaimer), "");
   return lines.join("\n").trim() + "\n";
 }

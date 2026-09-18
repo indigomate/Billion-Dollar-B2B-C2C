@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
+import { htmlToPlainText } from '../../../../lib/plain-text';
 import type { ProgressBreakdown } from '../../../../lib/workspace-types';
 
 export function ProgressRing({
@@ -48,7 +49,7 @@ export function ProgressRing({
 }
 
 export function renderMarkdownLite(text: string) {
-  return text.split('\n').map((line, i) => {
+  return htmlToPlainText(text).split('\n').map((line, i) => {
     if (line.startsWith('**') && line.endsWith('**')) {
       return (
         <p key={i} className="font-semibold text-[var(--hidi-slate)] mt-3 first:mt-0">

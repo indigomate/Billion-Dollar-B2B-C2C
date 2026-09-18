@@ -13,6 +13,8 @@ import { TokenPaywallError } from "../../../../lib/paywall";
 import { relativeTime } from "../../../../lib/notification-routes";
 import { jdAlignment } from "../../../../lib/placement/cv-align";
 import { fitVerdictLabel } from "../../../../lib/placement/fit-verdict";
+import { reportViewSummary } from "../../../../lib/placement/report-view";
+import { sanitizeGeneratedLines } from "../../../../lib/plain-text";
 import pricingTokens from "../../../../pricing_tokens.json";
 import type { ParsedCv, SavedJobCv, SavedJobReport, TailoredCvDocument } from "../../../../lib/placement/types";
 import { CvDropZone } from "../cv/CvDropZone";
@@ -241,10 +243,10 @@ export function CvBuilderPanel({
           <p className="text-xs font-semibold text-[var(--hidi-slate)]">
             Deep report · {fitVerdictLabel(report.report.verdict)} · {report.report.matchScore}% fit
           </p>
-          <p className="text-xs text-gray-600 leading-relaxed">{report.report.verdictSummary}</p>
+          <p className="text-xs text-gray-600 leading-relaxed">{reportViewSummary(report.report)}</p>
           {report.report.cvRewriteBrief.length ? (
             <ul className="list-disc pl-4 text-xs text-gray-700 space-y-0.5">
-              {report.report.cvRewriteBrief.slice(0, 4).map((item) => (
+              {sanitizeGeneratedLines(report.report.cvRewriteBrief).slice(0, 4).map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>

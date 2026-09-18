@@ -1,4 +1,6 @@
 import { asStringArray, clampScore, defaultDisclaimer } from "../../../lib/placement/defaults";
+import { htmlToPlainText, sanitizeGeneratedText } from "../../../lib/plain-text";
+import { sanitizeDeepReport } from "../../../lib/placement/sanitize-generated";
 import { normalizeFitVerdict } from "../../../lib/placement/fit-verdict";
 import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict, type ParsedCv } from "../../../lib/placement/types";
 import type { jobOpportunities } from "../../../db/schema";
@@ -45,7 +47,7 @@ function keywordsFrom(text: string, limit: number): string[] {
 }
 
 function splitRequirements(description: string): { must: string[]; nice: string[] } {
-  const lines = description
+  const lines = htmlToPlainText(description)
     .split(/\n/)
     .map((l) => l.replace(/^[-*•]\s+/, "").trim())
     .filter((l) => l.length > 12 && l.length < 220);
@@ -60,7 +62,7 @@ function splitRequirements(description: string): { must: string[]; nice: string[
 
 export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sourceCv?: ParsedCv | null): DeepReport {
   const scored = scoreJobForSeeker(profile, job);
-  const jobText = `${job.title} ${job.description ?? ""} ${(job.tags ?? []).join(" ")}`;
+  const jobText = `${job.title} ${htmlToPlainText(job.description)} ${(job.tags ?? []).join(" ")}`;
   const ats = keywordsFrom(jobText, 10);
   const seekerSkills = [
     ...(profile.skills ?? []),
@@ -92,7 +94,7 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sour
   if (!job.applyUrl) redFlags.push("No employer apply URL on file.");
   if (!job.description) redFlags.push("Job description is thin — treat inferred requirements as unverified.");
 
-  return {
+  return sanitizeDeepReport({
     matchScore: scored.matchScore,
     verdict: normalizeFitVerdict(null, scored.matchScore),
     verdictSummary:
@@ -161,7 +163,7 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sour
     ],
     disclaimer: REPORT_DISCLAIMER,
     generatedBy: "rules",
-  };
+  });
 }
 
 export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | null | undefined): DeepReport {
@@ -173,10 +175,10 @@ export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | nul
   const matchScore = clampScore(typeof src.matchScore === "number" ? src.matchScore : base.matchScore);
   const verdict = normalizeFitVerdict(src.verdict as FitVerdict | undefined, matchScore);
 
-  return {
+  return sanitizeDeepReport({
     matchScore,
     verdict,
-    verdictSummary: String(src.verdictSummary || base.verdictSummary),
+    verdictSummary: sanitizeGeneratedText(src.verdictSummary || base.verdictSummary),
     roleDecoded: pick("roleDecoded", base.roleDecoded),
     mustHaves: pick("mustHaves", base.mustHaves),
     niceToHaves: pick("niceToHaves", base.niceToHaves),
@@ -196,5 +198,5 @@ export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | nul
     insiderNextStep: pick("insiderNextStep", base.insiderNextStep),
     disclaimer: defaultDisclaimer(src.disclaimer),
     generatedBy: src.generatedBy === "gemini" || src.roleDecoded?.length ? "gemini" : base.generatedBy,
-  };
+  });
 }

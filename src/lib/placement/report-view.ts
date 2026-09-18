@@ -1,3 +1,4 @@
+import { sanitizeGeneratedLines, sanitizeGeneratedText } from "../plain-text";
 import type { DeepReport } from "./types";
 
 export type ReportViewSection = {
@@ -35,14 +36,19 @@ const SECTION_DEFS: {
 export function reportViewSections(report: DeepReport): ReportViewSection[] {
   return SECTION_DEFS.flatMap((def) => {
     const value = report[def.key];
-    if (!Array.isArray(value) || value.length === 0) return [];
+    const bullets = sanitizeGeneratedLines(value);
+    if (bullets.length === 0) return [];
     return [
       {
         id: def.id,
         title: def.title,
-        bullets: value.map(String),
+        bullets,
         tone: def.tone,
       },
     ];
   });
+}
+
+export function reportViewSummary(report: DeepReport): string {
+  return sanitizeGeneratedText(report.verdictSummary);
 }

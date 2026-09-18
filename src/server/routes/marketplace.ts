@@ -64,6 +64,7 @@ import { runGeminiSync } from "../lib/queue";
 import { getBlueprintDocumentText, findRelevantExcerpts, ingestBlueprintDocument } from "../lib/blueprint-document";
 import { parseBlueprintMarkdown } from "../lib/blueprint-content-parser";
 import { exportWorkspaceMarkdown } from "../../lib/blueprint-workspace-utils";
+import { htmlToPlainText, sanitizeGeneratedLines, sanitizeGeneratedText } from "../../lib/plain-text";
 import { matchCandidateToBlueprints } from "../lib/matching";
 import {
   hasBlueprintErrors,
@@ -839,7 +840,7 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
       "offer_review",
     ] as const;
     const act = validActions.includes(action) ? action : "summary";
-    const userMessage = message ? String(message).slice(0, 2000) : "";
+    const userMessage = message ? htmlToPlainText(String(message)).slice(0, 2000) : "";
 
     const blueprint = mapBlueprint(row);
     let workspace = await getOrCreateBlueprintWorkspace(uid, req.params.id);
@@ -896,8 +897,8 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
                   req.params.id,
                   parsed.map((s: { title?: string; items?: string[] }) => ({
                     id: crypto.randomUUID(),
-                    title: String(s.title || "Section"),
-                    items: Array.isArray(s.items) ? s.items.map(String) : [],
+                    title: sanitizeGeneratedText(s.title || "Section") || "Section",
+                    items: Array.isArray(s.items) ? sanitizeGeneratedLines(s.items) : [],
                   }))
                 );
               }
@@ -913,6 +914,10 @@ router.post("/blueprints/:id/ai", authenticateToken, async (req: AuthenticatedRe
       } else {
         replyText = buildBlueprintAiFallback(blueprint, act, userMessage, cvDraft);
       }
+    }
+
+    if (act !== "playbook_extract") {
+      replyText = htmlToPlainText(replyText);
     }
 
     const now = new Date().toISOString();

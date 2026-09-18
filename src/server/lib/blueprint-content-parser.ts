@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { PlaybookSection } from '../../lib/workspace-types';
+import { htmlToPlainText, sanitizeGeneratedLines, sanitizeGeneratedText } from '../../lib/plain-text';
 
 function slugify(title: string): string {
   return title
@@ -14,9 +15,9 @@ function extractBullets(block: string): string[] {
   for (const line of block.split('\n')) {
     const trimmed = line.trim();
     if (/^[-*•]\s+/.test(trimmed)) {
-      items.push(trimmed.replace(/^[-*•]\s+/, '').trim());
+      items.push(htmlToPlainText(trimmed.replace(/^[-*•]\s+/, '')).trim());
     } else if (/^\d+\.\s+/.test(trimmed)) {
-      items.push(trimmed.replace(/^\d+\.\s+/, '').trim());
+      items.push(htmlToPlainText(trimmed.replace(/^\d+\.\s+/, '')).trim());
     }
   }
   return items.slice(0, 12);
@@ -24,7 +25,7 @@ function extractBullets(block: string): string[] {
 
 function extractTableSummary(block: string): string[] {
   const rows = block.split('\n').filter((l) => l.includes('|') && !/^\s*\|?\s*-+\s*\|/.test(l));
-  return rows.slice(0, 6).map((r) => r.replace(/\|/g, ' · ').replace(/\s+/g, ' ').trim());
+  return rows.slice(0, 6).map((r) => htmlToPlainText(r.replace(/\|/g, ' · ').replace(/\s+/g, ' ')).trim()).filter(Boolean);
 }
 
 /**
@@ -39,7 +40,7 @@ export function parseBlueprintMarkdown(markdown: string): PlaybookSection[] {
   for (const part of parts) {
     const nl = part.indexOf('\n');
     if (nl === -1) continue;
-    const title = part.slice(0, nl).trim().replace(/^#+\s*/, '');
+    const title = sanitizeGeneratedText(part.slice(0, nl).trim().replace(/^#+\s*/, ''));
     if (!title || title.length > 120) continue;
 
     const body = part.slice(nl + 1).trim();
@@ -49,7 +50,7 @@ export function parseBlueprintMarkdown(markdown: string): PlaybookSection[] {
       for (const sub of subParts) {
         const subNl = sub.indexOf('\n');
         if (subNl === -1) continue;
-        const subTitle = sub.slice(0, subNl).trim();
+        const subTitle = sanitizeGeneratedText(sub.slice(0, subNl).trim());
         const subBody = sub.slice(subNl + 1).trim();
         const bullets = extractBullets(subBody);
         const tableItems = bullets.length ? [] : extractTableSummary(subBody);
@@ -59,8 +60,8 @@ export function parseBlueprintMarkdown(markdown: string): PlaybookSection[] {
           id: crypto.randomUUID(),
           title: `${title} — ${subTitle}`,
           anchor: slugify(`${title}-${subTitle}`),
-          items: items.length ? items : [subBody.slice(0, 280)],
-          body_md: subBody.slice(0, 4000),
+          items: sanitizeGeneratedLines(items.length ? items : [htmlToPlainText(subBody).slice(0, 280)]),
+          body_md: htmlToPlainText(subBody).slice(0, 4000),
         });
       }
     } else {
@@ -72,8 +73,8 @@ export function parseBlueprintMarkdown(markdown: string): PlaybookSection[] {
         id: crypto.randomUUID(),
         title,
         anchor: slugify(title),
-        items: items.length ? items : [body.slice(0, 280)],
-        body_md: body.slice(0, 4000),
+        items: sanitizeGeneratedLines(items.length ? items : [htmlToPlainText(body).slice(0, 280)]),
+        body_md: htmlToPlainText(body).slice(0, 4000),
       });
     }
   }

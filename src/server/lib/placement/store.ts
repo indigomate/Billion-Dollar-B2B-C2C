@@ -2,8 +2,10 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db/index";
 import { jobApplications, jobCvs, jobOpportunities, jobReports, seekerCvVault } from "../../../db/schema";
 import { normalizeApplicationStatus } from "../../../lib/placement/application-status";
+import { htmlToPlainText } from "../../../lib/plain-text";
 import { reportToMarkdown } from "../../../lib/placement/report-markdown";
 import { cvToMarkdown } from "../../../lib/placement/cv-markdown";
+import { sanitizeDeepReport, sanitizeParsedCv, sanitizeTailoredCv } from "../../../lib/placement/sanitize-generated";
 import type {
   ApplicationStatus,
   CvVault,
@@ -21,24 +23,26 @@ function iso(value: Date | null | undefined): string {
 }
 
 function mapReport(row: typeof jobReports.$inferSelect): SavedJobReport {
+  const report = sanitizeDeepReport(row.payload as DeepReport);
   return {
     id: row.id,
     jobId: row.jobId,
-    report: row.payload as DeepReport,
-    markdown: row.markdown,
+    report,
+    markdown: reportToMarkdown(report, "HIDI job report"),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
 }
 
 function mapCv(row: typeof jobCvs.$inferSelect): SavedJobCv {
+  const document = sanitizeTailoredCv(row.document as TailoredCvDocument);
   return {
     id: row.id,
     jobId: row.jobId,
-    sourceText: row.sourceText,
-    parsed: (row.parsed as ParsedCv | null) || null,
-    document: row.document as TailoredCvDocument,
-    markdown: row.markdown,
+    sourceText: htmlToPlainText(row.sourceText),
+    parsed: row.parsed ? sanitizeParsedCv(row.parsed as ParsedCv) : null,
+    document,
+    markdown: cvToMarkdown(document),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
@@ -55,8 +59,8 @@ function mapApplication(
     reportId: row.reportId,
     cvId: row.cvId,
     applyUrl: row.applyUrl || job?.applyUrl || null,
-    notes: row.notes,
-    coverLetter: row.coverLetter ?? null,
+    notes: row.notes ? htmlToPlainText(row.notes) : null,
+    coverLetter: row.coverLetter ? htmlToPlainText(row.coverLetter) : null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
     jobTitle: job?.title,
@@ -84,24 +88,25 @@ export async function upsertReport(
   jobId: string,
   report: DeepReport
 ): Promise<SavedJobReport> {
-  const markdown = reportToMarkdown(report, "HIDI job report");
+  const clean = sanitizeDeepReport(report);
+  const markdown = reportToMarkdown(clean, "HIDI job report");
   const [row] = await db
     .insert(jobReports)
     .values({
       seekerId,
       jobId,
-      matchScore: report.matchScore,
-      verdict: report.verdict,
-      payload: report,
+      matchScore: clean.matchScore,
+      verdict: clean.verdict,
+      payload: clean,
       markdown,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: [jobReports.seekerId, jobReports.jobId],
       set: {
-        matchScore: report.matchScore,
-        verdict: report.verdict,
-        payload: report,
+        matchScore: clean.matchScore,
+        verdict: clean.verdict,
+        payload: clean,
         markdown,
         updatedAt: new Date(),
       },
@@ -126,24 +131,27 @@ export async function upsertCv(opts: {
   parsed: ParsedCv | null;
   document: TailoredCvDocument;
 }): Promise<SavedJobCv> {
-  const markdown = cvToMarkdown(opts.document);
+  const document = sanitizeTailoredCv(opts.document);
+  const parsed = opts.parsed ? sanitizeParsedCv(opts.parsed) : null;
+  const sourceText = htmlToPlainText(opts.sourceText);
+  const markdown = cvToMarkdown(document);
   const [row] = await db
     .insert(jobCvs)
     .values({
       seekerId: opts.seekerId,
       jobId: opts.jobId,
-      sourceText: opts.sourceText,
-      parsed: opts.parsed,
-      document: opts.document,
+      sourceText,
+      parsed,
+      document,
       markdown,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: [jobCvs.seekerId, jobCvs.jobId],
       set: {
-        sourceText: opts.sourceText,
-        parsed: opts.parsed,
-        document: opts.document,
+        sourceText,
+        parsed,
+        document,
         markdown,
         updatedAt: new Date(),
       },
@@ -156,29 +164,31 @@ export async function findVault(seekerId: string): Promise<CvVault | null> {
   const [row] = await db.select().from(seekerCvVault).where(eq(seekerCvVault.seekerId, seekerId)).limit(1);
   if (!row) return null;
   return {
-    sourceText: row.sourceText,
-    parsed: (row.parsed as ParsedCv | null) || null,
+    sourceText: htmlToPlainText(row.sourceText),
+    parsed: row.parsed ? sanitizeParsedCv(row.parsed as ParsedCv) : null,
     updatedAt: iso(row.updatedAt),
   };
 }
 
 export async function upsertVault(seekerId: string, sourceText: string, parsed: ParsedCv | null): Promise<CvVault> {
+  const cleanText = htmlToPlainText(sourceText);
+  const cleanParsed = parsed ? sanitizeParsedCv(parsed) : null;
   const [row] = await db
     .insert(seekerCvVault)
     .values({
       seekerId,
-      sourceText,
-      parsed,
+      sourceText: cleanText,
+      parsed: cleanParsed,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: seekerCvVault.seekerId,
-      set: { sourceText, parsed, updatedAt: new Date() },
+      set: { sourceText: cleanText, parsed: cleanParsed, updatedAt: new Date() },
     })
     .returning();
   return {
-    sourceText: row.sourceText,
-    parsed: (row.parsed as ParsedCv | null) || null,
+    sourceText: htmlToPlainText(row.sourceText),
+    parsed: row.parsed ? sanitizeParsedCv(row.parsed as ParsedCv) : null,
     updatedAt: iso(row.updatedAt),
   };
 }

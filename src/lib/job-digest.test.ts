@@ -100,4 +100,37 @@ describe("digest copy", () => {
     assert.equal(isDigestEmailAddress("uid@hidijobs.local"), false);
     assert.equal(isDigestEmailAddress("qa@example.com"), false);
   });
+
+  it("never puts listing HTML tags into the email body", () => {
+    const html = buildJobDigestHtml({
+      jobs: [
+        {
+          id: "job-html",
+          title: "Lead Employment Counsel",
+          company: "Camunda",
+          location: "Remote",
+          matchScore: 45,
+          description:
+            `<p style="min-height:1.5em"> Camunda is <strong>the enterprise platform for agentic orchestration</strong>, enabling organizations to coordi`,
+        },
+        {
+          id: "job-icims",
+          title: "Business and Legal Affairs Manager, The Orchard",
+          company: "sonymusicentertainment",
+          location: "Remote",
+          matchScore: 45,
+          description:
+            `&lt;div class=&quot;iCIMS_InfoMsg iCIMS_InfoMsg_Job&quot;&gt; &lt;div class=&quot;iCIMS_Expandable_Container&quot;&gt; &lt;div`,
+        },
+      ],
+      seeker,
+      origin: "https://hidijobs.com",
+    });
+    assert.equal(html.includes("&lt;p"), false);
+    assert.equal(html.includes("&lt;div"), false);
+    assert.equal(html.includes("&lt;strong"), false);
+    assert.equal(html.includes("iCIMS_InfoMsg"), false);
+    assert.equal(html.includes("min-height"), false);
+    assert.match(html, /Camunda is the enterprise platform for agentic orchestration/);
+  });
 });

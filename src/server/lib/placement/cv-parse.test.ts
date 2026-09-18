@@ -37,4 +37,17 @@ describe("parseCvFromText", () => {
     assert.equal(parsed.fullName, "");
     assert.deepEqual(parsed.experience, []);
   });
+
+  it("strips HTML from a pasted CV so tags never become fields", () => {
+    const parsed = parseCvFromText(`<h1>Ada Example</h1>
+<p>ada@example.com</p>
+<h2>Summary</h2>
+<p>Product engineer who shipped React dashboards.</p>
+<h2>Skills</h2>
+<p>React, TypeScript</p>`);
+    assert.equal(parsed.fullName, "Ada Example");
+    assert.equal(parsed.fullName.includes("<"), false);
+    assert.ok(parsed.skills.includes("React"));
+    assert.equal(parsed.rawText.includes("<h1>"), false);
+  });
 });

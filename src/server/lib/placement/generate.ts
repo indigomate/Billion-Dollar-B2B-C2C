@@ -6,6 +6,7 @@ import { buildRulesTailoredCv, mergeTailoredCv } from "./cv-fallback";
 import { parseLlmJson } from "./parse-llm-json";
 import { buildDeepReportPrompt, buildTailoredCvJsonPrompt } from "./prompts";
 import { buildFallbackReport, mergeDeepReport } from "./report-fallback";
+import { sanitizeDeepReport, sanitizeTailoredCv } from "../../../lib/placement/sanitize-generated";
 
 type JobRow = typeof jobOpportunities.$inferSelect;
 
@@ -14,7 +15,7 @@ export async function generateDeepReport(
   job: JobRow,
   sourceCv?: ParsedCv | null
 ): Promise<DeepReport> {
-  const base = buildFallbackReport(profile, job, sourceCv);
+  const base = sanitizeDeepReport(buildFallbackReport(profile, job, sourceCv));
   if (!process.env.GEMINI_API_KEY) {
     return base;
   }
@@ -26,7 +27,7 @@ export async function generateDeepReport(
 
   try {
     const parsed = parseLlmJson<Partial<DeepReport>>(result.text);
-    return { ...mergeDeepReport(base, parsed), generatedBy: "gemini" };
+    return sanitizeDeepReport({ ...mergeDeepReport(base, parsed), generatedBy: "gemini" });
   } catch {
     return base;
   }
@@ -38,11 +39,8 @@ export async function generateTailoredCvDocument(opts: {
   parsed: ParsedCv;
   report: DeepReport;
 }): Promise<TailoredCvDocument> {
-  const base = buildRulesTailoredCv(
-    opts.parsed,
-    opts.report,
-    opts.job.title,
-    opts.job.company || ""
+  const base = sanitizeTailoredCv(
+    buildRulesTailoredCv(opts.parsed, opts.report, opts.job.title, opts.job.company || "")
   );
   if (!process.env.GEMINI_API_KEY) {
     return base;
