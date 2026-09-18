@@ -68,6 +68,7 @@ async function queryJobsFromDb(opts: {
   remote?: string;
   families?: string[];
   corridor?: string;
+  lane?: "all" | "destination" | "open_remote";
   limit: number;
 }) {
   const conditions = [];
@@ -95,14 +96,12 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
-  if (opts.corridor) {
+  if (opts.corridor || opts.lane === "open_remote" || opts.families?.length) {
     const lane = jobLaneSqlConditions({
       families: opts.families ?? [],
-      destination: opts.corridor,
+      destination: opts.corridor || "",
+      lane: opts.lane ?? (opts.corridor ? "all" : undefined),
     });
-    if (lane) conditions.push(lane);
-  } else if (opts.families?.length) {
-    const lane = jobLaneSqlConditions({ families: opts.families, destination: "" });
     if (lane) conditions.push(lane);
   }
 
@@ -170,15 +169,50 @@ async function listJobsHandler(req: Request, res: Response) {
       });
     }
 
-    let rows = await queryJobsFromDb({
-      q,
-      location: cityFilter,
-      tag,
-      remote,
-      families,
-      corridor: uid && !cityFilter ? destination : undefined,
-      limit: families.length ? Math.min(160, Math.max(64, limit * 6)) : Math.min(80, Math.max(limit * 3, 36)),
-    });
+    const perLane = families.length ? Math.min(80, Math.max(40, limit * 3)) : Math.min(48, Math.max(limit * 2, 24));
+    let rows: Awaited<ReturnType<typeof queryJobsFromDb>> = [];
+    if (uid && !cityFilter) {
+      const [destinationRows, openRemoteRows] = await Promise.all([
+        queryJobsFromDb({
+          q,
+          location: "",
+          tag,
+          remote,
+          families,
+          corridor: destination,
+          lane: "destination",
+          limit: perLane,
+        }),
+        queryJobsFromDb({
+          q,
+          location: "",
+          tag,
+          remote,
+          families,
+          corridor: destination,
+          lane: "open_remote",
+          limit: perLane,
+        }),
+      ]);
+      const seen = new Set<string>();
+      rows = [];
+      for (const row of [...destinationRows, ...openRemoteRows]) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        rows.push(row);
+      }
+    } else {
+      rows = await queryJobsFromDb({
+        q,
+        location: cityFilter,
+        tag,
+        remote,
+        families,
+        corridor: uid ? destination : undefined,
+        lane: uid ? "destination" : undefined,
+        limit: families.length ? Math.min(160, Math.max(64, limit * 6)) : Math.min(80, Math.max(limit * 3, 36)),
+      });
+    }
 
     if (uid) {
       rows = rows.filter((job) => jobFitsSeekerAccount(job, seekerProfile, families));

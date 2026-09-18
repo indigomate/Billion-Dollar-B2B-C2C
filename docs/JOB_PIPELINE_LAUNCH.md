@@ -21,7 +21,7 @@ Optional Render Cron Job (same contract):
 - **URL:** `https://hidi-api.onrender.com/api/internal/cron/sync-jobs`
 - **Header:** `Authorization: Bearer <CRON_SECRET>`
 
-Job emails (see `docs/JOB_DIGEST.md`) run at **07:00 UTC** via `.github/workflows/job-digest.yml`.
+Job emails (see `docs/JOB_DIGEST.md`) run at **07:00 UTC** via `.github/workflows/job-digest.yml`. How ingest, per-account filtering, and apply spend fit together: `docs/JOB_PULL.md`.
 
 ## Manual first sync (after deploy)
 

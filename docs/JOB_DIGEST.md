@@ -1,6 +1,6 @@
 # Job-to-email campaign
 
-HIDI emails onboarded seekers **at most once every 3 days** with live jobs matched to their corridor. The mail is the top of the paid loop: open a listing → 10-token report → CV → apply → upgrade when the grant is gone.
+HIDI emails onboarded seekers **at most once every 3 days** with live jobs matched to their corridor. The mail is the top of the paid loop: open a listing → 10-token report → CV → apply → upgrade when the grant is gone. Shared ingest vs per-account filter: `docs/JOB_PULL.md`.
 
 ## Cadence
 

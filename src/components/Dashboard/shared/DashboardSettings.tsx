@@ -258,7 +258,7 @@ export function DashboardSettings() {
           compact
           hint={
             profile?.role === "seeker"
-              ? "Jobs on your board and in corridor emails only include this industry in your destination country."
+              ? "Jobs on your board and in corridor emails stay in this industry: on-site in your destination, plus remote that does not require you to already live there."
               : undefined
           }
         />
