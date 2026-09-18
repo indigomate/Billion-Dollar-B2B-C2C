@@ -76,6 +76,17 @@ describe("injectSeoHtml", () => {
     assert.doesNotMatch(html, /Homepage default/);
   });
 
+  it("stamps a PNG Open Graph image and twitter:card name tags crawlers can read", () => {
+    const shell = readFileSync("index.html", "utf8");
+    const html = injectSeoHtml(shell, resolveSeoForPath("/"));
+    assert.match(html, /property="og:image" content="https:\/\/hidijobs.com\/og-banner.png"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /name="twitter:image" content="https:\/\/hidijobs.com\/og-banner.png"/);
+    assert.match(html, /property="og:image:width" content="1200"/);
+    assert.match(html, /property="og:image:height" content="630"/);
+    assert.doesNotMatch(html, /og-banner\.svg/);
+  });
+
   it("stamps the real index.html shell for a playbook URL", () => {
     const shell = readFileSync("index.html", "utf8");
     const entry = resolveSeoForPath("/blueprints/software-engineer-amazon");
