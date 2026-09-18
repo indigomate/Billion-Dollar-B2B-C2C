@@ -1,20 +1,26 @@
 # How HIDI pulls jobs for each account
 
-HIDI does **not** call Arbeitnow/Remotive/etc once per user. Render holds one job table. GitHub Actions wake the API on a daily clock. Each signed-in seeker then gets a **filtered slice** of that table (board + digest email).
+HIDI keeps one job table on Render/Neon. Searching Jobs pulls **Arbeitnow and Remotive live** for that query. A daily cron backfills the other boards. Each signed-in seeker then gets a **filtered slice** (industry + on-site vs open remote).
 
 ```
 06:00 UTC  GitHub → POST hidi-api /api/internal/cron/sync-jobs
            Render pulls public boards into Neon `job_opportunities`
+Anytime    Seeker searches Jobs → GET /api/jobs
+           Render pulls **Arbeitnow + Remotive live** for that query (8 min cache),
+           upserts, then filters by industry + presence
 07:00 UTC  GitHub → POST hidi-api /api/internal/cron/job-digest
            Render ranks due seekers and emails matches
-Anytime    Seeker opens Jobs → GET /api/jobs (same filter as the email)
 ```
 
-## 1. Shared ingest (not per account)
+## 1. Shared ingest (daily + live search)
 
 Workflow: `.github/workflows/sync-jobs.yml`  
 Route: `POST /api/internal/cron/sync-jobs` (Bearer `CRON_SECRET`)  
-Code: `src/server/lib/job-ingestion.ts`
+Code: `src/server/lib/job-ingestion.ts`, `src/server/lib/job-live-search.ts`
+
+**Live search:** each `GET /api/jobs` (typed query, tag, or opening the board) asks Arbeitnow and Remotive now. Remotive gets `?search=`; Arbeitnow is filtered on the API after the live dump. Results upsert into the same Neon table, then the seeker lane runs. The same query+industry is not refetched for 8 minutes, and in-flight pulls are shared. The request waits at most 6 seconds; upsert can finish in the background.
+
+**Daily cron** still fills Jobicy, RemoteOK, and optional Adzuna, and backfills Arbeitnow/Remotive overnight.
 
 Each run fetches up to a few hundred rows from:
 
@@ -26,7 +32,7 @@ Each run fetches up to a few hundred rows from:
 | RemoteOK | location string | always remote |
 | Adzuna (optional) | city, country (`ADZUNA_APP_ID` / `ADZUNA_APP_KEY`) | title contains “remote” |
 
-Rows upsert on `(source, external_id)` with an occupation family. Cap is 800 listings per run. If the table is empty or older than 24 hours, a seeker hitting Jobs may wait up to 4 seconds for a refresh (`maybeRefreshStaleJobs`), with a 15-minute cooldown after a failed/empty attempt.
+Rows upsert on `(source, external_id)` with an occupation family. Cron cap is 800 listings per run. Live search upserts up to 80 matching rows and does not block the board more than 6 seconds.
 
 ## 2. Per-account pull (board + Render digest)
 

@@ -7,6 +7,7 @@ import { matchCandidateToBlueprints } from "../lib/matching";
 import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
 import { countJobOpportunities, maybeRefreshStaleJobs } from "../lib/job-ingestion";
+import { maybeRefreshLiveSearchJobs } from "../lib/job-live-search";
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
@@ -130,16 +131,6 @@ async function listJobsHandler(req: Request, res: Response) {
 
     const authReq = req as AuthenticatedRequest;
     const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
-    const dbCount = await countJobOpportunities();
-    if (dbCount === 0) {
-      await Promise.race([
-        maybeRefreshStaleJobs().catch((err) => {
-          console.warn("[JOBS] initial sync skipped", err);
-          return null;
-        }),
-        new Promise((resolve) => setTimeout(resolve, 4000)),
-      ]);
-    }
 
     let profile = null;
     if (uid) {
@@ -159,6 +150,7 @@ async function listJobsHandler(req: Request, res: Response) {
       (!destination ||
         (families.length === 0 && normalizeTrack(seekerProfile.industryTrack) !== "other"))
     ) {
+      const dbCount = await countJobOpportunities();
       return res.json({
         jobs: [],
         attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
@@ -166,6 +158,19 @@ async function listJobsHandler(req: Request, res: Response) {
         dbCount,
         scope: "qualified",
         occupationFamilies: families,
+      });
+    }
+
+    await maybeRefreshLiveSearchJobs({
+      q,
+      tag,
+      industryTrack: uid ? seekerProfile.industryTrack : "",
+    });
+
+    const dbCount = await countJobOpportunities();
+    if (dbCount === 0) {
+      void maybeRefreshStaleJobs().catch((err) => {
+        console.warn("[JOBS] fallback sync skipped", err);
       });
     }
 
