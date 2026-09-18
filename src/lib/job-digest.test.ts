@@ -61,6 +61,7 @@ describe("digest copy", () => {
     origin: "Nigeria",
     destination: "United Kingdom",
     targetRole: "Registered Nurse",
+    planId: "free",
     spendableTokens: 8,
   };
 
@@ -73,16 +74,25 @@ describe("digest copy", () => {
     assert.match(text, /panel=report/);
     assert.match(text, /from=digest/);
     assert.match(text, /Starter/);
+    assert.match(text, /Registered Nurse is live/);
     const html = buildJobDigestHtml({ jobs, seeker, origin: "https://hidijobs.com" });
     assert.match(html, /clicktracking="off"/);
     assert.match(html, /72% match/);
     assert.match(html, /Open \+ report/);
+    const invited = buildJobDigestText({
+      jobs,
+      seeker: { ...seeker, inviteJoinUrl: "https://hidijobs.com/join/ng-gb-healthcare?ref=ada12xyz" },
+      origin: "https://hidijobs.com",
+    });
+    assert.match(invited, /Someone at home/);
+    assert.match(invited, /join\/ng-gb-healthcare\?ref=ada12xyz/);
   });
 
-  it("only asks for an upgrade when an apply no longer fits the grant", () => {
-    assert.equal(digestNeedsUpgrade(APPLY_TOKEN_COST), false);
-    assert.equal(digestNeedsUpgrade(APPLY_TOKEN_COST - 1), true);
-    assert.equal(digestNeedsUpgrade(null), false);
+  it("asks Free seekers to start Starter, and paid seekers only when an apply no longer fits", () => {
+    assert.equal(digestNeedsUpgrade({ planId: "free", spendableTokens: 40 }), true);
+    assert.equal(digestNeedsUpgrade({ planId: "starter", spendableTokens: APPLY_TOKEN_COST }), false);
+    assert.equal(digestNeedsUpgrade({ planId: "starter", spendableTokens: APPLY_TOKEN_COST - 1 }), true);
+    assert.equal(digestNeedsUpgrade({ spendableTokens: null }), true);
   });
 
   it("drops stub and example inboxes", () => {

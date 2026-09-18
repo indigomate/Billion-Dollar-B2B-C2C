@@ -4,6 +4,9 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../../hooks/useAuth";
 import { useSearchParams } from "react-router-dom";
 import { fetchLiveJob, fetchLiveJobs, TokenPaywallError, type LiveJob } from "../../../lib/account";
+import { fetchWallet } from "../../../lib/db-service";
+import { starterPaywallCopy } from "../../../lib/referral";
+import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import {
   fetchSavedReport,
   generateDeepReport,
@@ -53,10 +56,25 @@ export function SeekerOpportunities() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [packageLetter, setPackageLetter] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<string | null>(null);
+  const [unlimitedTokens, setUnlimitedTokens] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const planId = resolveSeekerPlan(profile);
+  const lockPaidTools = planId === "free" && !unlimitedTokens;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [fromDigest, setFromDigest] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWallet()
+      .then((wallet) => {
+        if (!cancelled) setUnlimitedTokens(Boolean(wallet.unlimited_tokens));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [planId]);
 
   // Deep link from corridor emails / CV studio: /dashboard/opportunities?job=<id>&panel=report
   useEffect(() => {
@@ -235,7 +253,7 @@ export function SeekerOpportunities() {
         <p className="mt-1 text-xs text-gray-500 leading-relaxed">
           Live listings for {corridorLabel}. HIDI hides careers that do not match your target role
           (and close neighbors). Open listing is free. Save a job, then deep report → industry CV
-          (Word/PDF) → apply with HIDI.
+          (Word/PDF). Apply with HIDI is on Starter.
         </p>
       </div>
 
@@ -374,12 +392,14 @@ export function SeekerOpportunities() {
                   key={job.id}
                   job={job}
                   busy={actionLoading}
+                  lockPaidTools={lockPaidTools}
                   onOpenListing={() => openListing(job)}
                   onReport={() => setPanel({ kind: "report", job })}
                   onCv={() => setPanel({ kind: "cv", job })}
                   onApply={() => setPanel({ kind: "apply", job })}
                   onSave={() => void onSave(job)}
                   onPackage={() => void onPackage(job)}
+                  onUpgrade={(actionId) => setPaywall(starterPaywallCopy(actionId, job.title))}
                 />
               ))}
             </div>
@@ -396,6 +416,7 @@ export function SeekerOpportunities() {
           <DeepReportView
             jobTitle={panel.job.title}
             company={panel.job.company}
+            matchScore={panel.job.matchScore}
             saved={savedReport}
             loading={reportLoading}
             error={reportError}

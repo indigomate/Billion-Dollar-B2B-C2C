@@ -94,6 +94,10 @@ const SERVER_PROTECTED_PROFILE_KEYS = new Set([
   "stripeCustomerId",
   "stripe_subscription_id",
   "stripeSubscriptionId",
+  "referral_code",
+  "referralCode",
+  "referred_by_user_id",
+  "referredByUserId",
 ]);
 
 export function stripClientEntitlementFields<T extends Record<string, unknown>>(updates: T): Partial<T> {

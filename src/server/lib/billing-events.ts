@@ -15,6 +15,7 @@ import {
   type SubscriptionPlanId,
 } from "../../config/pricing";
 import { legacyStatusForPlan, parseCheckoutPlanId, resolveSeekerPlan } from "../../lib/subscription-plan";
+import { isPaidSeekerPlanId } from "../../lib/referral";
 import {
   findProfileByStripeCustomer,
   findProfileByStripeSubscription,
@@ -23,6 +24,7 @@ import {
   resetTokensUsedForCurrentPeriod,
   resetUsageForNewPeriod,
 } from "./subscription-usage";
+import { creditReferralOnPaidPlan } from "./referral";
 import {
   planIdFromStripePriceId,
   subscriptionPeriodBounds,
@@ -77,6 +79,14 @@ export async function applySubscriptionPlan(opts: {
     SEEKER_PLANS[nextPlan].includedTokens > SEEKER_PLANS[prevPlan].includedTokens
   ) {
     await resetTokensUsedForCurrentPeriod(opts.userId);
+  }
+
+  if (!isPaidSeekerPlanId(prevPlan) && isPaidSeekerPlanId(opts.planId)) {
+    try {
+      await creditReferralOnPaidPlan({ userId: opts.userId, planId: opts.planId });
+    } catch (err) {
+      console.error("[REFERRAL] credit on paid plan failed", opts.userId, err);
+    }
   }
 }
 

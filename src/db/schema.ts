@@ -52,6 +52,10 @@ export const profiles = pgTable(
     /** Corridor job emails every 3 days. False = send. */
     jobDigestOptOut: boolean('job_digest_opt_out').notNull().default(false),
     lastJobDigestAt: timestamp('last_job_digest_at', { withTimezone: true }),
+    /** Public invite code for corridor join links. */
+    referralCode: text('referral_code'),
+    /** Set once from a join ?ref= code. Credit fires on first paid Starter+. */
+    referredByUserId: text('referred_by_user_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
   (t) => [
@@ -59,6 +63,8 @@ export const profiles = pgTable(
     index('profiles_stripe_customer_idx').on(t.stripeCustomerId),
     index('profiles_stripe_subscription_idx').on(t.stripeSubscriptionId),
     index('profiles_job_digest_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.jobDigestOptOut, t.lastJobDigestAt),
+    uniqueIndex('profiles_referral_code_uidx').on(t.referralCode),
+    index('profiles_referred_by_idx').on(t.referredByUserId),
   ]
 );
 
@@ -285,6 +291,28 @@ export const jobApplications = pgTable(
   (t) => [
     uniqueIndex('job_applications_seeker_job_uidx').on(t.seekerId, t.jobId),
     index('job_applications_seeker_id_idx').on(t.seekerId),
+  ]
+);
+
+export const seekerReferrals = pgTable(
+  'seeker_referrals',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    referrerId: text('referrer_id')
+      .references(() => profiles.id)
+      .notNull(),
+    refereeId: text('referee_id')
+      .references(() => profiles.id)
+      .notNull(),
+    planId: text('plan_id').notNull(),
+    referrerCredited: boolean('referrer_credited').notNull().default(false),
+    refereeCredited: boolean('referee_credited').notNull().default(true),
+    creditedAt: timestamp('credited_at', { withTimezone: true }).defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('seeker_referrals_referee_uidx').on(t.refereeId),
+    index('seeker_referrals_referrer_credited_idx').on(t.referrerId, t.referrerCredited, t.creditedAt),
   ]
 );
 

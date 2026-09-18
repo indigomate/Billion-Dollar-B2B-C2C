@@ -9,6 +9,7 @@ import { getActionCost } from "../token-actions";
 import { getProfileById } from "../data-plane";
 import { profileFromOnboarding, type SeekerJobProfile } from "../job-intelligence";
 import {
+  assertNotFreePlanBlocked,
   debitTokens,
   getTokenBudgetForUser,
   hasPaidForAction,
@@ -54,7 +55,8 @@ async function seekerProfile(uid: string): Promise<SeekerJobProfile> {
   return mergeCvSkills(profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}), master);
 }
 
-async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package") {
+async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package", jobTitle?: string | null) {
+  await assertNotFreePlanBlocked(uid, actionId, jobTitle);
   const cost = getActionCost(actionId);
   const budget = await getTokenBudgetForUser(uid);
   if (!splitTokenSpend(cost, budget).affordable) {
@@ -70,17 +72,21 @@ async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailo
 async function assertAffordableUnlessPaid(
   uid: string,
   actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package",
-  jobId: string
+  jobId: string,
+  jobTitle?: string | null
 ) {
   if (await hasPaidForAction(uid, actionId, jobId)) return;
-  await assertAffordable(uid, actionId);
+  await assertAffordable(uid, actionId, jobTitle);
 }
 
 async function assertAffordableTotal(
   uid: string,
   cost: number,
-  actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package"
+  actionId: "job_deep_match" | "tailored_cv" | "job_apply" | "application_package",
+  jobTitle?: string | null,
+  alreadyPaid = false
 ) {
+  if (!alreadyPaid) await assertNotFreePlanBlocked(uid, actionId, jobTitle);
   if (cost <= 0) return;
   const budget = await getTokenBudgetForUser(uid);
   if (!splitTokenSpend(cost, budget).affordable) {
@@ -251,7 +257,7 @@ export async function confirmApply(uid: string, jobId: string) {
     };
   }
 
-  await assertAffordableUnlessPaid(uid, "job_apply", jobId);
+  await assertAffordableUnlessPaid(uid, "job_apply", jobId, kit.title);
   await debitTokens({
     seekerId: uid,
     actionId: "job_apply",
@@ -310,7 +316,9 @@ export async function createApplicationPackage(uid: string, jobId: string) {
   await assertAffordableTotal(
     uid,
     (packagePaid ? 0 : getActionCost("application_package")) + (reportPaid ? 0 : getActionCost("job_deep_match")),
-    "application_package"
+    "application_package",
+    job.title,
+    packagePaid
   );
 
   const profile = await seekerProfile(uid);

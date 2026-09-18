@@ -864,6 +864,24 @@ export async function purchaseWithWallet(opts: {
   return body;
 }
 
+export async function fetchReferral(): Promise<{
+  code: string;
+  join_path: string;
+  join_url: string;
+  origin?: string;
+  destination?: string;
+  track?: string;
+  reward_tokens: number;
+  monthly_cap: number;
+  credited_this_month: number;
+  remaining_this_month: number;
+  referred_by_attached: boolean;
+}> {
+  const res = await hidiFetch(getApiUrl('/api/account/referral'), { headers: await requireAuthHeaders(false) });
+  if (!res.ok) throw new Error('Failed to load referral');
+  return res.json();
+}
+
 export async function fetchWallet(): Promise<{
   balance_cents?: number;
   balance: number;

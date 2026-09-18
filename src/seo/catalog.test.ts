@@ -51,6 +51,7 @@ describe("SEO catalog", () => {
     assert.equal(resolveSeoForPath("/confirm-email").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/dashboard/marketplace").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/not-a-real-page").robots, NOINDEX_ROBOTS);
+    assert.equal(resolveSeoForPath("/join/ng-gb-healthcare").robots, NOINDEX_ROBOTS);
     assert.match(resolveSeoForPath("/not-a-real-page").title, /Page not found/);
   });
 

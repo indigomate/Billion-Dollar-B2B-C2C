@@ -1,6 +1,7 @@
 import { SEEKER_PLANS, formatMonthlyPrice } from "../config/pricing";
 import { jobCardDescription } from "./job-feed";
 import { publicAppOrigin } from "./hidi-email";
+import { digestInviteCopy } from "./referral";
 import pricingTokens from "../pricing_tokens.json";
 
 /** One corridor email per seeker, not a daily blast. */
@@ -28,6 +29,7 @@ export type DigestSeeker = {
   targetRole?: string | null;
   planId?: string | null;
   spendableTokens?: number | null;
+  inviteJoinUrl?: string | null;
 };
 
 export function jobDigestIsDue(lastSentAt: Date | string | null | undefined, now = Date.now()): boolean {
@@ -57,9 +59,10 @@ export function pickDigestJobs<T extends DigestJob>(jobs: T[], alreadySentIds: I
   return picked;
 }
 
-export function digestNeedsUpgrade(spendableTokens: number | null | undefined): boolean {
-  if (spendableTokens == null) return false;
-  return spendableTokens < APPLY_TOKEN_COST;
+export function digestNeedsUpgrade(seeker: Pick<DigestSeeker, "planId" | "spendableTokens">): boolean {
+  if (seeker.planId === "free" || !seeker.planId) return true;
+  if (seeker.spendableTokens == null) return false;
+  return seeker.spendableTokens < APPLY_TOKEN_COST;
 }
 
 export function jobDigestPath(jobId: string): string {
@@ -96,9 +99,13 @@ export function digestSubject(jobs: DigestJob[], seeker: DigestSeeker): string {
   return `${n} roles on your ${corridor} corridor`;
 }
 
-export function digestUpgradeLine(seeker: DigestSeeker): string | null {
-  if (!digestNeedsUpgrade(seeker.spendableTokens)) return null;
+export function digestUpgradeLine(seeker: DigestSeeker, topJob?: DigestJob): string | null {
+  if (!digestNeedsUpgrade(seeker)) return null;
   const starter = SEEKER_PLANS.starter;
+  const jobBit = topJob?.title ? `${topJob.title} is live on your corridor. ` : "";
+  if (seeker.planId === "free" || !seeker.planId) {
+    return `${jobBit}Apply with HIDI is on ${starter.name} (${formatMonthlyPrice(starter.priceCents)}, ${starter.includedTokens.toLocaleString()} tokens). Open listing stays free.`;
+  }
   return `You have ${Math.max(0, seeker.spendableTokens || 0)} tokens left — not enough for a HIDI apply (${APPLY_TOKEN_COST}). ${starter.name} is ${formatMonthlyPrice(starter.priceCents)} and grants ${starter.includedTokens.toLocaleString()} tokens so you can keep reporting, tailoring CVs, and applying.`;
 }
 
@@ -124,10 +131,14 @@ export function buildJobDigestText(opts: {
     lines.push(jobDigestUrl(job.id, origin));
     lines.push("");
   }
-  const upgrade = digestUpgradeLine(opts.seeker);
+  const upgrade = digestUpgradeLine(opts.seeker, opts.jobs[0]);
   if (upgrade) {
     lines.push(upgrade);
     lines.push(planFromDigestUrl(origin));
+    lines.push("");
+  }
+  if (opts.seeker.inviteJoinUrl) {
+    lines.push(digestInviteCopy(opts.seeker.inviteJoinUrl));
     lines.push("");
   }
   lines.push("HIDI does not guarantee interviews, offers, or visas. Use the report to decide if the role is real for you.");
@@ -169,20 +180,28 @@ export function buildJobDigestHtml(opts: {
     })
     .join("");
 
-  const upgrade = digestUpgradeLine(opts.seeker);
+  const upgrade = digestUpgradeLine(opts.seeker, opts.jobs[0]);
   const upgradeBlock = upgrade
     ? `<p style="margin:16px 0 0;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;font-size:13px;line-height:1.55;color:#9a3412;">${escapeHtml(upgrade)}</p>`
+    : "";
+  const invite = opts.seeker.inviteJoinUrl
+    ? `<p style="margin:16px 0 0;padding:12px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;font-size:13px;line-height:1.55;color:#065f46;">${escapeHtml(digestInviteCopy(opts.seeker.inviteJoinUrl).split("\n")[0])} ${hidiDigestInviteAnchor(opts.seeker.inviteJoinUrl)}</p>`
     : "";
 
   return `<p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
 <p style="margin:0 0 16px;">Live roles on your <strong>${escapeHtml(corridor)}</strong> path${roleBit}. Open one, run the ${REPORT_TOKEN_COST}-token match report, then tailor a CV before you apply — that loop is how HIDI turns a listing into a paid placement kit.</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${cards}</table>
 ${upgradeBlock}
+${invite}
 <p style="margin:16px 0 0;font-size:12px;color:#64748b;">HIDI does not guarantee interviews, offers, or visas. Use the report to decide if the role is real for you.</p>`;
 }
 
 function digestJobAnchor(href: string): string {
   return `<a clicktracking="off" href="${href}" style="display:inline-block;background:#107A65;color:#ffffff;font-weight:700;font-size:12px;text-decoration:none;padding:8px 12px;border-radius:10px;">Open + report (${REPORT_TOKEN_COST} tokens)</a>`;
+}
+
+function hidiDigestInviteAnchor(href: string): string {
+  return `<a clicktracking="off" href="${href}" style="color:#107A65;font-weight:700;text-decoration:underline;">Send this corridor</a>`;
 }
 
 function escapeHtml(value: string): string {

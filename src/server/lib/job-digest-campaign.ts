@@ -16,6 +16,7 @@ import {
   type DigestSeeker,
 } from "../../lib/job-digest";
 import { wrapHidiEmailHtml, publicAppOrigin, hidiEmailAnchor } from "../../lib/hidi-email";
+import { SEEKER_PLANS, formatMonthlyPrice } from "../../config/pricing";
 import {
   profileFromOnboarding,
   scoreJobForSeeker,
@@ -27,6 +28,7 @@ import { normalizeTrack } from "../../lib/route";
 import { findMasterCv } from "./cv/store";
 import { mergeCvSkills } from "./cv/service";
 import { getTokenBudgetForUser } from "./token-spend";
+import { getReferralSummary } from "./referral";
 import { dispatchTransactionalEmail } from "./email";
 import { signJobDigestUnsubscribeToken } from "./job-digest-token";
 import { resolveSeekerPlan } from "../../lib/subscription-plan";
@@ -144,10 +146,11 @@ export async function sendJobDigestForSeeker(profile: typeof profiles.$inferSele
   if (!jobDigestIsDue(profile.lastJobDigestAt)) return "skipped";
 
   const onboarding = (profile.onboardingData || {}) as Record<string, unknown>;
-  const [ranked, sentIds, budget] = await Promise.all([
+  const [ranked, sentIds, budget, referral] = await Promise.all([
     loadRankedJobsForSeeker({ onboarding, uid: profile.id }),
     alreadySentJobIds(profile.id),
     getTokenBudgetForUser(profile.id),
+    getReferralSummary(profile.id).catch(() => null),
   ]);
   const jobs = pickDigestJobs(ranked, sentIds);
   if (jobs.length === 0) return "skipped";
@@ -159,18 +162,22 @@ export async function sendJobDigestForSeeker(profile: typeof profiles.$inferSele
     targetRole: String(onboarding.target_role || onboarding.targetRole || onboarding.currentRole || ""),
     planId: resolveSeekerPlan(profile),
     spendableTokens: budget.unlimited ? 10_000 : budget.spendable,
+    inviteJoinUrl: referral?.join_url || null,
   };
 
   const origin = publicAppOrigin();
   const unsubToken = signJobDigestUnsubscribeToken(profile.id);
   const unsubscribeUrl = `${origin.replace(/\/$/, "")}${digestUnsubscribePath(unsubToken)}`;
-  const needsUpgrade = digestNeedsUpgrade(budget.unlimited ? null : budget.spendable);
+  const needsUpgrade = digestNeedsUpgrade(seeker);
   const subject = digestSubject(jobs, seeker);
   const text = buildJobDigestText({ jobs, seeker, origin, unsubscribeUrl });
   const html = wrapHidiEmailHtml({
     innerHtml: buildJobDigestHtml({ jobs, seeker, origin }),
     cta: needsUpgrade
-      ? { href: planFromDigestUrl(origin), label: "Upgrade to keep applying" }
+      ? {
+          href: planFromDigestUrl(origin),
+          label: seeker.planId === "free" ? `Start Starter to apply — ${formatMonthlyPrice(SEEKER_PLANS.starter.priceCents)}` : "Upgrade to keep applying",
+        }
       : { href: `${origin.replace(/\/$/, "")}/dashboard/opportunities?from=digest`, label: "Open your job board" },
     footerHtml: `You get this at most once every 3 days because you have a HIDI corridor. ${hidiEmailAnchor(
       unsubscribeUrl,

@@ -21,6 +21,7 @@ import {
 import { isAdminEmail } from "../../lib/admin";
 import { mayCompleteOnboarding } from "../../lib/auth-flow";
 import { setJobDigestOptOut } from "../lib/job-digest-campaign";
+import { attachReferralCode, getReferralSummary } from "../lib/referral";
 
 const router = Router();
 
@@ -202,11 +203,33 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       await setAcceptingBookings(uid, Boolean(cleaned.accepting_bookings));
       profile!.acceptingBookings = Boolean(cleaned.accepting_bookings);
     }
+    const referredCode =
+      cleaned.referred_code !== undefined
+        ? String(cleaned.referred_code || "")
+        : cleaned.referredCode !== undefined
+          ? String(cleaned.referredCode || "")
+          : "";
+    if (referredCode) {
+      await attachReferralCode(uid, referredCode);
+    }
     const unlocked = await listEntitlementBlueprintIds(uid);
     res.json(profileToClient(profile!, unlocked));
   } catch (err: any) {
     console.error("[ACCOUNT] PATCH /me failed:", err);
     res.status(500).json({ error: err?.message || "Failed to update profile" });
+  }
+});
+
+router.get("/referral", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const summary = await getReferralSummary(uid);
+    if (!summary) return res.status(404).json({ error: "Profile not found" });
+    res.json(summary);
+  } catch (err: any) {
+    console.error("[ACCOUNT] GET /referral failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load referral" });
   }
 });
 

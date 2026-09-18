@@ -41,6 +41,7 @@ export const PRIVATE_PATH_PREFIXES = [
   "/signup",
   "/confirm-email",
   "/auth",
+  "/join",
 ] as const;
 
 export function isNoIndexPath(pathname: string): boolean {
