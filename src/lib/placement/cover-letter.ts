@@ -1,3 +1,5 @@
+import { htmlToPlainText } from "../plain-text";
+
 type CoverLetterProfile = {
   targetRole?: string;
   destinationCountry?: string;
@@ -15,7 +17,7 @@ export function buildCoverLetter(opts: {
   const role = opts.profile.targetRole || opts.title;
   const dest = opts.profile.destinationCountry;
   const skills = (opts.profile.skills ?? []).slice(0, 5).join(", ");
-  const insight = opts.insights?.[0];
+  const insight = htmlToPlainText(opts.insights?.[0]);
   return [
     `Dear ${name},`,
     "",

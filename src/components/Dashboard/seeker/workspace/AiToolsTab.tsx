@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import type { WorkspaceHook } from './useWorkspace';
+import { htmlToPlainText } from '../../../../lib/plain-text';
 
 export function AiToolsTab({ ws }: { ws: WorkspaceHook }) {
   const { workspace } = ws;
@@ -95,7 +96,7 @@ export function AiToolsTab({ ws }: { ws: WorkspaceHook }) {
                   : 'bg-gray-50 text-gray-800 border border-gray-100'
               }`}
             >
-              {msg.content}
+              {htmlToPlainText(msg.content)}
             </div>
           ))}
           {ws.aiLoading ? (

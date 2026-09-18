@@ -1,3 +1,4 @@
+import { htmlToPlainText } from "./plain-text";
 import { normalizeTrack } from "./route";
 
 export const OCCUPATION_FAMILIES = [
@@ -326,7 +327,7 @@ export function classifyJobListing(opts: {
   description?: string | null;
   tags?: string[] | null;
 }): OccupationFamily {
-  return classifyOccupation(`${opts.title} ${(opts.tags ?? []).join(" ")} ${(opts.description ?? "").slice(0, 400)}`);
+  return classifyOccupation(`${opts.title} ${(opts.tags ?? []).join(" ")} ${htmlToPlainText(opts.description).slice(0, 400)}`);
 }
 
 const TRACK_FAMILY: Record<string, OccupationFamily> = {

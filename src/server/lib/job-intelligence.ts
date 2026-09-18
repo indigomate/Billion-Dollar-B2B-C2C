@@ -8,6 +8,7 @@ import {
   type OccupationFamily,
 } from "../../lib/occupation-families";
 import { normalizeTrack } from "../../lib/route";
+import { htmlToPlainText } from "../../lib/plain-text";
 import type { jobOpportunities } from "../../db/schema";
 
 export type SeekerJobProfile = {
@@ -259,7 +260,7 @@ function foldLocation(location: string): string {
 }
 
 function listingHaystack(job: CorridorJob): string {
-  return `${job.location ?? ""} ${job.title} ${(job.description ?? "").slice(0, 2500)} ${(job.tags ?? []).join(" ")}`;
+  return `${job.location ?? ""} ${job.title} ${htmlToPlainText(job.description).slice(0, 2500)} ${(job.tags ?? []).join(" ")}`;
 }
 
 export function jobIsRemote(job: CorridorJob): boolean {
@@ -361,7 +362,7 @@ export function scoreJobForSeeker(
 
   const skills = (profile.skills ?? []).map((s) => s.toLowerCase());
   const skillTokens = tokenize(skills.join(" "));
-  const jobText = `${job.title} ${job.description ?? ""} ${(job.tags ?? []).join(" ")}`;
+  const jobText = `${job.title} ${htmlToPlainText(job.description)} ${(job.tags ?? []).join(" ")}`;
   const jobTokens = tokenize(jobText);
   const tagTokens = tokenize((job.tags ?? []).join(" "));
 
@@ -452,7 +453,7 @@ export function buildTailoredCvPrompt(
     `Company: ${job.company ?? "Unknown"}`,
     `Location: ${job.location ?? "Unknown"}`,
     `Tags: ${(job.tags ?? []).join(", ")}`,
-    `Description excerpt: ${(job.description ?? "").slice(0, 1500)}`,
+    `Description excerpt: ${htmlToPlainText(job.description).slice(0, 1500)}`,
     "Provide 5 bullet CV adjustments and 3 summary line options. Do not guarantee outcomes.",
   ].join("\n");
 }

@@ -48,4 +48,28 @@ describe("jobCardDescription", () => {
     assert.ok(excerpt.endsWith("…"));
     assert.ok(excerpt.length <= 280);
   });
+
+  it("strips job-board HTML so feed cards never show tags", () => {
+    const excerpt = jobCardDescription("<p>Remote <strong>React</strong> role</p>", 280);
+    assert.equal(excerpt.includes("<"), false);
+    assert.equal(excerpt.includes(">"), false);
+    assert.match(excerpt, /Remote React role/);
+  });
+
+  it("strips Camunda and iCIMS listing HTML from card excerpts", () => {
+    const camunda = jobCardDescription(
+      `<p style="min-height:1.5em"> Camunda is <strong>the enterprise platform for agentic orchestration</strong>, enabling organizations to coordi`,
+      140
+    );
+    assert.equal(camunda.includes("<"), false);
+    assert.match(camunda, /Camunda is the enterprise platform/);
+
+    const icims = jobCardDescription(
+      `&lt;div class=&quot;iCIMS_InfoMsg iCIMS_InfoMsg_Job&quot;&gt; &lt;div class=&quot;iCIMS_Expandable_Container&quot;&gt; &lt;div`,
+      140
+    );
+    assert.equal(icims.includes("<"), false);
+    assert.equal(icims.includes("&lt;"), false);
+    assert.equal(icims.includes("iCIMS"), false);
+  });
 });

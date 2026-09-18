@@ -3,7 +3,7 @@ import { Download, Loader2, Share2 } from "lucide-react";
 import { fetchReferral } from "../../../../lib/db-service";
 import { fitVerdictLabel } from "../../../../lib/placement/fit-verdict";
 import { reportToMarkdown } from "../../../../lib/placement/report-markdown";
-import { reportViewSections } from "../../../../lib/placement/report-view";
+import { reportViewSections, reportViewSummary } from "../../../../lib/placement/report-view";
 import { downloadTextFile, slugFilePart } from "../../../../lib/placement/download";
 import type { SavedJobReport } from "../../../../lib/placement/types";
 import { corridorShareText } from "../../../../lib/referral";
@@ -139,7 +139,7 @@ export function DeepReportView({
           Download markdown
         </button>
       </div>
-      <p className="text-sm text-gray-700 leading-relaxed">{report.verdictSummary}</p>
+      <p className="text-sm text-gray-700 leading-relaxed">{reportViewSummary(report)}</p>
       {reportViewSections(report).map((section) => (
         <section key={section.id}>
           <h3

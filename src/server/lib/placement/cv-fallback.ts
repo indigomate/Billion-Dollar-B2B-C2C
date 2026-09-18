@@ -1,4 +1,6 @@
 import { buildIndustryCv, lockTailoredCvToSource } from "../../../lib/placement/cv-align";
+import { sanitizeGeneratedLines, sanitizeGeneratedText } from "../../../lib/plain-text";
+import { sanitizeTailoredCv } from "../../../lib/placement/sanitize-generated";
 import type { ParsedCv, TailoredCvDocument } from "../../../lib/placement/types";
 import type { DeepReport } from "../../../lib/placement/types";
 
@@ -20,17 +22,17 @@ export function mergeTailoredCv(
   const src = llm || {};
   const draft: TailoredCvDocument = {
     ...base,
-    fullName: String(src.fullName || base.fullName || parsed.fullName),
-    headline: String(src.headline || base.headline),
-    summary: String(src.summary || base.summary),
-    location: String(src.location || base.location),
-    contact: String(src.contact || base.contact || parsed.contact),
-    skills: Array.isArray(src.skills) && src.skills.length ? src.skills.map(String) : base.skills,
+    fullName: sanitizeGeneratedText(src.fullName || base.fullName || parsed.fullName),
+    headline: sanitizeGeneratedText(src.headline || base.headline),
+    summary: sanitizeGeneratedText(src.summary || base.summary),
+    location: sanitizeGeneratedText(src.location || base.location),
+    contact: sanitizeGeneratedText(src.contact || base.contact || parsed.contact),
+    skills: Array.isArray(src.skills) && src.skills.length ? sanitizeGeneratedLines(src.skills) : base.skills,
     experience: Array.isArray(src.experience) && src.experience.length ? src.experience : base.experience,
-    education: Array.isArray(src.education) && src.education.length ? src.education.map(String) : base.education,
-    extras: Array.isArray(src.extras) && src.extras.length ? src.extras.map(String) : base.extras,
+    education: Array.isArray(src.education) && src.education.length ? sanitizeGeneratedLines(src.education) : base.education,
+    extras: Array.isArray(src.extras) && src.extras.length ? sanitizeGeneratedLines(src.extras) : base.extras,
     truthfulnessNote: base.truthfulnessNote,
     generatedBy: llm ? "gemini" : "rules",
   };
-  return lockTailoredCvToSource(draft, parsed, report, llm ? "gemini" : "rules");
+  return sanitizeTailoredCv(lockTailoredCvToSource(draft, parsed, report, llm ? "gemini" : "rules"));
 }

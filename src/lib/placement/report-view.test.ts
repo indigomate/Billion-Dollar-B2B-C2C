@@ -36,6 +36,17 @@ describe("deep report view", () => {
     assert.equal(sections.find((s) => s.id === "gaps")?.tone, "warn");
   });
 
+  it("strips leaked HTML from saved dossier bullets", () => {
+    const sections = reportViewSections({
+      ...sample,
+      mustHaves: ["<p>Wir stehen ganz am Anfang. Deshalb suchen wir Talente.</p>", "<h2>Aufgaben</h2>"],
+    });
+    const must = sections.find((s) => s.id === "must");
+    assert.ok(must);
+    assert.equal(must?.bullets.some((b) => b.includes("<")), false);
+    assert.ok(must?.bullets.some((b) => b.includes("Wir stehen ganz am Anfang")));
+  });
+
   it("renders a downloadable markdown dossier", () => {
     const md = reportToMarkdown(sample, "Frontend at Acme");
     assert.match(md, /# Frontend at Acme/);

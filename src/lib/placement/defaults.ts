@@ -1,4 +1,5 @@
-import { REPORT_DISCLAIMER, type DeepReport, type ParsedCv, type TailoredCvDocument } from "./types";
+import { sanitizeGeneratedText } from "../plain-text";
+import { REPORT_DISCLAIMER, type ParsedCv, type TailoredCvDocument } from "./types";
 
 export function emptyParsedCv(rawText = ""): ParsedCv {
   return {
@@ -39,10 +40,10 @@ export function clampScore(value: number): number {
 
 export function asStringArray(value: unknown, fallback: string[] = []): string[] {
   if (!Array.isArray(value)) return fallback;
-  return value.map((item) => String(item).trim()).filter(Boolean);
+  return value.map((item) => sanitizeGeneratedText(item)).filter(Boolean);
 }
 
 export function defaultDisclaimer(value?: unknown): string {
-  const text = String(value || "").trim();
+  const text = sanitizeGeneratedText(value);
   return text || REPORT_DISCLAIMER;
 }

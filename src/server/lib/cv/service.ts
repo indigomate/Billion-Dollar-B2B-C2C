@@ -3,6 +3,8 @@ import { profileFromOnboarding, type SeekerJobProfile } from "../job-intelligenc
 import { parseCvFromText } from "../placement/cv-parse";
 import { emptyTailoredCv } from "../../../lib/placement/defaults";
 import { cvToMarkdown } from "../../../lib/placement/cv-markdown";
+import { sanitizeGeneratedText } from "../../../lib/plain-text";
+import { sanitizeTailoredCv } from "../../../lib/placement/sanitize-generated";
 import { scoreCvHealth, type CvHealthContext } from "../../../lib/cv/health";
 import { seekerRouteFromOnboarding } from "../../../lib/route";
 import type { CvExportFormat, MasterCv } from "../../../lib/cv/types";
@@ -78,11 +80,11 @@ export async function ingestMasterCv(
 
 function sanitizeDocument(raw: unknown): TailoredCvDocument {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<TailoredCvDocument>;
-  const str = (v: unknown, max = 4000) => (typeof v === "string" ? v.slice(0, max) : "");
+  const str = (v: unknown, max = 4000) => sanitizeGeneratedText(v).slice(0, max);
   const list = (v: unknown, max = 60) =>
     Array.isArray(v) ? v.map((item) => str(item, 600)).map((s) => s.trim()).filter(Boolean).slice(0, max) : [];
   const base = emptyTailoredCv();
-  return {
+  return sanitizeTailoredCv({
     ...base,
     fullName: str(value.fullName, 160),
     headline: str(value.headline, 240),
@@ -105,7 +107,7 @@ function sanitizeDocument(raw: unknown): TailoredCvDocument {
       : [],
     truthfulnessNote: base.truthfulnessNote,
     generatedBy: value.generatedBy === "gemini" ? "gemini" : "rules",
-  };
+  });
 }
 
 export async function saveMasterCv(uid: string, rawDocument: unknown): Promise<MasterCv> {

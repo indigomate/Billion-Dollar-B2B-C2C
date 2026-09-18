@@ -11,6 +11,14 @@ describe('parseBlueprintMarkdown', () => {
     assert.ok(sections.some((s) => s.title.includes('Work Authorization')));
     assert.ok(sections[0].items.length > 0);
   });
+
+  it("strips HTML out of extracted playbook items", () => {
+    const sections = parseBlueprintMarkdown(`## CV Blueprint\n\n- <strong>Lead with impact</strong>\n- Add GitHub link`);
+    const cv = sections.find((s) => s.title.includes("CV Blueprint"));
+    assert.ok(cv);
+    assert.equal(cv?.items.some((item) => item.includes("<")), false);
+    assert.ok(cv?.items.some((item) => item.includes("Lead with impact")));
+  });
 });
 
 describe('calcWeightedProgress', () => {

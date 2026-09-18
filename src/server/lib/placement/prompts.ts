@@ -1,4 +1,5 @@
 import type { jobOpportunities } from "../../../db/schema";
+import { htmlToPlainText } from "../../../lib/plain-text";
 import type { DeepReport, ParsedCv } from "../../../lib/placement/types";
 import type { SeekerJobProfile } from "../job-intelligence";
 
@@ -46,7 +47,7 @@ export function buildDeepReportPrompt(
         remote: job.remoteFlag,
         source: job.source,
         tags: job.tags,
-        description: (job.description || "").slice(0, 6000),
+        description: htmlToPlainText(job.description).slice(0, 6000),
       },
       heuristicSeed: {
         matchScore: base.matchScore,
@@ -108,7 +109,7 @@ export function buildTailoredCvJsonPrompt(opts: {
         title: opts.job.title,
         company: opts.job.company,
         location: opts.job.location,
-        description: (opts.job.description || "").slice(0, 5000),
+        description: htmlToPlainText(opts.job.description).slice(0, 5000),
         tags: opts.job.tags,
       },
       deepReport: {

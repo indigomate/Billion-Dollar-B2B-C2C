@@ -1,4 +1,5 @@
 import { emptyParsedCv } from "../../../lib/placement/defaults";
+import { htmlToPlainText } from "../../../lib/plain-text";
 import type { CvExperience, ParsedCv } from "../../../lib/placement/types";
 
 const HEADING =
@@ -54,7 +55,7 @@ function parseExperienceBlock(lines: string[]): CvExperience[] {
 
 /** Split a pasted CV into sections without inventing facts. */
 export function parseCvFromText(rawText: string): ParsedCv {
-  const text = rawText.replace(/\r\n/g, "\n").trim();
+  const text = htmlToPlainText(rawText.replace(/\r\n/g, "\n"));
   const parsed = emptyParsedCv(text);
   if (!text) return parsed;
 

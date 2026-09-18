@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Sparkles } from 'lucide-react';
+import { htmlToPlainText } from '../../../../lib/plain-text';
 import type { PlaybookSection } from '../../../../lib/workspace-types';
 import { openDocumentUrl } from '../../../../lib/utils';
 import { EmptyAiPrompt, renderMarkdownLite } from './shared';
@@ -88,7 +89,7 @@ export function PlaybookTab({ ws }: { ws: WorkspaceHook }) {
                   onClick={() => setExpanded(expanded === section.id ? null : section.id)}
                   className="flex-1 flex items-center justify-between text-left cursor-pointer"
                 >
-                  <h4 className="text-sm font-semibold text-[var(--hidi-slate)]">{section.title}</h4>
+                  <h4 className="text-sm font-semibold text-[var(--hidi-slate)]">{htmlToPlainText(section.title)}</h4>
                   {expanded === section.id ? (
                     <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" />
                   ) : (
@@ -112,7 +113,7 @@ export function PlaybookTab({ ws }: { ws: WorkspaceHook }) {
                 {section.items.slice(0, expanded === section.id ? undefined : 4).map((item) => (
                   <li key={item} className="text-xs text-gray-600 flex gap-2">
                     <span className="text-[var(--hidi-teal)] shrink-0">•</span>
-                    {item}
+                    {htmlToPlainText(item)}
                   </li>
                 ))}
               </ul>

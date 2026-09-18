@@ -5,6 +5,7 @@ import { isUsableApplyUrl } from "../../lib/placement/apply-url";
 import { classifyJobListing } from "../../lib/occupation-families";
 import { parseJobPostedAt } from "../../lib/job-posted-at";
 import { jobDedupeKey } from "../../lib/job-feed";
+import { htmlToPlainText } from "../../lib/plain-text";
 
 export type NormalizedJob = {
   source: string;
@@ -19,6 +20,11 @@ export type NormalizedJob = {
   postedAt: Date | null;
 };
 
+function asPlainDescription(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  return htmlToPlainText(String(value)) || null;
+}
+
 export function jobMatchesLiveQuery(
   job: Pick<NormalizedJob, "title" | "company" | "location" | "tags" | "description">,
   q: string
@@ -26,7 +32,7 @@ export function jobMatchesLiveQuery(
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
   const hay =
-    `${job.title} ${job.company ?? ""} ${job.location ?? ""} ${(job.tags ?? []).join(" ")} ${(job.description ?? "").replace(/<[^>]+>/g, " ").slice(0, 800)}`.toLowerCase();
+    `${job.title} ${job.company ?? ""} ${job.location ?? ""} ${(job.tags ?? []).join(" ")} ${htmlToPlainText(job.description).slice(0, 800)}`.toLowerCase();
   return needle.split(/\s+/).every((part) => hay.includes(part));
 }
 
@@ -81,7 +87,7 @@ export async function fetchArbeitnowJobs(opts?: { search?: string; limit?: numbe
       location: job.location ? String(job.location) : null,
       remoteFlag: Boolean(job.remote),
       applyUrl: String(job.url ?? ""),
-      description: job.description ? String(job.description) : null,
+      description: asPlainDescription(job.description),
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
       postedAt: parseJobPostedAt(job.created_at),
     } satisfies NormalizedJob;
@@ -114,7 +120,7 @@ export async function fetchRemotiveJobs(opts?: { search?: string; limit?: number
       location: job.candidate_required_location ? String(job.candidate_required_location) : "Remote",
       remoteFlag: true,
       applyUrl: String(job.url ?? job.job_url ?? ""),
-      description: job.description ? String(job.description) : null,
+      description: asPlainDescription(job.description),
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
       postedAt: parseJobPostedAt(job.publication_date),
     } satisfies NormalizedJob;
@@ -142,7 +148,7 @@ export async function fetchJobicyJobs(): Promise<NormalizedJob[]> {
       location: job.jobGeo ? String(job.jobGeo) : "Remote",
       remoteFlag: true,
       applyUrl: String(job.url ?? job.applicationUrl ?? ""),
-      description: job.jobExcerpt || job.jobDescription ? String(job.jobExcerpt ?? job.jobDescription) : null,
+      description: asPlainDescription(job.jobExcerpt ?? job.jobDescription),
       tags: industry,
       postedAt: parseJobPostedAt(job.pubDate),
     };
@@ -164,7 +170,7 @@ export async function fetchRemoteOkJobs(): Promise<NormalizedJob[]> {
       location: job.location ? String(job.location) : "Remote",
       remoteFlag: true,
       applyUrl: String(job.apply_url ?? job.url ?? ""),
-      description: job.description ? String(job.description) : null,
+      description: asPlainDescription(job.description),
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
       postedAt: parseJobPostedAt(job.date ?? job.epoch),
     }));
@@ -206,7 +212,7 @@ export async function fetchAdzunaJobs(): Promise<NormalizedJob[]> {
           location: loc.display_name ? String(loc.display_name) : country.toUpperCase(),
           remoteFlag: String(job.title ?? "").toLowerCase().includes("remote"),
           applyUrl: String(job.redirect_url ?? job.url ?? ""),
-          description: job.description ? String(job.description) : null,
+          description: asPlainDescription(job.description),
           tags: [what],
           postedAt: parseJobPostedAt(job.created),
         });
@@ -227,9 +233,10 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
     const listingKey = jobDedupeKey(job);
     if (listingKey && listingKey !== "|" && seenListings.has(listingKey)) continue;
     if (listingKey && listingKey !== "|") seenListings.add(listingKey);
+    const description = asPlainDescription(job.description);
     const occupationFamily = classifyJobListing({
       title: job.title,
-      description: job.description,
+      description,
       tags: job.tags,
     });
     await db
@@ -242,7 +249,7 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
         location: job.location,
         remoteFlag: job.remoteFlag,
         applyUrl: job.applyUrl,
-        description: job.description,
+        description,
         tags: job.tags,
         occupationFamily,
         postedAt: job.postedAt,
@@ -255,7 +262,7 @@ export async function upsertJobOpportunities(jobs: NormalizedJob[]): Promise<num
           location: job.location,
           remoteFlag: job.remoteFlag,
           applyUrl: job.applyUrl,
-          description: job.description,
+          description,
           tags: job.tags,
           occupationFamily,
           postedAt: job.postedAt,
