@@ -269,7 +269,7 @@ export function SeekerOverview() {
             {jobs.length === 0 ? (
               <EmptyState
                 title="No live jobs yet"
-                description="HIDI shows this industry’s on-site jobs in your destination, plus remote jobs that do not require you to already live there. Change that in Settings, or wait for the daily job sync."
+                description="HIDI shows this industry’s on-site jobs in your destination, plus remote jobs that do not require you to already live there. Search the board to pull live Arbeitnow and Remotive listings."
                 action={
                   <Link
                     to="/dashboard/marketplace"

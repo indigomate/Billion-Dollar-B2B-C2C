@@ -19,6 +19,17 @@ export type NormalizedJob = {
   postedAt: Date | null;
 };
 
+export function jobMatchesLiveQuery(
+  job: Pick<NormalizedJob, "title" | "company" | "location" | "tags" | "description">,
+  q: string
+): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  const hay =
+    `${job.title} ${job.company ?? ""} ${job.location ?? ""} ${(job.tags ?? []).join(" ")} ${(job.description ?? "").replace(/<[^>]+>/g, " ").slice(0, 800)}`.toLowerCase();
+  return needle.split(/\s+/).every((part) => hay.includes(part));
+}
+
 const MAX_ROWS_PER_RUN = 800;
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 12000;
@@ -56,10 +67,11 @@ async function fetchJson(url: string, headers?: Record<string, string>): Promise
   return res.json();
 }
 
-export async function fetchArbeitnowJobs(): Promise<NormalizedJob[]> {
+export async function fetchArbeitnowJobs(opts?: { search?: string; limit?: number }): Promise<NormalizedJob[]> {
   const data = asRecord(await fetchJson("https://www.arbeitnow.com/api/job-board-api"));
   const rows = Array.isArray(data.data) ? data.data : [];
-  return rows.slice(0, 250).map((raw) => {
+  const search = String(opts?.search || "").trim();
+  const mapped = rows.map((raw) => {
     const job = asRecord(raw);
     return {
       source: "arbeitnow",
@@ -72,14 +84,27 @@ export async function fetchArbeitnowJobs(): Promise<NormalizedJob[]> {
       description: job.description ? String(job.description) : null,
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
       postedAt: parseJobPostedAt(job.created_at),
-    };
+    } satisfies NormalizedJob;
   });
+  const filtered = search
+    ? mapped.filter((job) => jobMatchesLiveQuery(job, search))
+    : mapped;
+  return filtered.slice(0, opts?.limit ?? 250);
 }
 
-export async function fetchRemotiveJobs(): Promise<NormalizedJob[]> {
-  const payload = asRecord(await fetchJson("https://remotive.com/api/remote-jobs"));
+export function remotiveJobsUrl(opts?: { search?: string; limit?: number }): string {
+  const params = new URLSearchParams();
+  const search = String(opts?.search || "").trim();
+  if (search) params.set("search", search);
+  params.set("limit", String(Math.min(150, Math.max(20, opts?.limit ?? 100))));
+  return `https://remotive.com/api/remote-jobs?${params.toString()}`;
+}
+
+export async function fetchRemotiveJobs(opts?: { search?: string; limit?: number }): Promise<NormalizedJob[]> {
+  const cap = opts?.limit ?? 250;
+  const payload = asRecord(await fetchJson(remotiveJobsUrl({ search: opts?.search, limit: cap })));
   const raw = Array.isArray(payload.jobs) ? payload.jobs : [];
-  return raw.slice(0, 250).map((item) => {
+  const mapped = raw.map((item) => {
     const job = asRecord(item);
     return {
       source: "remotive",
@@ -92,8 +117,11 @@ export async function fetchRemotiveJobs(): Promise<NormalizedJob[]> {
       description: job.description ? String(job.description) : null,
       tags: Array.isArray(job.tags) ? job.tags.map(String) : [],
       postedAt: parseJobPostedAt(job.publication_date),
-    };
+    } satisfies NormalizedJob;
   });
+  const search = String(opts?.search || "").trim();
+  const filtered = search ? mapped.filter((job) => jobMatchesLiveQuery(job, search)) : mapped;
+  return filtered.slice(0, cap);
 }
 
 export async function fetchJobicyJobs(): Promise<NormalizedJob[]> {

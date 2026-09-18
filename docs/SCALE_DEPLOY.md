@@ -28,7 +28,7 @@ SPA client routes need `public/_redirects` (`/* /index.html 200`) for Render sta
 
 BullMQ workers and Redis rate-limit store start inside the API process when `REDIS_URL` is set. Set `WORKER_ENABLED=false` if a replica should only enqueue Gemini work.
 
-Job ingest is cron-owned (`POST /api/internal/cron/sync-jobs`, 24h stale window). The public job list does not refresh sources on every request; it only waits up to 4s when the table is empty, with a 15-minute cooldown after a failed/empty attempt. Job counts are cached ~90s.
+Job ingest is cron-owned (`POST /api/internal/cron/sync-jobs`) plus a live Arbeitnow/Remotive pull on `GET /api/jobs` (8 minute cache, 6s wait). The public job list no longer depends on an empty table to refresh those two boards.
 
 ## ~10k users
 
