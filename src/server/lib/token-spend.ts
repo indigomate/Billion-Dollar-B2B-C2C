@@ -8,6 +8,7 @@ import { isUnlimitedTokenEmail } from "./test-accounts";
 import { getActionCost, getActionMeta, type TokenActionId } from "./token-actions";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../config/pricing";
 import { PLAN_PAGE_PATH, buildTokenBudget, splitTokenSpend, type TokenBudget } from "../../lib/plan-tokens";
+import { isPaywallActionId, tokenShortageCopy } from "../../lib/paywall";
 import { freePlanBlocksAction, starterPaywallCopy } from "../../lib/referral";
 import { resolveSeekerPlan } from "../../lib/subscription-plan";
 import {
@@ -22,16 +23,24 @@ export class InsufficientTokensError extends Error {
   readonly tokenCost: number;
   readonly spendable: number;
 
-  constructor(opts: { actionId: TokenActionId; tokenCost: number; spendable: number }) {
+  readonly jobTitle?: string;
+
+  constructor(opts: { actionId: TokenActionId; tokenCost: number; spendable: number; jobTitle?: string | null }) {
     super(
-      opts.actionId === "job_apply"
-        ? "Applying through HIDI needs more tokens this period. Upgrade your plan for a larger monthly grant."
+      isPaywallActionId(opts.actionId)
+        ? tokenShortageCopy({
+            action: opts.actionId,
+            jobTitle: opts.jobTitle,
+            need: opts.tokenCost,
+            have: opts.spendable,
+          })
         : "This action needs more tokens this period. Upgrade your plan for a larger monthly grant."
     );
     this.name = "InsufficientTokensError";
     this.actionId = opts.actionId;
     this.tokenCost = opts.tokenCost;
     this.spendable = opts.spendable;
+    this.jobTitle = opts.jobTitle || undefined;
   }
 }
 
@@ -195,11 +204,17 @@ export function buildUpgradePayload(
   const planGate = opts?.reason === "plan";
   const message = planGate
     ? starterPaywallCopy(actionId, opts?.jobTitle)
-    : actionId === "job_apply"
-      ? `${opts?.jobTitle ? `${opts.jobTitle} is live. ` : ""}Applying through HIDI needs more tokens this period. ${nextPlan.name} is ${formatMonthlyPrice(nextPlan.priceCents)} and grants ${nextPlan.includedTokens.toLocaleString()} tokens.`
+    : isPaywallActionId(actionId)
+      ? tokenShortageCopy({
+          action: actionId,
+          jobTitle: opts?.jobTitle,
+          need: cost,
+          have: spendable,
+        })
       : "This action needs more tokens this period. Upgrade your plan.";
   return {
     error: (planGate ? "starter_required" : "upgrade_required") as "starter_required" | "upgrade_required",
+    actionId,
     message,
     plan: nextPlan.name,
     price: formatMonthlyPrice(nextPlan.priceCents),

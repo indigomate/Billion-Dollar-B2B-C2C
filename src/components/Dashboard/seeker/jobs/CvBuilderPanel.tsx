@@ -9,7 +9,7 @@ import {
 import { downloadCvExport, fetchMasterCv, pasteMasterCv } from "../../../../lib/cv/api";
 import { cvHasContent } from "../../../../lib/cv/health";
 import type { CvExportFormat, MasterCv } from "../../../../lib/cv/types";
-import { TokenPaywallError } from "../../../../lib/account";
+import { TokenPaywallError } from "../../../../lib/paywall";
 import { relativeTime } from "../../../../lib/notification-routes";
 import { jdAlignment } from "../../../../lib/placement/cv-align";
 import { fitVerdictLabel } from "../../../../lib/placement/fit-verdict";
@@ -28,7 +28,7 @@ export function CvBuilderPanel({
 }: {
   jobId: string;
   jobTitle: string;
-  onPaywall: (message: string) => void;
+  onPaywall: (err: TokenPaywallError) => void;
   onSaved: () => void;
 }) {
   const [sourceText, setSourceText] = useState("");
@@ -105,7 +105,7 @@ export function CvBuilderPanel({
       onSaved();
     } catch (e: unknown) {
       if (e instanceof TokenPaywallError) {
-        onPaywall(e.message);
+        onPaywall(e);
       } else {
         setError(e instanceof Error ? e.message : "Generate failed");
       }

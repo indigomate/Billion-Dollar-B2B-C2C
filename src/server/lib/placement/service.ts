@@ -64,6 +64,7 @@ async function assertAffordable(uid: string, actionId: "job_deep_match" | "tailo
       actionId,
       tokenCost: cost,
       spendable: budget.spendable,
+      jobTitle,
     });
   }
 }
@@ -94,6 +95,7 @@ async function assertAffordableTotal(
       actionId,
       tokenCost: cost,
       spendable: budget.spendable,
+      jobTitle,
     });
   }
 }

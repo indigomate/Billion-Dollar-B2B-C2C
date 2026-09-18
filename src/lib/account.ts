@@ -1,5 +1,8 @@
 import { getApiUrl, hidiFetch } from './api-config';
 import { requireBearerHeaders } from './auth-token';
+import { tokenPaywallFromBody } from './paywall';
+
+export { TokenPaywallError } from './paywall';
 
 export interface LiveJob {
   id: string;
@@ -30,28 +33,10 @@ export interface JobIntelligenceReport {
   proExempt?: boolean;
 }
 
-export class TokenPaywallError extends Error {
-  tokenCost: number;
-  unlockUrl: string;
-  spendable: number;
-  constructor(data: { message?: string; tokenCost?: number; unlockUrl?: string; spendable?: number }) {
-    super(data.message || "This action needs more tokens this period.");
-    this.name = "TokenPaywallError";
-    this.tokenCost = Number(data.tokenCost || 0);
-    this.unlockUrl = data.unlockUrl || "/dashboard/wallet";
-    this.spendable = Number(data.spendable || 0);
-  }
-}
-
-async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
+export async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
   if (res.ok) return;
   if (res.status === 402) {
-    throw new TokenPaywallError({
-      message: String(data.message || data.error || fallback),
-      tokenCost: Number(data.tokenCost || 0),
-      unlockUrl: String(data.unlockUrl || "/dashboard/wallet"),
-      spendable: Number(data.spendable || 0),
-    });
+    throw tokenPaywallFromBody(data, fallback);
   }
   throw new Error(String(data.message || data.error || fallback));
 }
