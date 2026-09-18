@@ -236,7 +236,7 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
           value={track}
           onChange={setTrack}
           label="Industry track"
-          hint="Jobs after onboarding only include this industry in your destination country. You can change it later in Settings."
+          hint="Jobs after onboarding stay in this industry: on-site roles in your destination, plus remote roles that do not require you to already live there. You can change it later in Settings."
         />
 
         <div className="space-y-1.5">

@@ -85,13 +85,27 @@ async function loadRankedJobsForSeeker(opts: {
   const destination = String(seekerProfile.destinationCountry || "").trim();
   if (!destination) return [];
   if (!families.length && normalizeTrack(seekerProfile.industryTrack) !== "other") return [];
-  const lane = jobLaneSqlConditions({ families, destination });
-  const rows = await db
-    .select()
-    .from(jobOpportunities)
-    .where(lane)
-    .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
-    .limit(PREFETCH);
+  const [destinationRows, openRemoteRows] = await Promise.all([
+    db
+      .select()
+      .from(jobOpportunities)
+      .where(jobLaneSqlConditions({ families, destination, lane: "destination" }))
+      .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
+      .limit(PREFETCH),
+    db
+      .select()
+      .from(jobOpportunities)
+      .where(jobLaneSqlConditions({ families, destination, lane: "open_remote" }))
+      .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
+      .limit(PREFETCH),
+  ]);
+  const seen = new Set<string>();
+  const rows: typeof destinationRows = [];
+  for (const row of [...destinationRows, ...openRemoteRows]) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push(row);
+  }
 
   const filtered = rows.filter((job) => jobFitsSeekerAccount(job, seekerProfile, families));
 

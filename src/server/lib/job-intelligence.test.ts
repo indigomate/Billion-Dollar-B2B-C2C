@@ -5,6 +5,7 @@ import {
   corridorKeywords,
   jobFitsSeekerAccount,
   jobFitsSeekerCorridor,
+  classifySeekerJobPresence,
   jobLocationMatchesFilter,
   locationFilterTerms,
   matchesCorridorKeyword,
@@ -204,7 +205,7 @@ describe("absolute industry + corridor lane", () => {
     assert.equal(families.includes("software"), false);
     assert.equal(
       jobFitsSeekerAccount(
-        job({ title: "Staff Nurse", location: "Lincoln, UK", tags: ["nhs"] }),
+        job({ title: "Staff Nurse", location: "Lincoln, UK", tags: ["nhs"], remoteFlag: false }),
         afterSettings,
         families
       ),
@@ -212,11 +213,91 @@ describe("absolute industry + corridor lane", () => {
     );
     assert.equal(
       jobFitsSeekerAccount(
-        job({ title: "Frontend Engineer", location: "London, UK", tags: ["react"] }),
+        job({ title: "Frontend Engineer", location: "London, UK", tags: ["react"], remoteFlag: false }),
         afterSettings,
         families
       ),
       false
     );
+  });
+});
+
+describe("on-site vs open remote vs country-locked remote", () => {
+  const ukIt: SeekerJobProfile = {
+    originCountry: "Nigeria",
+    destinationCountry: "United Kingdom",
+    industryTrack: "it",
+    targetRole: "Software Engineer",
+    skills: ["javascript"],
+  };
+
+  it("lets worldwide remote through even when the listing never names the destination", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const worldwide = job({
+      title: "Frontend Engineer",
+      location: "Worldwide",
+      remoteFlag: true,
+      description: "React javascript. Work from anywhere.",
+      tags: ["react"],
+    });
+    assert.equal(classifySeekerJobPresence(worldwide), "open_remote");
+    assert.equal(jobFitsSeekerCorridor(worldwide, "United Kingdom"), true);
+    assert.equal(jobFitsSeekerAccount(worldwide, ukIt, families), true);
+  });
+
+  it("keeps on-site jobs on the destination country", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const london = job({
+      title: "Frontend Engineer",
+      location: "London, United Kingdom",
+      remoteFlag: false,
+      description: "React javascript office role",
+      tags: ["react"],
+    });
+    const berlin = job({
+      title: "Frontend Engineer",
+      location: "Berlin, Germany",
+      remoteFlag: false,
+      description: "React javascript office role",
+      tags: ["react"],
+    });
+    assert.equal(classifySeekerJobPresence(london), "onsite");
+    assert.equal(jobFitsSeekerAccount(london, ukIt, families), true);
+    assert.equal(jobFitsSeekerAccount(berlin, ukIt, families), false);
+  });
+
+  it("treats country-locked remote as a destination rule", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const remoteUk = job({
+      title: "Frontend Engineer",
+      location: "Remote, United Kingdom",
+      remoteFlag: true,
+      description: "Must be based in the UK. React javascript.",
+      tags: ["react"],
+    });
+    const remoteUs = job({
+      title: "Frontend Engineer",
+      location: "Remote, USA",
+      remoteFlag: true,
+      description: "US only. Must reside in the United States. React javascript.",
+      tags: ["react"],
+    });
+    assert.equal(classifySeekerJobPresence(remoteUk), "country_locked_remote");
+    assert.equal(classifySeekerJobPresence(remoteUs), "country_locked_remote");
+    assert.equal(jobFitsSeekerAccount(remoteUk, ukIt, families), true);
+    assert.equal(jobFitsSeekerAccount(remoteUs, ukIt, families), false);
+  });
+
+  it("still requires industry on open remote", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const marketing = job({
+      title: "Senior Product Marketing Manager",
+      location: "Worldwide",
+      remoteFlag: true,
+      description: "Product marketing. Work from anywhere.",
+      tags: ["marketing"],
+    });
+    assert.equal(jobFitsSeekerCorridor(marketing, "United Kingdom"), true);
+    assert.equal(jobFitsSeekerAccount(marketing, ukIt, families), false);
   });
 });

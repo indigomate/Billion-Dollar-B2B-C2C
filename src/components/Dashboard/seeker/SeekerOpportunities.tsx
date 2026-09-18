@@ -365,7 +365,7 @@ export function SeekerOpportunities() {
           ) : rankedJobs.length === 0 ? (
             <p className="text-sm text-gray-500">
               No roles on your {corridor.track ? `${corridor.track} · ` : ""}
-              {corridor.destination || "corridor"} yet. Change industry in Settings or wait for the daily job sync.
+              {corridor.destination || "corridor"} yet. HIDI shows on-site jobs in that country and remote jobs that do not require you to already live there. Change industry in Settings or wait for the daily job sync.
             </p>
           ) : (
             <div className="grid sm:grid-cols-2 gap-4">
