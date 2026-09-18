@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { and, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm";
 import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
@@ -12,10 +12,13 @@ import {
   profileFromOnboarding,
   locationFilterTerms,
   seekerFeedFamilies,
+  jobFitsSeekerAccount,
 } from "../lib/job-intelligence";
+import { jobLaneSqlConditions } from "../lib/job-lane-query";
 import { findMasterCv } from "../lib/cv/store";
 import { mergeCvSkills } from "../lib/cv/service";
-import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
+import { classifyJobListing } from "../../lib/occupation-families";
+import { normalizeTrack } from "../../lib/route";
 import { compareJobsByMatch, dedupeJobsForFeed, jobCardDescription } from "../../lib/job-feed";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
@@ -64,6 +67,7 @@ async function queryJobsFromDb(opts: {
   tag?: string;
   remote?: string;
   families?: string[];
+  corridor?: string;
   limit: number;
 }) {
   const conditions = [];
@@ -91,10 +95,15 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
-  if (opts.families?.length) {
-    conditions.push(
-      or(inArray(jobOpportunities.occupationFamily, opts.families), isNull(jobOpportunities.occupationFamily))
-    );
+  if (opts.corridor) {
+    const lane = jobLaneSqlConditions({
+      families: opts.families ?? [],
+      destination: opts.corridor,
+    });
+    if (lane) conditions.push(lane);
+  } else if (opts.families?.length) {
+    const lane = jobLaneSqlConditions({ families: opts.families, destination: "" });
+    if (lane) conditions.push(lane);
   }
 
   const whereClause = conditions.length ? and(...conditions) : undefined;
@@ -118,7 +127,6 @@ async function listJobsHandler(req: Request, res: Response) {
     const location = String(req.query.location || "").trim();
     const tag = String(req.query.tag || req.query.category || "").trim();
     const remote = String(req.query.remote || "").trim();
-    const scopeAll = String(req.query.scope || "").trim().toLowerCase() === "all";
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
 
     const authReq = req as AuthenticatedRequest;
@@ -142,24 +150,38 @@ async function listJobsHandler(req: Request, res: Response) {
       profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}),
       uid ? await findMasterCv(uid) : null
     );
-    const families = uid && !scopeAll ? seekerFeedFamilies(seekerProfile) : [];
+    const families = uid ? seekerFeedFamilies(seekerProfile) : [];
+    const destination = uid ? String(seekerProfile.destinationCountry || "").trim() : "";
+    const cityFilter =
+      location && destination && location.toLowerCase() !== destination.toLowerCase() ? location : uid ? "" : location;
+
+    if (
+      uid &&
+      (!destination ||
+        (families.length === 0 && normalizeTrack(seekerProfile.industryTrack) !== "other"))
+    ) {
+      return res.json({
+        jobs: [],
+        attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
+        totalMatched: 0,
+        dbCount,
+        scope: "qualified",
+        occupationFamilies: families,
+      });
+    }
 
     let rows = await queryJobsFromDb({
       q,
-      location,
+      location: cityFilter,
       tag,
       remote,
       families,
-      limit: families.length ? Math.min(120, Math.max(48, limit * 5)) : Math.min(80, Math.max(limit * 3, 36)),
+      corridor: uid && !cityFilter ? destination : undefined,
+      limit: families.length ? Math.min(160, Math.max(64, limit * 6)) : Math.min(80, Math.max(limit * 3, 36)),
     });
 
-    if (families.length) {
-      rows = rows.filter((job) =>
-        jobFitsSeekerFamilies(
-          classifyJobListing({ title: job.title, description: job.description, tags: job.tags }),
-          families
-        )
-      );
+    if (uid) {
+      rows = rows.filter((job) => jobFitsSeekerAccount(job, seekerProfile, families));
     }
 
     const scored = rows.map((job) => {
@@ -192,7 +214,7 @@ async function listJobsHandler(req: Request, res: Response) {
       attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
       totalMatched: unique.length,
       dbCount,
-      scope: families.length && !scopeAll ? "qualified" : "all",
+      scope: uid ? "qualified" : "all",
       occupationFamilies: families,
     });
   } catch (err: unknown) {

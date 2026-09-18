@@ -236,7 +236,7 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
           value={track}
           onChange={setTrack}
           label="Industry track"
-          hint="e.g. Zimbabwe → United Kingdom · Software & IT. You can change this later in Settings."
+          hint="Jobs after onboarding only include this industry in your destination country. You can change it later in Settings."
         />
 
         <div className="space-y-1.5">

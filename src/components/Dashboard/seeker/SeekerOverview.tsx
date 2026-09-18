@@ -269,7 +269,7 @@ export function SeekerOverview() {
             {jobs.length === 0 ? (
               <EmptyState
                 title="No live jobs yet"
-                description="The daily job sync may still be warming up. Blueprints still work while you wait."
+                description="HIDI only shows roles in your industry and destination. Change those in Settings, or wait for the daily job sync."
                 action={
                   <Link
                     to="/dashboard/marketplace"

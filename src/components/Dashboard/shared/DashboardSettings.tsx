@@ -251,7 +251,17 @@ export function DashboardSettings() {
             ))}
           </select>
         </div>
-        <TrackSelect value={track} onChange={setTrack} label="Industry track" compact />
+        <TrackSelect
+          value={track}
+          onChange={setTrack}
+          label="Industry track"
+          compact
+          hint={
+            profile?.role === "seeker"
+              ? "Jobs on your board and in corridor emails only include this industry in your destination country."
+              : undefined
+          }
+        />
         {profile?.role === "earner" ? (
           <div className="pt-3 border-t border-gray-100 space-y-3">
             <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">Consultation settings</h3>

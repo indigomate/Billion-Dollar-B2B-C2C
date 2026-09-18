@@ -1,8 +1,13 @@
 import {
+  classifyJobListing,
   classifySeekerProfile,
+  familiesForIndustryTrack,
   feedFamiliesFor,
+  jobFitsSeekerFamilies,
+  parseOccupationFamily,
   type OccupationFamily,
 } from "../../lib/occupation-families";
+import { normalizeTrack } from "../../lib/route";
 import type { jobOpportunities } from "../../db/schema";
 
 export type SeekerJobProfile = {
@@ -42,12 +47,43 @@ function overlapRatio(a: Set<string>, b: Set<string>): number {
 export function corridorKeywords(destination?: string): string[] {
   if (!destination) return [];
   const d = destination.toLowerCase().trim();
-  if (d.includes("germany") || d.includes("deutsch")) return ["germany", "berlin", "munich", "de", "eu"];
-  if (d.includes("uk") || d.includes("united kingdom") || d.includes("britain")) {
-    return ["uk", "london", "england", "britain", "sponsor"];
+  if (d.includes("germany") || d.includes("deutsch")) {
+    return ["germany", "berlin", "munich", "hamburg", "frankfurt", "stuttgart", "cologne", "düsseldorf", "dusseldorf", "de"];
   }
-  if (d.includes("canada")) return ["canada", "toronto", "vancouver"];
-  if (d.includes("netherlands") || d.includes("holland")) return ["netherlands", "amsterdam", "nl"];
+  if (d.includes("uk") || d.includes("united kingdom") || d.includes("britain")) {
+    return [
+      "uk",
+      "united kingdom",
+      "london",
+      "england",
+      "britain",
+      "sponsor",
+      "manchester",
+      "birmingham",
+      "edinburgh",
+      "glasgow",
+      "cambridge",
+      "oxford",
+      "bristol",
+      "leeds",
+      "liverpool",
+      "newcastle",
+      "sheffield",
+      "nottingham",
+      "lincoln",
+      "reading",
+      "cardiff",
+      "belfast",
+      "remote uk",
+    ];
+  }
+  if (d.includes("canada")) return ["canada", "toronto", "vancouver", "montreal", "ottawa", "calgary"];
+  if (d.includes("netherlands") || d.includes("holland")) {
+    return ["netherlands", "amsterdam", "rotterdam", "utrecht", "hague", "nl"];
+  }
+  if (d.includes("sweden")) return ["sweden", "stockholm", "gothenburg", "malmo", "malmö"];
+  if (d.includes("ireland") && !d.includes("northern")) return ["ireland", "dublin", "cork", "galway"];
+  if (d.includes("australia")) return ["australia", "sydney", "melbourne", "brisbane", "perth"];
   if (
     d.includes("united states") ||
     d === "usa" ||
@@ -94,9 +130,17 @@ export function locationFilterTerms(query: string): string[] {
   if (!q) return [];
   const terms = new Set<string>([q]);
   for (const key of corridorKeywords(q)) {
-    if (key.length >= 3) terms.add(key);
+    if (key.length >= 3 && key !== "sponsor") terms.add(key);
   }
-  return Array.from(terms).slice(0, 12);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const term of terms) {
+    const folded = term.toLowerCase();
+    if (seen.has(folded)) continue;
+    seen.add(folded);
+    out.push(term);
+  }
+  return out.slice(0, 24);
 }
 
 export function jobLocationMatchesFilter(jobLocation: string | null | undefined, query: string): boolean {
@@ -104,6 +148,40 @@ export function jobLocationMatchesFilter(jobLocation: string | null | undefined,
   if (terms.length === 0) return true;
   const hay = jobLocation || "";
   return terms.some((term) => matchesCorridorKeyword(hay, term));
+}
+
+export type CorridorJob = {
+  title: string;
+  description?: string | null;
+  tags?: string[] | null;
+  location?: string | null;
+  remoteFlag?: boolean | null;
+  occupationFamily?: string | null;
+};
+
+/** Destination country must appear in the listing. Remote worldwide with no destination signal is out. */
+export function jobFitsSeekerCorridor(job: CorridorJob, destination?: string | null): boolean {
+  const dest = String(destination || "").trim();
+  if (!dest) return false;
+  const hay = `${job.location ?? ""} ${job.title} ${(job.description ?? "").slice(0, 2500)} ${(job.tags ?? []).join(" ")}`;
+  return corridorKeywords(dest).some((key) => matchesCorridorKeyword(hay, key));
+}
+
+export function resolveJobFamily(job: CorridorJob): OccupationFamily {
+  return (
+    parseOccupationFamily(job.occupationFamily) ||
+    classifyJobListing({ title: job.title, description: job.description, tags: job.tags })
+  );
+}
+
+/** Industry from settings/onboarding AND destination corridor. Both are required. */
+export function jobFitsSeekerAccount(job: CorridorJob, profile: SeekerJobProfile, families: OccupationFamily[]): boolean {
+  if (!jobFitsSeekerCorridor(job, profile.destinationCountry)) return false;
+  if (families.length === 0) {
+    // Other is an explicit catch-all. A missing industry must not open the whole board.
+    return normalizeTrack(profile.industryTrack) === "other";
+  }
+  return jobFitsSeekerFamilies(resolveJobFamily(job), families);
 }
 
 export function scoreJobForSeeker(
@@ -247,7 +325,9 @@ export function seekerOccupationFamily(profile: SeekerJobProfile): OccupationFam
   });
 }
 
-/** Empty means “no qualification signal — show a mixed feed”. */
+/** Families for this seeker's industry track. Empty only when they picked Other or have no track. */
 export function seekerFeedFamilies(profile: SeekerJobProfile): OccupationFamily[] {
+  const fromTrack = familiesForIndustryTrack(profile.industryTrack);
+  if (fromTrack.length) return fromTrack;
   return feedFamiliesFor(seekerOccupationFamily(profile));
 }

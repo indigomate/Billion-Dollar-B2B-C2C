@@ -1,7 +1,6 @@
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../../db/index";
 import { jobDigestSends, jobOpportunities, profiles } from "../../db/schema";
-import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
 import { compareJobsByMatch, dedupeJobsForFeed } from "../../lib/job-feed";
 import {
   buildJobDigestHtml,
@@ -21,7 +20,10 @@ import {
   profileFromOnboarding,
   scoreJobForSeeker,
   seekerFeedFamilies,
+  jobFitsSeekerAccount,
 } from "./job-intelligence";
+import { jobLaneSqlConditions } from "./job-lane-query";
+import { normalizeTrack } from "../../lib/route";
 import { findMasterCv } from "./cv/store";
 import { mergeCvSkills } from "./cv/service";
 import { getTokenBudgetForUser } from "./token-spend";
@@ -80,25 +82,18 @@ async function loadRankedJobsForSeeker(opts: {
   const master = await findMasterCv(opts.uid);
   const seekerProfile = mergeCvSkills(profileFromOnboarding(opts.onboarding), master);
   const families = seekerFeedFamilies(seekerProfile);
-  const conditions = [];
-  if (families.length) {
-    conditions.push(or(inArray(jobOpportunities.occupationFamily, families), isNull(jobOpportunities.occupationFamily)));
-  }
+  const destination = String(seekerProfile.destinationCountry || "").trim();
+  if (!destination) return [];
+  if (!families.length && normalizeTrack(seekerProfile.industryTrack) !== "other") return [];
+  const lane = jobLaneSqlConditions({ families, destination });
   const rows = await db
     .select()
     .from(jobOpportunities)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(lane)
     .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
     .limit(PREFETCH);
 
-  const filtered = families.length
-    ? rows.filter((job) =>
-        jobFitsSeekerFamilies(
-          classifyJobListing({ title: job.title, description: job.description, tags: job.tags }),
-          families
-        )
-      )
-    : rows;
+  const filtered = rows.filter((job) => jobFitsSeekerAccount(job, seekerProfile, families));
 
   const scored = filtered.map((job) => {
     const report = scoreJobForSeeker(seekerProfile, job);

@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import type { jobOpportunities } from "../../db/schema";
 import {
   corridorKeywords,
+  jobFitsSeekerAccount,
+  jobFitsSeekerCorridor,
   jobLocationMatchesFilter,
   locationFilterTerms,
   matchesCorridorKeyword,
@@ -61,6 +63,8 @@ describe("location filter terms", () => {
     assert.equal(jobLocationMatchesFilter("USA", "United States"), true);
     assert.equal(jobLocationMatchesFilter("New York, NY", "United States"), true);
     assert.equal(jobLocationMatchesFilter("Berlin, Germany", "United States"), false);
+    assert.equal(jobFitsSeekerCorridor(job({ title: "Nurse", location: "Lincoln" }), "United Kingdom"), true);
+    assert.equal(jobFitsSeekerCorridor(job({ title: "Nurse", location: "Cambridge" }), "United Kingdom"), true);
   });
 });
 
@@ -97,7 +101,7 @@ describe("scoreJobForSeeker US corridor", () => {
 });
 
 describe("seeker feed families", () => {
-  it("keeps software seekers on IT-adjacent families", () => {
+  it("keeps software seekers on IT families, not teaching", () => {
     const families = seekerFeedFamilies(ugandaToUs);
     assert.ok(families.includes("software"));
     assert.equal(families.includes("education"), false);
@@ -114,5 +118,105 @@ describe("seeker feed families", () => {
     const families = seekerFeedFamilies(profile);
     assert.ok(families.includes("healthcare") || families.includes("nursing"));
     assert.equal(families.includes("software"), false);
+  });
+});
+
+describe("absolute industry + corridor lane", () => {
+  const ukIt: SeekerJobProfile = {
+    originCountry: "Nigeria",
+    destinationCountry: "United Kingdom",
+    industryTrack: "it",
+    targetRole: "Software Engineer",
+    skills: ["javascript"],
+  };
+
+  it("keeps a UK software listing and drops a UK marketing listing", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const software = job({
+      title: "Frontend Engineer",
+      location: "London, UK",
+      description: "React javascript in the United Kingdom",
+      tags: ["react"],
+    });
+    const marketing = job({
+      title: "Senior Product Marketing Manager",
+      location: "Cambridge, UK",
+      description: "Product marketing in Cambridge, United Kingdom",
+      tags: ["marketing"],
+    });
+    assert.equal(jobFitsSeekerAccount(software, ukIt, families), true);
+    assert.equal(jobFitsSeekerAccount(marketing, ukIt, families), false);
+  });
+
+  it("drops the same IT role when it is on another corridor", () => {
+    const families = seekerFeedFamilies(ukIt);
+    const berlin = job({
+      title: "Frontend Engineer",
+      location: "Berlin, Germany",
+      remoteFlag: false,
+      description: "React javascript in Berlin",
+      tags: ["react"],
+    });
+    assert.equal(jobFitsSeekerCorridor(berlin, "United Kingdom"), false);
+    assert.equal(jobFitsSeekerAccount(berlin, ukIt, families), false);
+  });
+
+  it("requires a destination before any listing can pass", () => {
+    assert.equal(jobFitsSeekerCorridor(job({ title: "Engineer", location: "London" }), ""), false);
+  });
+
+  it("does not open the board when industry is missing", () => {
+    const noTrack: SeekerJobProfile = {
+      destinationCountry: "United Kingdom",
+      industryTrack: "",
+      targetRole: "",
+    };
+    assert.equal(
+      jobFitsSeekerAccount(job({ title: "Frontend Engineer", location: "London, UK" }), noTrack, []),
+      false
+    );
+  });
+
+  it("lets Other see corridor jobs of any family", () => {
+    const other: SeekerJobProfile = {
+      destinationCountry: "United Kingdom",
+      industryTrack: "other",
+      targetRole: "Coordinator",
+    };
+    assert.equal(
+      jobFitsSeekerAccount(job({ title: "Office Coordinator", location: "Manchester, UK" }), other, []),
+      true
+    );
+    assert.equal(
+      jobFitsSeekerAccount(job({ title: "Office Coordinator", location: "Berlin, Germany" }), other, []),
+      false
+    );
+  });
+
+  it("follows a settings industry change from IT to healthcare", () => {
+    const afterSettings: SeekerJobProfile = {
+      ...ukIt,
+      industryTrack: "healthcare",
+      targetRole: "Nurse",
+    };
+    const families = seekerFeedFamilies(afterSettings);
+    assert.ok(families.includes("nursing") || families.includes("healthcare"));
+    assert.equal(families.includes("software"), false);
+    assert.equal(
+      jobFitsSeekerAccount(
+        job({ title: "Staff Nurse", location: "Lincoln, UK", tags: ["nhs"] }),
+        afterSettings,
+        families
+      ),
+      true
+    );
+    assert.equal(
+      jobFitsSeekerAccount(
+        job({ title: "Frontend Engineer", location: "London, UK", tags: ["react"] }),
+        afterSettings,
+        families
+      ),
+      false
+    );
   });
 });
