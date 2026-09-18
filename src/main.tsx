@@ -1,8 +1,20 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import * as Sentry from '@sentry/react';
 import App from './App.tsx';
 import { AuthProvider } from './hooks/useAuth.tsx';
+import { initSentry } from './lib/sentry';
 import './index.css';
+
+initSentry();
+
+function SentryFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6 bg-[#F8F9FA]">
+      <p className="text-sm text-gray-700">Something went wrong. Refresh and try again.</p>
+    </div>
+  );
+}
 
 // Intercept and handle sandbox storage quota / IndexedDB browser restrictions & Firestore offline warnings gracefully
 if (typeof window !== 'undefined') {
@@ -42,9 +54,11 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AuthProvider>
-      <App />
-    </AuthProvider>
+    <Sentry.ErrorBoundary fallback={<SentryFallback />}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </Sentry.ErrorBoundary>
   </StrictMode>,
 );
 

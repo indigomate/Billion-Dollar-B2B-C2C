@@ -33,6 +33,7 @@ import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
 import { AuthActionScreen } from "./components/Auth/AuthActionScreen";
 import { ConfirmEmailScreen } from "./components/Auth/ConfirmEmailScreen";
+import { ErrorButton } from "./components/ErrorButton";
 
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
@@ -369,6 +370,12 @@ export default function App() {
         {/* Fallback 404 Route */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+
+      {import.meta.env.DEV ? (
+        <div className="fixed bottom-4 right-4 z-[200]">
+          <ErrorButton />
+        </div>
+      ) : null}
 
       <AnimatePresence>
         {isAuthPending && (

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ErrorButton } from '../../ErrorButton';
 import { fetchAdminOverview, AdminOverviewStats } from '../../../lib/db-service';
 import { DataState, PageHeader, StatCard } from '../shell/ui';
 
@@ -30,6 +31,13 @@ export function AdminOverview() {
         title="Admin overview"
         description="Platform KPIs, revenue, and queues needing attention."
       />
+      <section className="mb-8 rounded-2xl border border-red-200 bg-red-50 p-5">
+        <h2 className="text-lg font-display mb-2">Sentry</h2>
+        <p className="text-sm text-gray-600 mb-3">
+          Sends a test log, a test metric, then throws on purpose so Sentry can confirm client error tracking.
+        </p>
+        <ErrorButton />
+      </section>
       <DataState loading={loading} error={error} onRetry={load}>
         {stats ? (
           <>
