@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { fetchWallet, fetchWalletLedger, fetchReferral, startPathwaySubscriptionCheckout } from "../../../lib/db-service";
 import {
   REFERRAL_MONTHLY_CAP,
@@ -9,12 +9,21 @@ import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 import {
   SEEKER_PLANS,
   formatMonthlyPrice,
+  formatUsdFromCents,
   listPaidSeekerPlans,
   type SeekerPlanId,
 } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { useAuth } from "../../../hooks/useAuth";
 import { describeTokenGrant } from "../../../lib/plan-tokens";
+import {
+  jobsResumePath,
+  nextPaidPlanId,
+  parsePaywallSearch,
+  paywallBody,
+  paywallHeadline,
+  paywallPath,
+} from "../../../lib/paywall";
 import pricingTokens from "../../../pricing_tokens.json";
 
 type LedgerRow = {
@@ -46,6 +55,9 @@ function ledgerGroupLabel(referenceType?: string, description?: string): string 
 
 export function SeekerWallet() {
   const { profile, refreshProfile } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const paywall = parsePaywallSearch(searchParams);
   const planId = resolveSeekerPlan(profile);
   const current = SEEKER_PLANS[planId];
   const [loading, setLoading] = useState(true);
@@ -103,15 +115,27 @@ export function SeekerWallet() {
   }, [load]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("purchase") !== "success") return;
+    const purchase = searchParams.get("purchase");
+    if (purchase !== "success") return;
     setNote("Payment received — confirming your plan…");
     const t = window.setTimeout(() => {
       void refreshProfile();
-      void load().then(() => setNote("Plan updated. Your monthly token grant is ready."));
+      void load().then(() => {
+        if (paywall.jobId) {
+          navigate(
+            jobsResumePath({
+              jobId: paywall.jobId,
+              action: paywall.action,
+              extra: { purchase: "success" },
+            })
+          );
+          return;
+        }
+        setNote("Plan updated. Your monthly token grant is ready.");
+      });
     }, 800);
     return () => window.clearTimeout(t);
-  }, [load, refreshProfile]);
+  }, [load, navigate, paywall.action, paywall.jobId, refreshProfile, searchParams]);
 
   const remainingIncluded = Math.max(0, included - used);
   const usedPct = included > 0 ? Math.min(100, Math.round((used / included) * 100)) : 0;
@@ -132,13 +156,44 @@ export function SeekerWallet() {
     setCheckoutPlan(targetId);
     setNote(null);
     try {
-      const result = await startPathwaySubscriptionCheckout(targetId);
+      const origin = window.location.origin;
+      const successPath = paywall.fromPaywall && paywall.jobId
+        ? jobsResumePath({
+            jobId: paywall.jobId,
+            action: paywall.action,
+            extra: { purchase: "success" },
+          })
+        : `/dashboard/wallet?purchase=success&plan=${targetId}`;
+      const cancelPath = paywall.fromPaywall
+        ? paywallPath({
+            action: paywall.action || "job_apply",
+            jobId: paywall.jobId,
+            jobTitle: paywall.jobTitle,
+            need: paywall.need,
+            have: paywall.have,
+            reason: paywall.reason,
+          })
+        : "/dashboard/wallet?purchase=cancelled";
+      const result = await startPathwaySubscriptionCheckout(targetId, {
+        successUrl: `${origin}${successPath}`,
+        cancelUrl: `${origin}${cancelPath}`,
+      });
       if (result.checkoutUrl || result.url) {
         window.location.href = (result.checkoutUrl || result.url)!;
         return;
       }
       await refreshProfile();
       await load();
+      if (paywall.fromPaywall && paywall.jobId) {
+        navigate(
+          jobsResumePath({
+            jobId: paywall.jobId,
+            action: paywall.action,
+            extra: { purchase: "success" },
+          })
+        );
+        return;
+      }
       setNote(`${SEEKER_PLANS[targetId].name} is active. Your token grant reset for this period.`);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Checkout failed");
@@ -154,6 +209,11 @@ export function SeekerWallet() {
     { id: "job_apply", label: pricingTokens.token_actions.job_apply.label, tokens: pricingTokens.token_actions.job_apply.tokens },
   ] as const;
 
+  const nextPlanId = nextPaidPlanId(planId);
+  const nextPlan = nextPlanId ? SEEKER_PLANS[nextPlanId] : null;
+  const listingsHref = jobsResumePath({ jobId: paywall.jobId || undefined });
+  const starter = SEEKER_PLANS.starter;
+
   return (
     <div>
       <PageHeader
@@ -164,6 +224,45 @@ export function SeekerWallet() {
       <DataState loading={loading} error={error} onRetry={load}>
         {note ? (
           <p className="mb-4 text-sm font-medium text-[var(--hidi-teal)]">{note}</p>
+        ) : null}
+
+        {paywall.fromPaywall ? (
+          <section className="mb-8 rounded-2xl border-2 border-[var(--hidi-slate)] bg-[var(--hidi-slate)] text-white p-5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">Upgrade to continue</p>
+            <h2 className="text-xl font-display mt-1">{paywallHeadline(paywall)}</h2>
+            <p className="text-sm text-white/80 mt-2 leading-relaxed">{paywallBody(paywall)}</p>
+            {paywall.jobTitle ? (
+              <p className="text-sm font-semibold mt-3">{paywall.jobTitle}</p>
+            ) : null}
+            {paywall.reason !== "plan" ? (
+              <p className="text-sm mt-2 tabular-nums">
+                Need {paywall.need || "—"} tokens · you have {paywall.have}
+              </p>
+            ) : null}
+            <p className="text-xs text-white/70 mt-2">
+              {starter.name} · {formatUsdFromCents(starter.priceCents)} · {starter.includedTokens.toLocaleString()} tokens / month
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {nextPlan && nextPlanId ? (
+                <button
+                  type="button"
+                  disabled={checkoutPlan !== null}
+                  onClick={() => void subscribe(nextPlanId)}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold disabled:opacity-50"
+                >
+                  {checkoutPlan === nextPlanId ? "Starting checkout…" : `Continue with ${nextPlan.name}`}
+                </button>
+              ) : (
+                <p className="text-sm text-white/80 py-2">Your grant resets next period.</p>
+              )}
+              <Link
+                to={listingsHref}
+                className="px-4 py-2.5 rounded-xl border border-white/30 text-sm font-semibold text-white"
+              >
+                Back to listings
+              </Link>
+            </div>
+          </section>
         ) : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

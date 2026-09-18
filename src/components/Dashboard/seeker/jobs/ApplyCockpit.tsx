@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ExternalLink, FileText, Loader2, ScrollText } from "lucide-react";
 import { confirmJobApply, fetchApplyKit } from "../../../../lib/placement/api";
 import { usableApplyUrl } from "../../../../lib/placement/apply-url";
-import { TokenPaywallError } from "../../../../lib/account";
+import { TokenPaywallError } from "../../../../lib/paywall";
 import type { ApplyKit } from "../../../../lib/placement/types";
 import pricingTokens from "../../../../pricing_tokens.json";
 
@@ -14,7 +14,7 @@ export function ApplyCockpit({
   onTracked,
 }: {
   jobId: string;
-  onPaywall: (message: string) => void;
+  onPaywall: (err: TokenPaywallError) => void;
   onOpenReport: () => void;
   onOpenCv: () => void;
   onTracked: () => void;
@@ -59,7 +59,7 @@ export function ApplyCockpit({
       setKit(refreshed);
     } catch (e: unknown) {
       if (e instanceof TokenPaywallError) {
-        onPaywall(e.message);
+        onPaywall(e);
       } else {
         setError(e instanceof Error ? e.message : "Apply failed");
       }

@@ -1686,7 +1686,8 @@ export async function cancelPathwaySubscription(): Promise<void> {
 }
 
 export async function startPathwaySubscriptionCheckout(
-  planId: string = 'pro'
+  planId: string = 'pro',
+  urls?: { successUrl?: string; cancelUrl?: string }
 ): Promise<{ checkoutUrl: string | null; url?: string; mode: string }> {
   const headers = await requireAuthHeaders();
   const res = await hidiFetch(getApiUrl('/api/billing/checkout'), {
@@ -1696,6 +1697,8 @@ export async function startPathwaySubscriptionCheckout(
       plan_id: planId,
       productType: 'subscription',
       blueprintId: planId,
+      successUrl: urls?.successUrl,
+      cancelUrl: urls?.cancelUrl,
     }),
   });
   const body = await res.json().catch(() => ({}));
