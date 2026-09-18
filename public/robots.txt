@@ -1,5 +1,16 @@
+User-agent: Twitterbot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
 User-agent: *
 Allow: /
+Allow: /og-banner.png
+Allow: /og-banner.svg
 Allow: /google963a8c6f6bd06049.html
 Allow: /google446198ea2a30b745.html
 Allow: /favicon.ico

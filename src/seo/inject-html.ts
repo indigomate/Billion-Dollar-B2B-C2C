@@ -1,5 +1,13 @@
 import type { CatalogEntry } from "./catalog";
-import { DEFAULT_OG_IMAGE, SITE_NAME, absoluteUrl } from "./origin";
+import {
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  DEFAULT_OG_IMAGE_HEIGHT,
+  DEFAULT_OG_IMAGE_TYPE,
+  DEFAULT_OG_IMAGE_WIDTH,
+  SITE_NAME,
+  absoluteUrl,
+} from "./origin";
 
 function escapeAttr(value: string): string {
   return value
@@ -57,12 +65,24 @@ export function injectSeoHtml(html: string, entry: CatalogEntry): string {
   next = upsertMetaByAttr(next, "property", "og:title", ogTitle);
   next = upsertMetaByAttr(next, "property", "og:description", ogDescription);
   next = upsertMetaByAttr(next, "property", "og:image", DEFAULT_OG_IMAGE);
+  next = upsertMetaByAttr(next, "property", "og:image:secure_url", DEFAULT_OG_IMAGE);
+  next = upsertMetaByAttr(next, "property", "og:image:type", DEFAULT_OG_IMAGE_TYPE);
+  next = upsertMetaByAttr(next, "property", "og:image:width", DEFAULT_OG_IMAGE_WIDTH);
+  next = upsertMetaByAttr(next, "property", "og:image:height", DEFAULT_OG_IMAGE_HEIGHT);
+  next = upsertMetaByAttr(next, "property", "og:image:alt", DEFAULT_OG_IMAGE_ALT);
   next = upsertMetaByAttr(next, "property", "og:site_name", `${SITE_NAME} Marketplace`);
   next = upsertMetaByAttr(next, "property", "twitter:card", "summary_large_image");
+  next = upsertMetaByAttr(next, "name", "twitter:card", "summary_large_image");
   next = upsertMetaByAttr(next, "property", "twitter:url", canonical);
+  next = upsertMetaByAttr(next, "name", "twitter:url", canonical);
   next = upsertMetaByAttr(next, "property", "twitter:title", ogTitle);
+  next = upsertMetaByAttr(next, "name", "twitter:title", ogTitle);
   next = upsertMetaByAttr(next, "property", "twitter:description", ogDescription);
+  next = upsertMetaByAttr(next, "name", "twitter:description", ogDescription);
   next = upsertMetaByAttr(next, "property", "twitter:image", DEFAULT_OG_IMAGE);
+  next = upsertMetaByAttr(next, "name", "twitter:image", DEFAULT_OG_IMAGE);
+  next = upsertMetaByAttr(next, "property", "twitter:image:alt", DEFAULT_OG_IMAGE_ALT);
+  next = upsertMetaByAttr(next, "name", "twitter:image:alt", DEFAULT_OG_IMAGE_ALT);
   next = upsertJsonLd(next, entry.jsonLd);
   return next;
 }
