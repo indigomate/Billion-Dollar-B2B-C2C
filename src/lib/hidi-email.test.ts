@@ -7,6 +7,7 @@ import {
   HIDI_EMAIL_FROM_NAME,
   HIDI_EMAIL_REPLY_TO,
   hidiAuthActionUrl,
+  hidiEmailLogoUrl,
   passwordResetEmailBodies,
   resolveTransactionalFromEmail,
   rewriteFirebaseActionLink,
@@ -26,6 +27,8 @@ describe("HIDI auth emails", () => {
       assert.match(template.html, /HIDI/);
       assert.match(template.html, /#107A65/);
       assert.match(template.html, /#0F2934/);
+      assert.match(template.html, /apple-touch-icon\.png/);
+      assert.match(template.html, /alt="HIDI"/);
       assert.doesNotMatch(template.html, /firebaseapp\.com/);
       assert.doesNotMatch(template.subject, /%APP_NAME%/);
     }
@@ -46,6 +49,7 @@ describe("HIDI auth emails", () => {
       "https://hidijobs.com/auth/action?mode=resetPassword&oobCode=abc&apiKey=key"
     );
     assert.equal(hidiAuthActionUrl("https://hidijobs.com"), "https://hidijobs.com/auth/action");
+    assert.equal(hidiEmailLogoUrl("https://hidijobs.com"), "https://hidijobs.com/apple-touch-icon.png");
   });
 
   it("builds API-sent reset and verify bodies around the HIDI action link", () => {

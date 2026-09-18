@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareJobsByMatch, sortJobsByMatch, jobDedupeKey, dedupeJobsForFeed, jobCardDescription } from "./job-feed";
+import { compareJobsByMatch, sortJobsByMatch, jobDedupeKey, dedupeJobsForFeed, jobCardDescription, plainJobText } from "./job-feed";
 
 describe("sortJobsByMatch", () => {
   it("ranks higher match first, then remote over on-site", () => {
@@ -47,5 +47,23 @@ describe("jobCardDescription", () => {
     const excerpt = jobCardDescription(long, 280);
     assert.ok(excerpt.endsWith("…"));
     assert.ok(excerpt.length <= 280);
+  });
+
+  it("turns job-board HTML and encoded tags into English", () => {
+    assert.equal(
+      plainJobText("<p>At Tended, we create first-of-a-kind safety systems.</p>"),
+      "At Tended, we create first-of-a-kind safety systems."
+    );
+    assert.equal(
+      jobCardDescription(
+        "&lt;p&gt;Cambridge, UK | Full-time | Permanent | Hybrid&lt;/p&gt;&lt;p&gt;Salary: £61,500 to £80,000 DOE&lt;/p&gt;&amp;nbsp;",
+        140
+      ),
+      "Cambridge, UK | Full-time | Permanent | Hybrid Salary: £61,500 to £80,000 DOE"
+    );
+    assert.doesNotMatch(
+      jobCardDescription("<p>Hello &amp;nbsp; world</p>"),
+      /<|>|&lt;|&amp;|&nbsp;/
+    );
   });
 });

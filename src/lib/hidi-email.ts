@@ -41,6 +41,10 @@ export function rewriteFirebaseActionLink(generatedLink: string, origin = public
   return dest.toString();
 }
 
+export function hidiEmailLogoUrl(origin = publicAppOrigin()): string {
+  return `${origin.replace(/\/$/, "")}/apple-touch-icon.png`;
+}
+
 /** SendGrid must not wrap these — branded urlNNNN.hidijobs.com has no valid SSL cert. */
 export function hidiEmailAnchor(href: string, label: string, style: string): string {
   return `<a clicktracking="off" href="${href}" style="${style}">${label}</a>`;
@@ -51,6 +55,8 @@ export function wrapHidiEmailHtml(opts: {
   cta?: { href: string; label: string };
   footerHtml?: string;
 }): string {
+  const origin = publicAppOrigin();
+  const logoUrl = hidiEmailLogoUrl(origin);
   const buttonStyle =
     "display:inline-block;background:#107A65;color:#ffffff;font-family:Inter,Segoe UI,Arial,sans-serif;font-weight:700;font-size:13px;letter-spacing:0.02em;text-decoration:none;padding:12px 18px;border-radius:12px;";
   const cta = opts.cta
@@ -68,9 +74,22 @@ export function wrapHidiEmailHtml(opts: {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;padding:24px 12px;">
     <tr><td align="center">
       <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
-        <tr><td style="background:#0F2934;padding:20px 24px;">
-          <div style="color:#ffffff;font-size:18px;font-weight:800;letter-spacing:0.06em;">HIDI</div>
-          <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Career corridor marketplace</div>
+        <tr><td style="background:#0F2934;padding:18px 24px;">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="vertical-align:middle;">
+                ${hidiEmailAnchor(
+                  origin,
+                  `<img src="${logoUrl}" alt="HIDI" width="40" height="40" style="display:block;border:0;outline:none;width:40px;height:40px;border-radius:10px;background:#ffffff;" />`,
+                  "display:block;text-decoration:none;border:0;"
+                )}
+              </td>
+              <td style="padding-left:12px;vertical-align:middle;">
+                <div style="color:#ffffff;font-size:18px;font-weight:800;letter-spacing:0.06em;">HIDI</div>
+                <div style="color:#94a3b8;font-size:12px;margin-top:4px;">Career corridor marketplace</div>
+              </td>
+            </tr>
+          </table>
         </td></tr>
         <tr><td style="padding:24px 24px 8px;font-size:14px;line-height:1.65;color:#0F2934;">
           ${opts.innerHtml}
@@ -79,7 +98,7 @@ export function wrapHidiEmailHtml(opts: {
         <tr><td style="padding:0 24px 24px;font-size:12px;color:#64748b;">
           If the button does not work, copy the URL above into your browser.<br/>
           ${hidiEmailAnchor(
-            "https://hidijobs.com",
+            origin,
             "Open HIDI →",
             "color:#107A65;font-weight:700;text-decoration:none;"
           )}

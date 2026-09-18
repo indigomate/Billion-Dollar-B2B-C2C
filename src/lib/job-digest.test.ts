@@ -79,6 +79,37 @@ describe("digest copy", () => {
     assert.match(html, /Open \+ report/);
   });
 
+  it("shows English job copy instead of HTML tags or entities", () => {
+    const messy = [
+      {
+        id: "job-html",
+        title: "Project Controller",
+        company: "Tended",
+        location: "Lincoln",
+        matchScore: 61,
+        description: "<p>At Tended, we create first-of-a-kind safety systems using advanced technologies.</p>",
+      },
+      {
+        id: "job-encoded",
+        title: "Senior Product Marketing Manager",
+        company: "Riverlane",
+        location: "Cambridge",
+        matchScore: 45,
+        description:
+          "&lt;p&gt;Cambridge, UK | Full-time | Permanent | Hybrid&lt;/p&gt;&lt;p&gt;Salary: £61,500 to £80,000 DOE&lt;/p&gt;&amp;nbsp;",
+      },
+    ];
+    const html = buildJobDigestHtml({ jobs: messy, seeker, origin: "https://hidijobs.com" });
+    const text = buildJobDigestText({ jobs: messy, seeker, origin: "https://hidijobs.com" });
+    assert.match(html, /At Tended, we create first-of-a-kind safety systems/);
+    assert.match(html, /Salary: £61,500 to £80,000 DOE/);
+    assert.doesNotMatch(html, /&lt;p&gt;/);
+    assert.doesNotMatch(html, /&amp;nbsp;/);
+    assert.doesNotMatch(html, /<p>At Tended/);
+    assert.match(text, /At Tended, we create first-of-a-kind safety systems/);
+    assert.doesNotMatch(text, /<p>/);
+  });
+
   it("only asks for an upgrade when an apply no longer fits the grant", () => {
     assert.equal(digestNeedsUpgrade(APPLY_TOKEN_COST), false);
     assert.equal(digestNeedsUpgrade(APPLY_TOKEN_COST - 1), true);

@@ -121,6 +121,8 @@ export function buildJobDigestText(opts: {
     const score = job.matchScore != null ? ` · ${job.matchScore}% match` : "";
     const where = job.location || (job.remote ? "Remote" : "Location TBC");
     lines.push(`${job.title} — ${job.company || "Company"} (${where})${score}`);
+    const excerpt = jobCardDescription(job.description, 140);
+    if (excerpt) lines.push(excerpt);
     lines.push(jobDigestUrl(job.id, origin));
     lines.push("");
   }
