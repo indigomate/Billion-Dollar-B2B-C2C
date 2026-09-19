@@ -1,4 +1,5 @@
 import { queryClient } from "../../db";
+import { PROFILE_FK_ON_DELETE_CASCADE_SQL } from "./account-delete-plan";
 
 /**
  * Idempotent additive schema patches for production Neon.
@@ -251,6 +252,9 @@ export async function ensureSchemaPatches(): Promise<void> {
     `CREATE INDEX IF NOT EXISTS profiles_education_due_idx ON profiles (account_type, is_first_time_onboarding, education_opt_out, last_education_at)`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS onboarding_recovery_sent_at timestamptz`,
     `CREATE INDEX IF NOT EXISTS profiles_onboarding_recovery_idx ON profiles (account_type, is_first_time_onboarding, onboarding_recovery_sent_at)`,
+    // Account delete: existing FKs were created without ON DELETE CASCADE, so
+    // DELETE FROM profiles 500s when notifications/usage/jobs/etc. still point at the uid.
+    PROFILE_FK_ON_DELETE_CASCADE_SQL,
   ];
 
   for (const sql of statements) {

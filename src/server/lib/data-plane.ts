@@ -47,6 +47,8 @@ import {
   type Route,
 } from "../../lib/route";
 
+export { deleteAccountFromPg } from "./account-delete";
+
 export const PIPELINE_STAGES = [
   "corridor_match",
   "one_on_one_call",
@@ -1490,35 +1492,6 @@ export async function exportAccountFromPg(uid: string) {
     verification_submissions: verifications,
     blueprint_workspaces: workspaces,
   };
-}
-
-export async function deleteAccountFromPg(uid: string) {
-  // Chat cleanup
-  const convos = await db
-    .select()
-    .from(conversations)
-    .where(or(eq(conversations.participantA, uid), eq(conversations.participantB, uid)));
-  for (const c of convos) {
-    await db.delete(chatMessages).where(eq(chatMessages.conversationId, c.id));
-  }
-  await db
-    .delete(conversations)
-    .where(or(eq(conversations.participantA, uid), eq(conversations.participantB, uid)));
-
-  await db.delete(walletLedger).where(eq(walletLedger.seekerId, uid));
-  await db.delete(savedBlueprints).where(eq(savedBlueprints.seekerId, uid));
-  await db.delete(payoutRequests).where(eq(payoutRequests.earnerId, uid));
-  await db.delete(verificationSubmissions).where(eq(verificationSubmissions.earnerId, uid));
-  await db
-    .delete(lawyerInquiries)
-    .where(or(eq(lawyerInquiries.seekerId, uid), eq(lawyerInquiries.lawyerId, uid)));
-  await db.delete(entitlements).where(eq(entitlements.seekerId, uid));
-  await db.delete(blueprintWorkspaces).where(eq(blueprintWorkspaces.seekerId, uid));
-  await db.delete(sales).where(eq(sales.seekerId, uid));
-  await db.delete(engagements).where(or(eq(engagements.seekerId, uid), eq(engagements.earnerId, uid)));
-  await db.delete(intakeBlueprints).where(eq(intakeBlueprints.earnerId, uid));
-  await db.delete(escrow).where(or(eq(escrow.seekerId, uid), eq(escrow.guideId, uid)));
-  await db.delete(profiles).where(eq(profiles.id, uid));
 }
 
 // ─── Wallet ───────────────────────────────────────────────────────────────────
