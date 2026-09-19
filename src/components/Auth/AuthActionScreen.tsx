@@ -11,6 +11,7 @@ import {
 } from "../../lib/firebaseClient";
 import { friendlyAuthError } from "../../lib/auth-flow";
 import { authActionCopy, parseAuthActionSearch } from "../../lib/auth-action";
+import { clearBearerTokenCache } from "../../lib/auth-token";
 import { AuthLayout } from "./AuthLayout";
 
 const fieldClass =
@@ -43,7 +44,9 @@ export function AuthActionScreen() {
         await applyActionCode(auth, parsed.oobCode);
         if (auth.currentUser) {
           await auth.currentUser.reload();
+          clearBearerTokenCache();
           await auth.currentUser.getIdToken(true);
+          clearBearerTokenCache();
           window.dispatchEvent(new Event("hidi_auth_change"));
         }
         if (!cancelled) setStatus("success");

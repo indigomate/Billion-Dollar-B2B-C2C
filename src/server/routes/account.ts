@@ -19,7 +19,7 @@ import {
   signHidiSession,
 } from "../lib/session-token";
 import { isAdminEmail } from "../../lib/admin";
-import { mayCompleteOnboarding } from "../../lib/auth-flow";
+import { resolveOnboardingCompleteWrite } from "../../lib/auth-flow";
 import { setJobDigestOptOut } from "../lib/job-digest-campaign";
 import { setEducationOptOut } from "../lib/education-campaign";
 import { attachReferralCode, getReferralSummary } from "../lib/referral";
@@ -152,19 +152,16 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
         : cleaned.currentCompany !== undefined
           ? (cleaned.currentCompany as string | null)
           : undefined;
-    const isFirstTimeOnboarding =
+    const requestedFirstTime =
       cleaned.isFirstTimeOnboarding !== undefined
         ? Boolean(cleaned.isFirstTimeOnboarding)
         : undefined;
-    if (
-      isFirstTimeOnboarding === false &&
-      !mayCompleteOnboarding({
-        emailVerified: Boolean(req.user?.email_verified),
-        isAdmin: isAdminEmail(req.user?.email),
-      })
-    ) {
-      return res.status(403).json({ error: "Confirm your email before finishing setup." });
-    }
+    const completeWrite = resolveOnboardingCompleteWrite({
+      requestedFirstTime,
+      emailVerified: Boolean(req.user?.email_verified),
+      isAdmin: isAdminEmail(req.user?.email),
+    });
+    const isFirstTimeOnboarding = completeWrite.isFirstTimeOnboarding;
     const onboardingData =
       cleaned.onboardingData !== undefined ? cleaned.onboardingData : undefined;
     const consultationRateCents =
@@ -220,6 +217,12 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
           : "";
     if (referredCode) {
       await attachReferralCode(uid, referredCode);
+    }
+    if (completeWrite.refuseComplete) {
+      return res.status(403).json({
+        error: "Confirm your email before finishing setup.",
+        draftSaved: onboardingData !== undefined,
+      });
     }
     const unlocked = await listEntitlementBlueprintIds(uid);
     res.json(profileToClient(profile!, unlocked));

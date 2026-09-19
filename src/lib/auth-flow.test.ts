@@ -12,6 +12,7 @@ import {
   isLikelyNewFirebaseUser,
   mayCompleteOnboarding,
   needsEmailConfirmation,
+  resolveOnboardingCompleteWrite,
   withTimeout,
 } from "./auth-flow";
 
@@ -85,6 +86,23 @@ describe("mayCompleteOnboarding", () => {
     assert.equal(mayCompleteOnboarding({ emailVerified: false }), false);
     assert.equal(mayCompleteOnboarding({ emailVerified: true }), true);
     assert.equal(mayCompleteOnboarding({ emailVerified: false, isAdmin: true }), true);
+  });
+});
+
+describe("resolveOnboardingCompleteWrite", () => {
+  it("omits the complete flag so a corridor draft can still persist", () => {
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: false, emailVerified: false }),
+      { refuseComplete: true }
+    );
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: false, emailVerified: true }),
+      { isFirstTimeOnboarding: false, refuseComplete: false }
+    );
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: undefined, emailVerified: false }),
+      { refuseComplete: false }
+    );
   });
 });
 

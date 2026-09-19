@@ -1,4 +1,7 @@
+import { bearerNeedsVerifiedRefresh } from "./auth-token-claims";
 import { auth } from "./supabaseClient";
+
+export { bearerNeedsVerifiedRefresh, jwtEmailVerified } from "./auth-token-claims";
 
 /** Prefer Firebase ID token when signed in; fall back to HIDI admin session token. */
 const TOKEN_TIMEOUT_MS = 8000;
@@ -28,12 +31,26 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 
 export async function getBearerToken(): Promise<string | null> {
   try {
-    if (cachedBearer && cachedBearer.until > Date.now()) return cachedBearer.token;
     const current = auth.currentUser;
+    const clientVerified = Boolean(current?.emailVerified);
+    if (cachedBearer && cachedBearer.until > Date.now()) {
+      if (!bearerNeedsVerifiedRefresh(cachedBearer.token, clientVerified)) {
+        return cachedBearer.token;
+      }
+      cachedBearer = null;
+    }
+    const forceRefresh = Boolean(current && bearerNeedsVerifiedRefresh(null, clientVerified));
     const firebaseToken = current
-      ? await withTimeout(current.getIdToken(), TOKEN_TIMEOUT_MS)
+      ? await withTimeout(current.getIdToken(forceRefresh), TOKEN_TIMEOUT_MS)
       : null;
     if (firebaseToken) {
+      if (current && !forceRefresh && bearerNeedsVerifiedRefresh(firebaseToken, clientVerified)) {
+        const fresh = await withTimeout(current.getIdToken(true), TOKEN_TIMEOUT_MS);
+        if (fresh) {
+          cachedBearer = { token: fresh, until: Date.now() + TOKEN_CACHE_MS };
+          return fresh;
+        }
+      }
       cachedBearer = { token: firebaseToken, until: Date.now() + TOKEN_CACHE_MS };
       return firebaseToken;
     }

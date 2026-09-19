@@ -10,6 +10,7 @@ import {
   needsEmailConfirmation,
   postAuthPath,
 } from "../../lib/auth-flow";
+import { clearBearerTokenCache } from "../../lib/auth-token";
 import { AuthLayout } from "./AuthLayout";
 
 async function refreshVerifiedSession(): Promise<boolean> {
@@ -17,7 +18,9 @@ async function refreshVerifiedSession(): Promise<boolean> {
   if (!current) return false;
   await current.reload();
   if (!current.emailVerified) return false;
+  clearBearerTokenCache();
   await current.getIdToken(true);
+  clearBearerTokenCache();
   window.dispatchEvent(new Event("hidi_auth_change"));
   return true;
 }

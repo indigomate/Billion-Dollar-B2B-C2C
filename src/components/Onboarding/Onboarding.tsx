@@ -3,10 +3,18 @@ import { motion } from 'motion/react';
 import { navigate } from '../../App';
 import { auth } from '../../lib/supabaseClient';
 import { getApiUrl, hidiFetch } from '../../lib/api-config';
-import { getBearerToken } from '../../lib/auth-token';
+import { PROFILE_CACHE_KEY, readCachedProfile } from '../../lib/auth-flow';
+import { clearBearerTokenCache, getBearerToken } from '../../lib/auth-token';
 import { useAuth } from '../../hooks/useAuth';
 import { EARNER_SIGNUP_LOCK_COPY, isPublicSignupRole, LEGAL_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from '../../config/launch';
 import { mergeSeekerOnboarding } from '../../lib/onboarding-blob';
+import {
+  clearOnboardingDraft,
+  initialOnboardingForm,
+  parsePathwayPrefs,
+  readOnboardingDraft,
+  writeOnboardingDraft,
+} from '../../lib/onboarding-draft';
 import { 
   ChevronRight, 
   X,
@@ -262,6 +270,7 @@ const SeekerStep1 = ({ onNext, data }: StepProps) => {
       </div>
 
       <button 
+        type="button"
         onClick={handleContinue}
         disabled={!track}
         className="w-full bg-[#0F2934] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-gray-800 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
@@ -611,16 +620,14 @@ export function Onboarding() {
   }, [existingRole]);
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<any>(() => {
-    try {
-      const prefs = JSON.parse(sessionStorage.getItem('hidi_pathway_prefs') || '{}');
-      return {
-        origin_country: prefs.origin,
-        destination_country: prefs.destination,
-        track: prefs.track,
-      };
-    } catch {
-      return {};
-    }
+    const prefs = parsePathwayPrefs(
+      typeof sessionStorage === "undefined" ? null : sessionStorage.getItem("hidi_pathway_prefs")
+    );
+    return initialOnboardingForm({
+      draft: readOnboardingDraft(),
+      profile: profile?.onboardingData,
+      pathwayPrefs: prefs,
+    });
   });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [authUid, setAuthUid] = useState<string>('');
@@ -639,7 +646,62 @@ export function Onboarding() {
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    if (!profile?.onboardingData) return;
+    setFormData((prev: Record<string, unknown>) => {
+      if (String(prev.destination_country || "").trim()) return prev;
+      return initialOnboardingForm({
+        draft: readOnboardingDraft(),
+        profile: profile.onboardingData,
+        pathwayPrefs: parsePathwayPrefs(
+          typeof sessionStorage === "undefined" ? null : sessionStorage.getItem("hidi_pathway_prefs")
+        ),
+      });
+    });
+  }, [profile?.onboardingData]);
+
   const triggerToast = (msg: string) => setToastMsg(msg);
+
+  const persistLocalDraft = (next: Record<string, unknown>) => {
+    writeOnboardingDraft(next);
+    const cached = readCachedProfile();
+    if (cached) {
+      try {
+        localStorage.setItem(
+          PROFILE_CACHE_KEY,
+          JSON.stringify({ ...cached, onboardingData: next, isFirstTimeOnboarding: cached.isFirstTimeOnboarding !== false })
+        );
+      } catch {
+        /* localStorage unavailable */
+      }
+    }
+  };
+
+  const persistCorridorDraft = async (next: Record<string, unknown>) => {
+    persistLocalDraft(next);
+    const uid = authUid || auth.currentUser?.uid || '';
+    if (!uid) return;
+    try {
+      clearBearerTokenCache();
+      const token = await getBearerToken();
+      if (!token) return;
+      await hidiFetch(getApiUrl('/api/account/me'), {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: next.email || authEmail || auth.currentUser?.email || undefined,
+          role: role || 'seeker',
+          onboardingData: next,
+          fullName: next.fullName || next.name || undefined,
+        }),
+      });
+    } catch {
+      /* draft stays in sessionStorage */
+    }
+  };
 
   const handleNextStep = async (stepData: any) => {
     const updated =
@@ -647,9 +709,10 @@ export function Onboarding() {
         ? mergeSeekerOnboarding(formData, stepData)
         : { ...formData, ...stepData };
     setFormData(updated);
+    persistLocalDraft(updated);
 
     const uid = authUid || auth.currentUser?.uid || '';
-    const profile = {
+    const nextProfile = {
       uid: uid || `user_${Date.now()}`,
       email: updated.email || authEmail || auth.currentUser?.email || 'user@hidi.io',
       role: role || 'seeker',
@@ -662,6 +725,7 @@ export function Onboarding() {
     // API confirms would bounce the user into a dashboard with no saved profile.
     if (uid) {
       try {
+        clearBearerTokenCache();
         const token = await getBearerToken();
         if (!token) {
           throw new Error('Not signed in');
@@ -673,42 +737,48 @@ export function Onboarding() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            email: profile.email,
-            role: profile.role,
+            email: nextProfile.email,
+            role: nextProfile.role,
             onboardingData: updated,
             isFirstTimeOnboarding: false,
             fullName: updated.fullName || updated.name || undefined,
             current_company: updated.company || updated.currentCompany || undefined,
-            referred_code: (() => {
-              try {
-                const prefs = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
-                return prefs.ref || undefined;
-              } catch {
-                return undefined;
-              }
-            })(),
+            referred_code: parsePathwayPrefs(
+              typeof sessionStorage === "undefined" ? null : sessionStorage.getItem("hidi_pathway_prefs")
+            ).ref || undefined,
           }),
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          throw new Error(typeof data.error === 'string' ? data.error : 'Could not save profile');
+          const err = new Error(typeof data.error === 'string' ? data.error : 'Could not save profile') as Error & {
+            draftSaved?: boolean;
+          };
+          err.draftSaved = Boolean(data.draftSaved);
+          throw err;
         }
       } catch (e) {
         const detail = e instanceof Error ? e.message : '';
+        const draftSaved = Boolean((e as { draftSaved?: boolean })?.draftSaved);
+        const confirmEmail = /confirm your email/i.test(detail);
+        const clientVerified = Boolean(auth.currentUser?.emailVerified);
         triggerToast(
-          /confirm your email/i.test(detail)
-            ? 'Confirm your email before finishing setup.'
+          confirmEmail
+            ? draftSaved
+              ? 'Corridor saved. Confirm your email to finish setup.'
+              : 'Confirm your email before finishing setup.'
             : 'Could not save your profile. Check your connection and try again.'
         );
         console.warn('Profile API write warning:', e);
-        if (/confirm your email/i.test(detail)) {
+        // Verified clients bouncing to /confirm-email loop back to step 1.
+        if (confirmEmail && !clientVerified) {
           navigate('/confirm-email');
         }
         return;
       }
     }
 
-    localStorage.setItem('hidi_user_profile', JSON.stringify(profile));
+    localStorage.setItem('hidi_user_profile', JSON.stringify(nextProfile));
+    clearOnboardingDraft();
     try {
       sessionStorage.removeItem(ROLE_SESSION_KEY);
     } catch {
@@ -751,11 +821,25 @@ export function Onboarding() {
         ) : null}
         {role === 'seeker' && (
           step === 1 ? (
-            <SeekerStep1 onNext={(d) => { setFormData((prev: any) => ({ ...prev, ...d })); setStep(2); }} data={formData} />
+            <SeekerStep1
+              onNext={(d) => {
+                const next = mergeSeekerOnboarding(formData, d);
+                setFormData(next);
+                persistLocalDraft(next);
+                setStep(2);
+                void persistCorridorDraft(next);
+              }}
+              data={formData}
+            />
           ) : (
             <SeekerStep2
               onNext={handleNextStep}
-              onBack={(d) => { if (d) setFormData((prev: any) => ({ ...prev, ...d })); setStep(1); }}
+              onBack={(d) => {
+                const next = d ? mergeSeekerOnboarding(formData, d) : formData;
+                if (d) setFormData(next);
+                persistLocalDraft(next);
+                setStep(1);
+              }}
               data={stepData}
             />
           )

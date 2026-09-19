@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { syncAllJobSources } from "../lib/job-ingestion";
 import { runJobDigestCampaign } from "../lib/job-digest-campaign";
+import { runOnboardingRecoveryCampaign } from "../lib/onboarding-recovery-campaign";
 import { runMonthlyEarnerPayouts } from "../lib/payout-ledger";
 
 const router = Router();
@@ -42,6 +43,21 @@ router.post("/cron/job-digest", async (req: Request, res: Response) => {
     res.json(result);
   } catch (err: unknown) {
     console.error("[CRON] job-digest failed:", err);
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+router.post("/cron/onboarding-recovery", async (req: Request, res: Response) => {
+  if (!authorizeCron(req, res)) return;
+  try {
+    const result = await runOnboardingRecoveryCampaign({
+      limit: req.body?.limit ? parseInt(String(req.body.limit), 10) : undefined,
+      dryRun: Boolean(req.body?.dryRun),
+    });
+    console.log("[CRON] onboarding-recovery complete", result);
+    res.json(result);
+  } catch (err: unknown) {
+    console.error("[CRON] onboarding-recovery failed:", err);
     res.status(500).json({ error: String(err) });
   }
 });
