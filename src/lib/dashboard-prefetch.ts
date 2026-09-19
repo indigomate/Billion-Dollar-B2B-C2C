@@ -40,6 +40,10 @@ export function prefetchDashboardPath(pathname: string): void {
     void import("../components/Dashboard/seeker/SeekerWallet");
     return;
   }
+  if (path.startsWith("/dashboard/learn")) {
+    void import("../components/Dashboard/seeker/SeekerLearn");
+    return;
+  }
   if (path.startsWith("/dashboard/settings")) {
     void import("../components/Dashboard/shared/DashboardSettings");
     return;

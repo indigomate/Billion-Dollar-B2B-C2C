@@ -46,6 +46,22 @@ describe("fallback deep report", () => {
     assert.equal(report.disclaimer, REPORT_DISCLAIMER);
   });
 
+  it("uses corridor guide visa copy for Nigeria → UK instead of a generic H-1B line", () => {
+    const report = buildFallbackReport(
+      {
+        ...profile,
+        originCountry: "Nigeria",
+        destinationCountry: "United Kingdom",
+        visaRoute: "Health & Care Worker",
+        industryTrack: "healthcare",
+      },
+      job({ title: "Staff Nurse" })
+    );
+    assert.equal(report.visaAndSponsorship.some((line) => /H-1B/.test(line)), false);
+    assert.ok(report.visaAndSponsorship.some((line) => /Nigeria/.test(line) && /United Kingdom/.test(line)));
+    assert.ok(report.visaAndSponsorship.some((line) => /not your immigration lawyer/.test(line)));
+  });
+
   it("keeps heuristic visa copy when the model omits that section", () => {
     const base = buildFallbackReport(profile, job({ title: "Frontend Engineer" }));
     const merged = mergeDeepReport(base, {

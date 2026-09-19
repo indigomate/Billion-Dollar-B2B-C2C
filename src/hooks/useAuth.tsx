@@ -78,6 +78,7 @@ async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
       accepting_bookings: data.accepting_bookings !== false,
       stripe_connect_ready: Boolean(data.stripe_connect_ready),
       job_digest_opt_out: Boolean(data.job_digest_opt_out),
+      education_opt_out: Boolean(data.education_opt_out),
     };
   })().finally(() => {
     inflightProfile = null;
@@ -115,6 +116,7 @@ async function patchProfileApi(updates: Record<string, unknown>): Promise<UserPr
     accepting_bookings: data.accepting_bookings !== false,
     stripe_connect_ready: Boolean(data.stripe_connect_ready),
     job_digest_opt_out: Boolean(data.job_digest_opt_out),
+    education_opt_out: Boolean(data.education_opt_out),
   };
 }
 

@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Send corridor job emails
+      - name: Send corridor job emails and visa briefs
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
@@ -20,6 +20,8 @@ jobs:
             echo "Add repository secret CRON_SECRET (same value as Render hidi-api)."
             exit 1
           fi
+          # Same endpoint also attaches a visa/procedure teaser and may send a
+          # standalone welcome brief. Response JSON is {digest, education}.
           curl --fail --show-error --max-time 240 \
             -X POST "https://hidi-api.onrender.com/api/internal/cron/job-digest" \
             -H "Authorization: Bearer ${CRON_SECRET}" \

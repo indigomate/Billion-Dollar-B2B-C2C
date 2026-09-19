@@ -447,6 +447,17 @@ export function DashboardSettings() {
             className="rounded"
           />
         </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>Email me corridor visa briefs (welcome series + digest block)</span>
+          <input
+            type="checkbox"
+            checked={!profile?.education_opt_out}
+            onChange={(e) => {
+              void updateProfile({ education_opt_out: !e.target.checked });
+            }}
+            className="rounded"
+          />
+        </label>
         <div className="space-y-1.5">
           <label className="text-sm font-medium">Default landing tab</label>
           <select

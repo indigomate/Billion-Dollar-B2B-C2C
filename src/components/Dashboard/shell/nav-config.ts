@@ -13,6 +13,7 @@ import {
   Users,
   Wallet,
   Calendar,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
@@ -114,6 +115,7 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
         {
           label: "Get help",
           items: [
+            { to: "/dashboard/learn", label: "Learn", icon: BookOpen },
             { to: "/dashboard/consultations", label: "Mentors", icon: Users },
             { to: "/dashboard/messages", label: "Messages", icon: MessageSquare },
           ],

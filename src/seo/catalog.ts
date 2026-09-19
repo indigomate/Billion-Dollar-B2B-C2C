@@ -20,6 +20,8 @@ import {
   type FaqItem,
 } from "./json-ld";
 import { PLAYBOOKS } from "./playbooks";
+import { CORRIDOR_GUIDES } from "../data/corridor-education";
+import { educationGuidePath } from "../lib/corridor-education";
 
 export interface CatalogEntry {
   path: string;
@@ -348,6 +350,80 @@ const jobsHub: CatalogEntry = {
   ]),
 };
 
+function guideKeywordIds(slug: string): number[] {
+  switch (slug) {
+    case "nigeria-united-kingdom-healthcare":
+      return [36, 37, 38, 43, 46];
+    case "kenya-germany-software":
+      return [39, 40, 45, 47];
+    case "ghana-canada-healthcare":
+      return [41, 42, 48];
+    default: {
+      return [];
+    }
+  }
+}
+
+const guidesHub: CatalogEntry = {
+  path: "/guides",
+  title: "Corridor visa and hiring briefs | HIDI",
+  description:
+    "How skilled workers get a sponsor, a licence, and a first honest recruiter answer — Nigeria→UK healthcare, Kenya→Germany IT, Ghana→Canada nursing. Not legal advice.",
+  ogType: "website",
+  robots: DEFAULT_ROBOTS,
+  changefreq: "weekly",
+  priority: "0.9",
+  keywordIds: [44],
+  h1: "Visa process and how hiring actually works — by corridor",
+  relatedPaths: ["/jobs", "/blueprints", ...CORRIDOR_GUIDES.map((guide) => educationGuidePath(guide.slug))],
+  jsonLd: graph([
+    organizationNode(),
+    websiteNode(),
+    collectionNode({
+      path: "/guides",
+      name: "HIDI corridor briefs",
+      description: "Visa process and job-procedure guides keyed to origin, destination, and industry track.",
+      itemPaths: CORRIDOR_GUIDES.map((guide) => ({ name: guide.h1, path: educationGuidePath(guide.slug) })),
+    }),
+    breadcrumbNode([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: "/guides" },
+    ]),
+  ]),
+};
+
+const guideEntries: CatalogEntry[] = CORRIDOR_GUIDES.map((guide) => {
+  const path = educationGuidePath(guide.slug);
+  return {
+    path,
+    title: `${guide.h1} | HIDI`,
+    description: guide.description,
+    ogType: "article" as const,
+    robots: DEFAULT_ROBOTS,
+    changefreq: "monthly",
+    priority: "0.85",
+    keywordIds: guideKeywordIds(guide.slug),
+    h1: guide.h1,
+    relatedPaths: ["/guides", "/jobs", ...guide.relatedPlaybookSlugs.map((slug) => `/blueprints/${slug}`)],
+    jsonLd: graph([
+      organizationNode(),
+      websiteNode(),
+      articleNode({
+        path,
+        headline: guide.h1,
+        description: guide.description,
+        datePublished: guide.lastChecked,
+      }),
+      breadcrumbNode([
+        { name: "Home", path: "/" },
+        { name: "Guides", path: "/guides" },
+        { name: guide.h1, path },
+      ]),
+      faqPageNode(guide.faqs),
+    ]),
+  };
+});
+
 export const CATALOG: CatalogEntry[] = [
   staticPage({
     path: "/",
@@ -380,9 +456,11 @@ export const CATALOG: CatalogEntry[] = [
   }),
   blueprintsHub,
   jobsHub,
+  guidesHub,
   blogIndex,
   ...playbookEntries,
   ...articleEntries,
+  ...guideEntries,
   ...INFO_PAGES.map((page) =>
     staticPage({
       path: page.path,

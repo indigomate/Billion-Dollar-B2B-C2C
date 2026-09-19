@@ -114,6 +114,7 @@ export function buildJobDigestText(opts: {
   seeker: DigestSeeker;
   origin?: string;
   unsubscribeUrl?: string;
+  educationText?: string | null;
 }): string {
   const origin = opts.origin || publicAppOrigin();
   const name = firstName(opts.seeker.fullName);
@@ -129,6 +130,10 @@ export function buildJobDigestText(opts: {
     const where = job.location || (job.remote ? "Remote" : "Location TBC");
     lines.push(`${job.title} — ${job.company || "Company"} (${where})${score}`);
     lines.push(jobDigestUrl(job.id, origin));
+    lines.push("");
+  }
+  if (opts.educationText) {
+    lines.push(opts.educationText);
     lines.push("");
   }
   const upgrade = digestUpgradeLine(opts.seeker, opts.jobs[0]);
@@ -155,6 +160,7 @@ export function buildJobDigestHtml(opts: {
   jobs: DigestJob[];
   seeker: DigestSeeker;
   origin?: string;
+  educationHtml?: string | null;
 }): string {
   const origin = opts.origin || publicAppOrigin();
   const name = firstName(opts.seeker.fullName);
@@ -188,9 +194,14 @@ export function buildJobDigestHtml(opts: {
     ? `<p style="margin:16px 0 0;padding:12px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;font-size:13px;line-height:1.55;color:#065f46;">${escapeHtml(digestInviteCopy(opts.seeker.inviteJoinUrl).split("\n")[0])} ${hidiDigestInviteAnchor(opts.seeker.inviteJoinUrl)}</p>`
     : "";
 
+  const educationBlock = opts.educationHtml
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0">${opts.educationHtml}</table>`
+    : "";
+
   return `<p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
 <p style="margin:0 0 16px;">Live roles on your <strong>${escapeHtml(corridor)}</strong> path${roleBit}. Open one, run the ${REPORT_TOKEN_COST}-token match report, then tailor a CV before you apply — that loop is how HIDI turns a listing into a paid placement kit.</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${cards}</table>
+${educationBlock}
 ${upgradeBlock}
 ${invite}
 <p style="margin:16px 0 0;font-size:12px;color:#64748b;">HIDI does not guarantee interviews, offers, or visas. Use the report to decide if the role is real for you.</p>`;
