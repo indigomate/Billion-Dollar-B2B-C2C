@@ -5,6 +5,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { isAdminEmail } from "../../../lib/admin";
 import { navigate } from "../../../App";
 import { HidiLogo } from "../../ui/HidiLogo";
+import { prefetchOnIntent } from "../../../lib/dashboard-prefetch";
 import { groupsForRole, type DashboardRole, type NavItem } from "./nav-config";
 
 export type { DashboardRole };
@@ -19,6 +20,7 @@ function NavRows({ items }: { items: NavItem[] }) {
             key={item.to}
             to={item.to}
             end={item.end}
+            {...prefetchOnIntent(item.to)}
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                 isActive

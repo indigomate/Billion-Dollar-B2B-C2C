@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
-import { Menu } from "lucide-react";
+import { Loader2, Menu } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { DashboardNav, DashboardRole } from "./DashboardNav";
 import { CorridorBar } from "./CorridorBar";
@@ -11,7 +10,8 @@ import { NotificationBell } from "./NotificationBell";
 import { useDesktopLayout } from "./use-desktop-layout";
 import { getApiUrl, hidiFetch } from "../../../lib/api-config";
 import { getBearerToken } from "../../../lib/auth-token";
-import { startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
+import { prefetchDashboardPath } from "../../../lib/dashboard-prefetch";
+import { fetchNotifications, fetchWallet, startPathwaySubscriptionCheckout, startProductCheckout } from "../../../lib/db-service";
 
 export function DashboardShell() {
   const { profile, isReady, refreshProfile } = useAuth();
@@ -116,7 +116,13 @@ export function DashboardShell() {
 
   useEffect(() => {
     setNavOpen(false);
+    prefetchDashboardPath(location.pathname);
   }, [location.pathname]);
+
+  useEffect(() => {
+    void fetchWallet().catch(() => undefined);
+    void fetchNotifications(20).catch(() => undefined);
+  }, []);
 
   return (
     <div className="hidi-app-shell bg-[var(--hidi-surface)] text-[var(--hidi-slate)] font-sans">
@@ -149,14 +155,18 @@ export function DashboardShell() {
               {purchaseNote}
             </div>
           ) : null}
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 lg:pb-8"
-          >
-            <Outlet context={{ role, profile }} />
-          </motion.div>
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-28 lg:pb-8">
+            <Suspense
+              fallback={
+                <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3 text-gray-500">
+                  <Loader2 className="w-6 h-6 animate-spin" />
+                  <p className="text-xs font-semibold uppercase tracking-wider">Loading workspace…</p>
+                </div>
+              }
+            >
+              <Outlet context={{ role, profile }} />
+            </Suspense>
+          </div>
         </main>
         {role === "seeker" ? <MobileDock moreOpen={navOpen} onMore={() => setNavOpen(true)} /> : null}
       </div>

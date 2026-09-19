@@ -27,3 +27,5 @@ export function AdminRoutes() {
     </Routes>
   );
 }
+
+export default AdminRoutes;

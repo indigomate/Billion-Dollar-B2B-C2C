@@ -2,11 +2,11 @@ name: Keep API warm + uptime check
 
 # Render free/starter instances spin down after ~15 min without traffic and
 # take 30–60 s to wake, which users see as a hung dashboard. Pinging the
-# readiness probe every 10 minutes keeps the instance hot and fails loudly
+# readiness probe every 5 minutes keeps the instance hot and fails loudly
 # (red workflow run) if the API or its database stops answering.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:

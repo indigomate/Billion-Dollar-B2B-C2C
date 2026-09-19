@@ -6,10 +6,11 @@ import {
   auth,
   onAuthStateChanged,
 } from "../lib/supabaseClient";
-import { getApiUrl, hidiFetch } from "../lib/api-config";
-import { getBearerToken } from "../lib/auth-token";
+import { getApiUrl, hidiFetch, invalidateApiCache } from "../lib/api-config";
+import { clearBearerTokenCache, getBearerToken } from "../lib/auth-token";
 import { AUTH_PENDING_MAX_MS, PROFILE_CACHE_KEY, readCachedProfile } from "../lib/auth-flow";
 import { readPathwayPrefs } from "../lib/referral";
+import { wakeApi } from "../lib/wake-api";
 
 export interface UserProfile {
   uid: string;
@@ -46,34 +47,42 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+let inflightProfile: Promise<UserProfile | null> | null = null;
+
 async function fetchProfileFromApi(userObj: any): Promise<UserProfile | null> {
-  const token = await getBearerToken();
-  if (!token) return null;
-  const res = await hidiFetch(getApiUrl("/api/account/me"), {
-    headers: { Authorization: `Bearer ${token}` },
+  if (inflightProfile) return inflightProfile;
+  inflightProfile = (async () => {
+    const token = await getBearerToken();
+    if (!token) return null;
+    const res = await hidiFetch(getApiUrl("/api/account/me"), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return {
+      uid: data.uid || userObj.uid,
+      email: data.email || userObj.email || "",
+      role: data.role || "seeker",
+      fullName: data.fullName || userObj.displayName || "HIDI User",
+      isFirstTimeOnboarding: Boolean(data.isFirstTimeOnboarding),
+      onboardingData: data.onboardingData,
+      unlocked_blueprints: data.unlocked_blueprints || [],
+      subscription_status: data.subscription_status || "free",
+      subscription_plan: data.subscription_plan || "free",
+      cancel_at_period_end: Boolean(data.cancel_at_period_end),
+      current_company: data.current_company,
+      profile_verified: data.profile_verified,
+      success_score: data.success_score,
+      consultation_rate_cents: data.consultation_rate_cents ?? null,
+      scheduling_url: data.scheduling_url ?? null,
+      accepting_bookings: data.accepting_bookings !== false,
+      stripe_connect_ready: Boolean(data.stripe_connect_ready),
+      job_digest_opt_out: Boolean(data.job_digest_opt_out),
+    };
+  })().finally(() => {
+    inflightProfile = null;
   });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return {
-    uid: data.uid || userObj.uid,
-    email: data.email || userObj.email || "",
-    role: data.role || "seeker",
-    fullName: data.fullName || userObj.displayName || "HIDI User",
-    isFirstTimeOnboarding: Boolean(data.isFirstTimeOnboarding),
-    onboardingData: data.onboardingData,
-    unlocked_blueprints: data.unlocked_blueprints || [],
-    subscription_status: data.subscription_status || "free",
-    subscription_plan: data.subscription_plan || "free",
-    cancel_at_period_end: Boolean(data.cancel_at_period_end),
-    current_company: data.current_company,
-    profile_verified: data.profile_verified,
-    success_score: data.success_score,
-    consultation_rate_cents: data.consultation_rate_cents ?? null,
-    scheduling_url: data.scheduling_url ?? null,
-    accepting_bookings: data.accepting_bookings !== false,
-    stripe_connect_ready: Boolean(data.stripe_connect_ready),
-    job_digest_opt_out: Boolean(data.job_digest_opt_out),
-  };
+  return inflightProfile;
 }
 
 async function patchProfileApi(updates: Record<string, unknown>): Promise<UserProfile | null> {
@@ -287,6 +296,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem("hidi_user_profile");
     localStorage.removeItem("hidi_user_tier");
     localStorage.removeItem("hidi_api_token");
+    invalidateApiCache();
+    clearBearerTokenCache();
 
     Object.keys(localStorage).forEach((key) => {
       if (key.startsWith("hidi_")) {
@@ -308,6 +319,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubscribeFn = () => {};
 
     const initializeAuth = async () => {
+      wakeApi();
       void isSupabaseConfigured;
       const unsubscribeFirebase = onAuthStateChanged(auth, async (fbUser) => {
         let activeUser: any = null;
@@ -332,8 +344,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Cached finished profiles can route immediately; otherwise wait for /api/account/me
           // so returning users are not sent to onboarding while the API is still loading.
           setIsReady(hydrated.isFirstTimeOnboarding === false);
-          await syncProfile(activeUser);
-          setIsReady(true);
+          if (hydrated.isFirstTimeOnboarding === false) {
+            // Dynamic so AuthProvider does not pull the dashboard graph into the entry chunk.
+            void import("../components/Dashboard/DashboardRoutes");
+          }
+          void syncProfile(activeUser).finally(() => setIsReady(true));
         } else {
           setProfile(null);
           setLoading(false);

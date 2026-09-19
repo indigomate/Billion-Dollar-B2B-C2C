@@ -2,7 +2,10 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { AuthProvider } from './hooks/useAuth.tsx';
+import { wakeApi } from './lib/wake-api';
 import './index.css';
+
+wakeApi();
 
 // Intercept and handle sandbox storage quota / IndexedDB browser restrictions & Firestore offline warnings gracefully
 if (typeof window !== 'undefined') {

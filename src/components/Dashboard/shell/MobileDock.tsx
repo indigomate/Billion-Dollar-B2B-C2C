@@ -1,6 +1,7 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
+import { prefetchOnIntent } from "../../../lib/dashboard-prefetch";
 import { SEEKER_DOCK } from "./nav-config";
 
 export function MobileDock({ onMore, moreOpen = false }: { onMore: () => void; moreOpen?: boolean }) {
@@ -17,6 +18,7 @@ export function MobileDock({ onMore, moreOpen = false }: { onMore: () => void; m
               <NavLink
                 to={item.to}
                 end={item.end}
+                {...prefetchOnIntent(item.to)}
                 className={({ isActive }) =>
                   `flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold min-h-14 ${
                     isActive ? "text-[var(--hidi-teal)]" : "text-gray-500"
