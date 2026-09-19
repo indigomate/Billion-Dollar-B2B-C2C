@@ -345,7 +345,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setLoading(false);
           // Cached finished profiles can route immediately; otherwise wait for /api/account/me
           // so returning users are not sent to onboarding while the API is still loading.
-          setIsReady(hydrated.isFirstTimeOnboarding === false);
+          // Once ready, do not flip back to false on token refresh — that unmounts
+          // /onboarding and looks like a full reload that dropped the corridor.
+          setIsReady((already) => already || hydrated.isFirstTimeOnboarding === false);
           if (hydrated.isFirstTimeOnboarding === false) {
             // Dynamic so AuthProvider does not pull the dashboard graph into the entry chunk.
             void import("../components/Dashboard/DashboardRoutes");

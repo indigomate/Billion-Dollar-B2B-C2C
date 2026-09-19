@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import { enforceRateLimit } from "../../lib/rateLimiter";
 import { getApiUrl } from "../../lib/api-config";
+import { clearBearerTokenCache } from "../../lib/auth-token";
 import { isAdminEmail } from "../../lib/admin";
 import { AuthLayout } from "./AuthLayout";
 import { publicSignupRole } from "../../config/launch";
@@ -77,13 +78,14 @@ export function AuthScreen() {
       uid: string;
       email: string | null;
       emailVerified?: boolean;
-      getIdToken: () => Promise<string>;
+      getIdToken: (forceRefresh?: boolean) => Promise<string>;
       metadata?: { creationTime?: string | null; lastSignInTime?: string | null };
     },
     isNewAccount: boolean
   ) => {
     localStorage.removeItem("hidi_api_token");
     localStorage.removeItem("hidi_mock_user");
+    clearBearerTokenCache();
 
     const picked = pickedRole(location.search);
 
@@ -100,7 +102,7 @@ export function AuthScreen() {
 
     if (!hint || hint.isFirstTimeOnboarding !== false) {
       try {
-        const token = await firebaseUser.getIdToken();
+        const token = await firebaseUser.getIdToken(true);
         const meRes = await withTimeout(
           fetch(getApiUrl("/api/account/me"), {
             headers: { Authorization: `Bearer ${token}` },

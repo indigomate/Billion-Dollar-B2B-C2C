@@ -249,6 +249,8 @@ export async function ensureSchemaPatches(): Promise<void> {
     `CREATE INDEX IF NOT EXISTS education_sends_seeker_sent_idx ON education_sends (seeker_id, sent_at)`,
     `CREATE INDEX IF NOT EXISTS education_change_events_guide_idx ON education_change_events (guide_id, detected_at)`,
     `CREATE INDEX IF NOT EXISTS profiles_education_due_idx ON profiles (account_type, is_first_time_onboarding, education_opt_out, last_education_at)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS onboarding_recovery_sent_at timestamptz`,
+    `CREATE INDEX IF NOT EXISTS profiles_onboarding_recovery_idx ON profiles (account_type, is_first_time_onboarding, onboarding_recovery_sent_at)`,
   ];
 
   for (const sql of statements) {

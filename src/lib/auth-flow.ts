@@ -116,6 +116,28 @@ export function mayCompleteOnboarding(opts: { emailVerified: boolean; isAdmin?: 
   return Boolean(opts.isAdmin || opts.emailVerified);
 }
 
+/**
+ * Completing onboarding requires a verified email. Corridor drafts still
+ * persist when that check fails — only the `isFirstTimeOnboarding: false`
+ * write is omitted.
+ */
+export function resolveOnboardingCompleteWrite(opts: {
+  requestedFirstTime: boolean | undefined;
+  emailVerified: boolean;
+  isAdmin?: boolean;
+}): { isFirstTimeOnboarding?: boolean; refuseComplete: boolean } {
+  if (opts.requestedFirstTime === undefined) {
+    return { refuseComplete: false };
+  }
+  if (opts.requestedFirstTime !== false) {
+    return { isFirstTimeOnboarding: opts.requestedFirstTime, refuseComplete: false };
+  }
+  if (mayCompleteOnboarding({ emailVerified: opts.emailVerified, isAdmin: opts.isAdmin })) {
+    return { isFirstTimeOnboarding: false, refuseComplete: false };
+  }
+  return { refuseComplete: true };
+}
+
 export function readCachedProfile(): ProfileHint {
   if (typeof localStorage === "undefined") return null;
   try {

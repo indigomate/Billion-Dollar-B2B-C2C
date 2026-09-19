@@ -55,6 +55,8 @@ export const profiles = pgTable(
     /** Corridor visa + job-procedure briefs. False = send. */
     educationOptOut: boolean('education_opt_out').notNull().default(false),
     lastEducationAt: timestamp('last_education_at', { withTimezone: true }),
+    /** One-shot apology after the verify-token onboarding save bug. */
+    onboardingRecoverySentAt: timestamp('onboarding_recovery_sent_at', { withTimezone: true }),
     /** Public invite code for corridor join links. */
     referralCode: text('referral_code'),
     /** Set once from a join ?ref= code. Credit fires on first paid Starter+. */
