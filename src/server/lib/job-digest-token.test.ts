@@ -5,7 +5,12 @@ import { signJobDigestUnsubscribeToken, verifyJobDigestUnsubscribeToken } from "
 describe("job digest unsubscribe token", () => {
   it("round-trips a seeker id", () => {
     const token = signJobDigestUnsubscribeToken("uid-ada");
-    assert.deepEqual(verifyJobDigestUnsubscribeToken(token), { uid: "uid-ada" });
+    assert.deepEqual(verifyJobDigestUnsubscribeToken(token), { uid: "uid-ada", purpose: "job_digest" });
+  });
+
+  it("round-trips an education opt-out", () => {
+    const token = signJobDigestUnsubscribeToken("uid-ada", undefined, "education");
+    assert.deepEqual(verifyJobDigestUnsubscribeToken(token), { uid: "uid-ada", purpose: "education" });
   });
 
   it("rejects a tampered token", () => {

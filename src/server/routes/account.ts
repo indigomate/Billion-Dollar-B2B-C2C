@@ -21,6 +21,7 @@ import {
 import { isAdminEmail } from "../../lib/admin";
 import { mayCompleteOnboarding } from "../../lib/auth-flow";
 import { setJobDigestOptOut } from "../lib/job-digest-campaign";
+import { setEducationOptOut } from "../lib/education-campaign";
 import { attachReferralCode, getReferralSummary } from "../lib/referral";
 
 const router = Router();
@@ -105,6 +106,7 @@ function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfi
     accepting_bookings: profile.acceptingBookings !== false,
     stripe_connect_ready: Boolean(profile.stripeConnectAccountId),
     job_digest_opt_out: Boolean(profile.jobDigestOptOut),
+    education_opt_out: Boolean(profile.educationOptOut),
   };
 }
 
@@ -198,6 +200,13 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       );
       await setJobDigestOptOut(uid, optOut);
       if (profile) profile.jobDigestOptOut = optOut;
+    }
+    if (cleaned.education_opt_out !== undefined || cleaned.educationOptOut !== undefined) {
+      const optOut = Boolean(
+        cleaned.education_opt_out !== undefined ? cleaned.education_opt_out : cleaned.educationOptOut
+      );
+      await setEducationOptOut(uid, optOut);
+      if (profile) profile.educationOptOut = optOut;
     }
     if (cleaned.accepting_bookings !== undefined) {
       await setAcceptingBookings(uid, Boolean(cleaned.accepting_bookings));

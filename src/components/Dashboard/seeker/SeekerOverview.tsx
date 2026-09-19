@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Bookmark,
-  Briefcase,
-  Compass,
-  FileText,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Bookmark, BookOpen, Briefcase, Compass, FileText, Users } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
@@ -34,6 +27,8 @@ import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { CountryFlag } from "../../ui/CountryFlag";
 import { DataState, EmptyState } from "../shell/ui";
+import { CORRIDOR_GUIDES } from "../../../data/corridor-education";
+import { matchCorridorGuide } from "../../../lib/corridor-education";
 
 export function SeekerOverview() {
   const { profile } = useAuth();
@@ -69,6 +64,12 @@ export function SeekerOverview() {
   const unlocked = profile?.unlocked_blueprints || [];
   const planId = resolveSeekerPlan(profile);
   const plan = SEEKER_PLANS[planId];
+  const corridorGuide = matchCorridorGuide(CORRIDOR_GUIDES, {
+    origin: corridor.origin,
+    destination: corridor.destination,
+    visaRoute: corridor.visaRoute,
+    track: corridor.trackId,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -257,6 +258,26 @@ export function SeekerOverview() {
             }
           />
         </div>
+
+        {corridorGuide ? (
+          <section className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800 inline-flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                Corridor brief
+              </p>
+              <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-1">{corridorGuide.h1}</p>
+              <p className="text-xs text-gray-600 mt-1 leading-relaxed max-w-xl">{corridorGuide.modules[0]?.teaser}</p>
+            </div>
+            <Link
+              to="/dashboard/learn?from=home"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold"
+            >
+              Open Learn
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </section>
+        ) : null}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">

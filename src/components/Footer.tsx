@@ -30,6 +30,12 @@ export function Footer() {
               Blueprints
             </a>
             <a
+              href="/guides"
+              className="self-start px-5 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white text-xs font-bold uppercase tracking-wider"
+            >
+              Guides
+            </a>
+            <a
               href="/blog"
               className="self-start px-5 py-2.5 rounded-xl border border-white/20 hover:border-white/40 text-white text-xs font-bold uppercase tracking-wider"
             >

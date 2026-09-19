@@ -30,6 +30,8 @@ const BlueprintPublicPage = lazyNamed(() => import("./components/seo/BlueprintPu
 const BlogIndex = lazyNamed(() => import("./components/seo/BlogIndex"), "BlogIndex");
 const BlogArticle = lazyNamed(() => import("./components/seo/BlogArticle"), "BlogArticle");
 const PublicJobsPage = lazyNamed(() => import("./components/seo/PublicJobsPage"), "PublicJobsPage");
+const GuidesIndex = lazyNamed(() => import("./components/seo/GuidesIndex"), "GuidesIndex");
+const GuidePublicPage = lazyNamed(() => import("./components/seo/GuidePublicPage"), "GuidePublicPage");
 const JoinCorridor = lazyNamed(() => import("./components/JoinCorridor"), "JoinCorridor");
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
@@ -237,6 +239,8 @@ export default function App() {
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogArticle />} />
         <Route path="/jobs" element={<PublicJobsPage />} />
+        <Route path="/guides" element={<GuidesIndex />} />
+        <Route path="/guides/:slug" element={<GuidePublicPage />} />
         <Route path="/join/:slug" element={<JoinCorridor />} />
         <Route path="/join" element={<JoinCorridor />} />
 

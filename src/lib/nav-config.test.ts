@@ -11,6 +11,7 @@ describe("mobileMoreGroups", () => {
     }
     assert.ok(leftover.includes("/dashboard"));
     assert.ok(leftover.includes("/dashboard/wallet"));
+    assert.ok(leftover.includes("/dashboard/learn"));
     assert.ok(leftover.includes("/admin/blueprints"));
   });
 });
@@ -23,5 +24,10 @@ describe("groupsForRole", () => {
     assert.ok(earnerPaths.includes("/dashboard/payouts"));
     assert.ok(legalPaths.includes("/dashboard/inquiries"));
     assert.ok(legalPaths.includes("/dashboard/compliance"));
+  });
+
+  it("puts Learn on the seeker Get help group", () => {
+    const seekerPaths = groupsForRole("seeker", false).flatMap((group) => group.items.map((item) => item.to));
+    assert.ok(seekerPaths.includes("/dashboard/learn"));
   });
 });

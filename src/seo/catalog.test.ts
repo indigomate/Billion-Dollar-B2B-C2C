@@ -36,6 +36,14 @@ describe("SEO catalog", () => {
     }
   });
 
+  it("indexes corridor visa guides", () => {
+    const hub = CATALOG.find((item) => item.path === "/guides");
+    const ng = CATALOG.find((item) => item.path === "/guides/nigeria-united-kingdom-healthcare");
+    assert.ok(hub);
+    assert.ok(ng);
+    assert.equal(resolveSeoForPath("/guides").robots.includes("noindex"), false);
+  });
+
   it("keeps login and dashboard out of the indexable catalog", () => {
     const blocked = CATALOG.filter(
       (entry) =>
@@ -63,6 +71,8 @@ describe("SEO catalog", () => {
     assert.match(xml, /hidijobs\.com\/blueprints</);
     assert.match(xml, /hidijobs\.com\/blog</);
     assert.match(xml, /hidijobs\.com\/jobs</);
+    assert.match(xml, /hidijobs\.com\/guides</);
+    assert.match(xml, /hidijobs\.com\/guides\/nigeria-united-kingdom-healthcare</);
   });
 });
 

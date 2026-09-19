@@ -52,6 +52,9 @@ export const profiles = pgTable(
     /** Corridor job emails every 3 days. False = send. */
     jobDigestOptOut: boolean('job_digest_opt_out').notNull().default(false),
     lastJobDigestAt: timestamp('last_job_digest_at', { withTimezone: true }),
+    /** Corridor visa + job-procedure briefs. False = send. */
+    educationOptOut: boolean('education_opt_out').notNull().default(false),
+    lastEducationAt: timestamp('last_education_at', { withTimezone: true }),
     /** Public invite code for corridor join links. */
     referralCode: text('referral_code'),
     /** Set once from a join ?ref= code. Credit fires on first paid Starter+. */
@@ -63,6 +66,7 @@ export const profiles = pgTable(
     index('profiles_stripe_customer_idx').on(t.stripeCustomerId),
     index('profiles_stripe_subscription_idx').on(t.stripeSubscriptionId),
     index('profiles_job_digest_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.jobDigestOptOut, t.lastJobDigestAt),
+    index('profiles_education_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.educationOptOut, t.lastEducationAt),
     uniqueIndex('profiles_referral_code_uidx').on(t.referralCode),
     index('profiles_referred_by_idx').on(t.referredByUserId),
   ]
@@ -332,6 +336,84 @@ export const jobDigestSends = pgTable(
     uniqueIndex('job_digest_sends_seeker_job_uidx').on(t.seekerId, t.jobId),
     index('job_digest_sends_seeker_sent_idx').on(t.seekerId, t.sentAt),
   ]
+);
+
+export const educationGuides = pgTable(
+  'education_guides',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    origin: text('origin').notNull(),
+    destination: text('destination').notNull(),
+    visaRoute: text('visa_route').notNull(),
+    track: text('track').notNull(),
+    title: text('title').notNull(),
+    h1: text('h1').notNull(),
+    description: text('description').notNull(),
+    lastChecked: text('last_checked').notNull(),
+    faqs: jsonb('faqs').notNull().default([]),
+    relatedPlaybookSlugs: jsonb('related_playbook_slugs').notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('education_guides_slug_uidx').on(t.slug),
+    index('education_guides_corridor_idx').on(t.origin, t.destination, t.track),
+  ]
+);
+
+export const educationModules = pgTable(
+  'education_modules',
+  {
+    id: text('id').primaryKey(),
+    guideId: text('guide_id')
+      .references(() => educationGuides.id, { onDelete: 'cascade' })
+      .notNull(),
+    series: text('series').notNull(),
+    kind: text('kind').notNull(),
+    step: integer('step').notNull(),
+    minPlan: text('min_plan').notNull(),
+    subject: text('subject').notNull(),
+    headline: text('headline').notNull(),
+    teaser: text('teaser').notNull(),
+    body: text('body').notNull(),
+    procedure: text('procedure').notNull().default(''),
+    ctaLabel: text('cta_label').notNull(),
+    ctaPath: text('cta_path').notNull(),
+    sources: jsonb('sources').notNull().default([]),
+  },
+  (t) => [index('education_modules_guide_step_idx').on(t.guideId, t.series, t.step)]
+);
+
+export const educationSends = pgTable(
+  'education_sends',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id, { onDelete: 'cascade' })
+      .notNull(),
+    moduleId: text('module_id').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('education_sends_seeker_module_uidx').on(t.seekerId, t.moduleId),
+    index('education_sends_seeker_sent_idx').on(t.seekerId, t.sentAt),
+  ]
+);
+
+export const educationChangeEvents = pgTable(
+  'education_change_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    guideId: text('guide_id')
+      .references(() => educationGuides.id, { onDelete: 'cascade' })
+      .notNull(),
+    headline: text('headline').notNull(),
+    body: text('body').notNull(),
+    sourceUrl: text('source_url'),
+    detectedAt: timestamp('detected_at', { withTimezone: true }).defaultNow(),
+    emailedAt: timestamp('emailed_at', { withTimezone: true }),
+  },
+  (t) => [index('education_change_events_guide_idx').on(t.guideId, t.detectedAt)]
 );
 
 export const payoutRequests = pgTable(

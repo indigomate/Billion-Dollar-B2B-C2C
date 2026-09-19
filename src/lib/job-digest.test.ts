@@ -88,6 +88,23 @@ describe("digest copy", () => {
     assert.match(invited, /join\/ng-gb-healthcare\?ref=ada12xyz/);
   });
 
+  it("appends a corridor brief block when the campaign supplies one", () => {
+    const text = buildJobDigestText({
+      jobs,
+      seeker,
+      origin: "https://hidijobs.com",
+      educationText: "Corridor brief · Nigeria → United Kingdom · Visa process\nYou need a licensed UK sponsor",
+    });
+    assert.match(text, /licensed UK sponsor/);
+    const html = buildJobDigestHtml({
+      jobs,
+      seeker,
+      origin: "https://hidijobs.com",
+      educationHtml: `<tr><td>You need a licensed UK sponsor</td></tr>`,
+    });
+    assert.match(html, /licensed UK sponsor/);
+  });
+
   it("asks Free seekers to start Starter, and paid seekers only when an apply no longer fits", () => {
     assert.equal(digestNeedsUpgrade({ planId: "free", spendableTokens: 40 }), true);
     assert.equal(digestNeedsUpgrade({ planId: "starter", spendableTokens: APPLY_TOKEN_COST }), false);

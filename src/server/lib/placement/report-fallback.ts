@@ -5,6 +5,8 @@ import { normalizeFitVerdict } from "../../../lib/placement/fit-verdict";
 import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict, type ParsedCv } from "../../../lib/placement/types";
 import type { jobOpportunities } from "../../../db/schema";
 import { scoreJobForSeeker, type SeekerJobProfile } from "../job-intelligence";
+import { CORRIDOR_GUIDES } from "../../../data/corridor-education";
+import { matchCorridorGuide, visaBulletsFromGuide } from "../../../lib/corridor-education";
 
 type JobRow = typeof jobOpportunities.$inferSelect;
 
@@ -84,8 +86,6 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sour
     ? Math.round((Date.now() - job.postedAt.getTime()) / (1000 * 60 * 60 * 24))
     : null;
   const remote = job.remoteFlag;
-  const destination = profile.destinationCountry || "your destination";
-  const visa = profile.visaRoute;
 
   const redFlags: string[] = [];
   if (postedDays != null && postedDays > 45) {
@@ -136,12 +136,15 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sour
     compensation: [
       "Compensation is not structured in HIDI's job row — extract any band from the listing text yourself before applying.",
     ],
-    visaAndSponsorship: [
-      visa
-        ? `Your profile lists ${visa}. Only mention it where it reduces employer risk.`
-        : "No visa route on your HIDI profile — add one before you spend apply tokens.",
-      `Confirm this employer hires toward ${destination}. HIDI cannot adjudicate sponsorship.`,
-    ],
+    visaAndSponsorship: visaBulletsFromGuide(
+      matchCorridorGuide(CORRIDOR_GUIDES, {
+        origin: profile.originCountry,
+        destination: profile.destinationCountry,
+        visaRoute: profile.visaRoute,
+        track: profile.industryTrack,
+      }),
+      profile.visaRoute
+    ),
     workSetup: [
       remote ? "Remote flag is on." : "Remote flag is off — expect location constraints.",
       job.location ? `Posted location: ${job.location}.` : "Location is unspecified.",

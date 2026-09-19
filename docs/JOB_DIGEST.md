@@ -4,7 +4,7 @@ HIDI emails onboarded seekers **at most once every 3 days** with live jobs match
 
 ## Cadence
 
-- GitHub Action `.github/workflows/job-digest.yml` POSTs `/api/internal/cron/job-digest` at **07:00 UTC** (one hour after job ingest).
+- GitHub Action `.github/workflows/job-digest.yml` POSTs `/api/internal/cron/job-digest` at **07:00 UTC** (one hour after job ingest). The same cron attaches a corridor visa/procedure teaser and may send a standalone welcome brief when there are no jobs — see `docs/CORRIDOR_EDUCATION.md`.
 - Each seeker is skipped if they were emailed in the last 72 hours, opted out, still in first-time onboarding, or have a stub `@hidijobs.local` address.
 - Already-sent job ids are stored in `job_digest_sends` so the same listing is not re-emailed.
 

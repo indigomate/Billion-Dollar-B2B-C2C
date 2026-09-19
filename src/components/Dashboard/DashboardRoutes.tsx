@@ -15,6 +15,7 @@ const SeekerWallet = lazyNamed(() => import("./seeker/SeekerWallet"), "SeekerWal
 const SeekerOpportunities = lazyNamed(() => import("./seeker/SeekerOpportunities"), "SeekerOpportunities");
 const SeekerJobTracker = lazyNamed(() => import("./seeker/SeekerJobTracker"), "SeekerJobTracker");
 const CvStudio = lazyNamed(() => import("./seeker/cv/CvStudio"), "CvStudio");
+const SeekerLearn = lazyNamed(() => import("./seeker/SeekerLearn"), "SeekerLearn");
 const EarnerOverview = lazyNamed(() => import("./earner/EarnerOverview"), "EarnerOverview");
 const EarnerBlueprints = lazyNamed(() => import("./earner/EarnerBlueprints"), "EarnerBlueprints");
 const EarnerQueue = lazyNamed(() => import("./earner/EarnerQueue"), "EarnerQueue");
@@ -82,6 +83,7 @@ export function DashboardRoutes() {
         <Route path="library/:blueprintId/:tab" element={<RoleGuard allow={["seeker"]}><BlueprintWorkspace /></RoleGuard>} />
         <Route path="wallet" element={<RoleGuard allow={["seeker"]}><SeekerWallet /></RoleGuard>} />
         <Route path="plan" element={<RoleGuard allow={["seeker"]}><SeekerWallet /></RoleGuard>} />
+        <Route path="learn" element={<RoleGuard allow={["seeker"]}><SeekerLearn /></RoleGuard>} />
 
         <Route path="blueprints" element={<RoleGuard allow={["earner"]}><EarnerBlueprints /></RoleGuard>} />
         <Route path="seekers" element={<RoleGuard allow={["earner"]}><EarnerSeekers /></RoleGuard>} />

@@ -22,6 +22,7 @@ export function Header() {
 
   const menuItems = user ? [
     { label: 'Blueprints', link: '/blueprints' },
+    { label: 'Guides', link: '/guides' },
     { label: 'Blog', link: '/blog' },
     { label: 'Jobs', link: '/jobs' },
     { label: 'How it Works', link: '#how-it-works' },
@@ -32,6 +33,7 @@ export function Header() {
     { label: 'Sign Out', link: 'sign_out' }
   ] : [
     { label: 'Blueprints', link: '/blueprints' },
+    { label: 'Guides', link: '/guides' },
     { label: 'Blog', link: '/blog' },
     { label: 'Jobs', link: '/jobs' },
     { label: 'How it Works', link: '#how-it-works' },
@@ -86,6 +88,17 @@ export function Header() {
               className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
             >
               Blueprints
+            </a>
+            <a
+              href="/guides"
+              id="nav-link-guides"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/guides");
+              }}
+              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
+            >
+              Guides
             </a>
             <a
               href="/blog"
