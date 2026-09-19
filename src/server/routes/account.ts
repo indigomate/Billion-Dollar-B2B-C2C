@@ -23,6 +23,7 @@ import { resolveOnboardingCompleteWrite } from "../../lib/auth-flow";
 import { setJobDigestOptOut } from "../lib/job-digest-campaign";
 import { setEducationOptOut } from "../lib/education-campaign";
 import { attachReferralCode, getReferralSummary } from "../lib/referral";
+import { sanitizeAccountDeleteError } from "../../lib/account-delete-error";
 
 const router = Router();
 
@@ -313,9 +314,10 @@ router.post("/delete", authenticateToken, async (req: AuthenticatedRequest, res:
     }
 
     res.json({ ok: true, deleted: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[ACCOUNT] delete failed:", err);
-    res.status(500).json({ error: err?.message || "Delete failed" });
+    const raw = err instanceof Error ? err.message : "";
+    res.status(500).json({ error: sanitizeAccountDeleteError(raw) });
   }
 });
 

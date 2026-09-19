@@ -141,6 +141,13 @@
       "when": 1754420000000,
       "tag": "0019_onboarding_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1754430000000,
+      "tag": "0020_account_delete_cascade",
+      "breakpoints": true
     }
   ]
 }

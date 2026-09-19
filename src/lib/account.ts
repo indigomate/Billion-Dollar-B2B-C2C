@@ -1,6 +1,7 @@
 import { getApiUrl, hidiFetch } from './api-config';
 import { requireBearerHeaders } from './auth-token';
 import { tokenPaywallFromBody } from './paywall';
+import { sanitizeAccountDeleteError } from './account-delete-error';
 
 export { TokenPaywallError } from './paywall';
 
@@ -143,5 +144,5 @@ export async function deleteAccount(confirmation: string): Promise<void> {
     body: JSON.stringify({ confirmation }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Delete failed');
+  if (!res.ok) throw new Error(sanitizeAccountDeleteError(data.error || 'Delete failed'));
 }
