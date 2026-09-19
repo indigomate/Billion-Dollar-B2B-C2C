@@ -3,6 +3,21 @@
  * Set VITE_API_URL when the API is a separate service (Phase 3 split).
  */
 
+import {
+  apiCacheKey,
+  clearInflight,
+  getInflight,
+  hasNoStore,
+  headerValue,
+  invalidateApiCache,
+  packedToResponse,
+  packResponse,
+  readApiCache,
+  requestUrl,
+  setInflight,
+  writeApiCache,
+} from "./api-cache";
+
 const envUrl = (import.meta as any).env?.VITE_API_URL as string | undefined;
 
 export const API_BASE_URL =
@@ -40,7 +55,7 @@ function retryDelayFor(res: Response): number {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function fetchWithTimeoutAndRetry(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
   const userSignal = init?.signal;
   if (userSignal?.aborted) {
@@ -51,7 +66,6 @@ export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): P
   const timer = setTimeout(() => ctrl.abort(), API_FETCH_TIMEOUT_MS);
   try {
     const first = await fetch(input, { ...init, signal: ctrl.signal });
-    // Only idempotent reads are retried; a POST that hit 503 may have run.
     if (!RETRYABLE_STATUS.has(first.status) || !isReadMethod(init) || ctrl.signal.aborted) {
       return first;
     }
@@ -66,4 +80,29 @@ export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): P
   } finally {
     clearTimeout(timer);
   }
+}
+
+export { invalidateApiCache };
+
+export async function hidiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const read = isReadMethod(init);
+  if (read && !hasNoStore(init)) {
+    const key = apiCacheKey(requestUrl(input), headerValue(init?.headers, "authorization"));
+    const cached = readApiCache(key);
+    if (cached) return packedToResponse(cached);
+    const pending = getInflight(key);
+    if (pending) return pending.then(packedToResponse);
+    const run = (async () => {
+      const res = await fetchWithTimeoutAndRetry(input, init);
+      const packed = await packResponse(res);
+      if (res.ok) writeApiCache(key, packed);
+      return packed;
+    })().finally(() => clearInflight(key));
+    setInflight(key, run);
+    return run.then(packedToResponse);
+  }
+
+  const res = await fetchWithTimeoutAndRetry(input, init);
+  if (res.ok && !read) invalidateApiCache();
+  return res;
 }

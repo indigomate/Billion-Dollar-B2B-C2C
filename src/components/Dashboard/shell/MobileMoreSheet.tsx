@@ -7,6 +7,7 @@ import { isAdminEmail } from "../../../lib/admin";
 import { CountryFlag } from "../../ui/CountryFlag";
 import { readCorridorFromOnboarding } from "../../../lib/corridor-profile";
 import { PlanChip } from "./PlanChip";
+import { prefetchOnIntent } from "../../../lib/dashboard-prefetch";
 import { mobileMoreGroups, type DashboardRole, type NavItem } from "./nav-config";
 
 function SheetRows({
@@ -26,6 +27,7 @@ function SheetRows({
             to={item.to}
             end={item.end}
             onClick={onNavigate}
+            {...prefetchOnIntent(item.to)}
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold ${
                 isActive
