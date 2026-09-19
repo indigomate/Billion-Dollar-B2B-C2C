@@ -39,6 +39,7 @@ export function htmlToPlainText(input: string | null | undefined): string {
   text = text.replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n");
   text = text.replace(/\n{3,}/g, "\n\n");
   text = text.replace(/[ \t]{2,}/g, " ");
+  text = text.replace(/ +([,.;:!?])/g, "$1");
   return text.trim();
 }
 

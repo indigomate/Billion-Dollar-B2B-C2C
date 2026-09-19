@@ -35,7 +35,7 @@ describe("htmlToPlainText", () => {
     );
     assert.equal(plain.includes("<"), false);
     assert.equal(plain.includes("style="), false);
-    assert.match(plain, /Camunda is the enterprise platform for agentic orchestration/);
+    assert.equal(plain, "Camunda is the enterprise platform for agentic orchestration, enabling organizations to coordi");
   });
 
   it("drops escaped iCIMS wrapper markup", () => {
