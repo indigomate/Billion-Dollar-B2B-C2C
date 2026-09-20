@@ -1,4 +1,5 @@
 import { queryClient } from "../../db";
+import { PROFILE_FK_ON_DELETE_CASCADE_SQL } from "./account-delete-plan";
 
 /**
  * Idempotent additive schema patches for production Neon.
@@ -6,17 +7,6 @@ import { queryClient } from "../../db";
  */
 export async function ensureSchemaPatches(): Promise<void> {
   const statements = [
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS corridor_id text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS origin_country text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS destination_country text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS visa_category text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS firm_name text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS bar_number text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS jurisdiction text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pending'`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invite_code text`,
-    `ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS invited_at timestamptz`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS waitlist_invite_code_uidx ON waitlist (invite_code) WHERE invite_code IS NOT NULL`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS stripe_connect_account_id text`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS consultation_rate_cents integer`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS scheduling_url text`,
@@ -161,10 +151,110 @@ export async function ensureSchemaPatches(): Promise<void> {
     `ALTER TABLE intake_blueprints ALTER COLUMN status SET DEFAULT 'pending'`,
     `ALTER TABLE intake_blueprints ADD COLUMN IF NOT EXISTS view_count integer NOT NULL DEFAULT 0`,
     `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS accepting_bookings boolean NOT NULL DEFAULT true`,
+    // CV tool: master CV document, upload metadata, health score, version
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS document jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_name text`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_type text`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS file_size integer`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS health jsonb DEFAULT '{}'::jsonb`,
+    `ALTER TABLE seeker_cv_vault ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`,
     `CREATE INDEX IF NOT EXISTS notifications_user_unread_idx ON notifications (user_id, read, created_at)`,
     `ALTER TABLE job_opportunities ADD COLUMN IF NOT EXISTS occupation_family text`,
     `CREATE INDEX IF NOT EXISTS job_opportunities_family_idx ON job_opportunities (occupation_family)`,
     `ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_letter text`,
+    `CREATE INDEX IF NOT EXISTS sales_earner_id_idx ON sales (earner_id)`,
+    `CREATE INDEX IF NOT EXISTS wallet_ledger_seeker_ref_idx ON wallet_ledger (seeker_id, reference_type, reference_id)`,
+    `CREATE INDEX IF NOT EXISTS profiles_stripe_customer_idx ON profiles (stripe_customer_id)`,
+    `CREATE INDEX IF NOT EXISTS profiles_stripe_subscription_idx ON profiles (stripe_subscription_id)`,
+    `CREATE INDEX IF NOT EXISTS blueprints_status_created_idx ON intake_blueprints (status, created_at)`,
+    `CREATE INDEX IF NOT EXISTS job_opportunities_posted_created_idx ON job_opportunities (posted_at, created_at)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS job_digest_opt_out boolean NOT NULL DEFAULT false`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS last_job_digest_at timestamptz`,
+    `CREATE TABLE IF NOT EXISTS job_digest_sends (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seeker_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      job_id uuid NOT NULL REFERENCES job_opportunities(id) ON DELETE CASCADE,
+      sent_at timestamptz DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS job_digest_sends_seeker_job_uidx ON job_digest_sends (seeker_id, job_id)`,
+    `CREATE INDEX IF NOT EXISTS job_digest_sends_seeker_sent_idx ON job_digest_sends (seeker_id, sent_at)`,
+    `CREATE INDEX IF NOT EXISTS profiles_job_digest_due_idx ON profiles (account_type, is_first_time_onboarding, job_digest_opt_out, last_job_digest_at)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS referral_code text`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS referred_by_user_id text`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS profiles_referral_code_uidx ON profiles (referral_code)`,
+    `CREATE INDEX IF NOT EXISTS profiles_referred_by_idx ON profiles (referred_by_user_id)`,
+    `CREATE TABLE IF NOT EXISTS seeker_referrals (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      referrer_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      referee_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      plan_id text NOT NULL,
+      referrer_credited boolean NOT NULL DEFAULT false,
+      referee_credited boolean NOT NULL DEFAULT true,
+      credited_at timestamptz DEFAULT now(),
+      created_at timestamptz DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS seeker_referrals_referee_uidx ON seeker_referrals (referee_id)`,
+    `CREATE INDEX IF NOT EXISTS seeker_referrals_referrer_credited_idx ON seeker_referrals (referrer_id, referrer_credited, credited_at)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS education_opt_out boolean NOT NULL DEFAULT false`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS last_education_at timestamptz`,
+    `CREATE TABLE IF NOT EXISTS education_guides (
+      id text PRIMARY KEY,
+      slug text NOT NULL,
+      origin text NOT NULL,
+      destination text NOT NULL,
+      visa_route text NOT NULL,
+      track text NOT NULL,
+      title text NOT NULL,
+      h1 text NOT NULL,
+      description text NOT NULL,
+      last_checked text NOT NULL,
+      faqs jsonb NOT NULL DEFAULT '[]'::jsonb,
+      related_playbook_slugs jsonb NOT NULL DEFAULT '[]'::jsonb,
+      updated_at timestamptz DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS education_modules (
+      id text PRIMARY KEY,
+      guide_id text NOT NULL REFERENCES education_guides(id) ON DELETE CASCADE,
+      series text NOT NULL,
+      kind text NOT NULL,
+      step integer NOT NULL,
+      min_plan text NOT NULL,
+      subject text NOT NULL,
+      headline text NOT NULL,
+      teaser text NOT NULL,
+      body text NOT NULL,
+      procedure text NOT NULL DEFAULT '',
+      cta_label text NOT NULL,
+      cta_path text NOT NULL,
+      sources jsonb NOT NULL DEFAULT '[]'::jsonb
+    )`,
+    `CREATE TABLE IF NOT EXISTS education_sends (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      seeker_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      module_id text NOT NULL,
+      sent_at timestamptz DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS education_change_events (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      guide_id text NOT NULL REFERENCES education_guides(id) ON DELETE CASCADE,
+      headline text NOT NULL,
+      body text NOT NULL,
+      source_url text,
+      detected_at timestamptz DEFAULT now(),
+      emailed_at timestamptz
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS education_guides_slug_uidx ON education_guides (slug)`,
+    `CREATE INDEX IF NOT EXISTS education_guides_corridor_idx ON education_guides (origin, destination, track)`,
+    `CREATE INDEX IF NOT EXISTS education_modules_guide_step_idx ON education_modules (guide_id, series, step)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS education_sends_seeker_module_uidx ON education_sends (seeker_id, module_id)`,
+    `CREATE INDEX IF NOT EXISTS education_sends_seeker_sent_idx ON education_sends (seeker_id, sent_at)`,
+    `CREATE INDEX IF NOT EXISTS education_change_events_guide_idx ON education_change_events (guide_id, detected_at)`,
+    `CREATE INDEX IF NOT EXISTS profiles_education_due_idx ON profiles (account_type, is_first_time_onboarding, education_opt_out, last_education_at)`,
+    `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS onboarding_recovery_sent_at timestamptz`,
+    `CREATE INDEX IF NOT EXISTS profiles_onboarding_recovery_idx ON profiles (account_type, is_first_time_onboarding, onboarding_recovery_sent_at)`,
+    // Account delete: existing FKs were created without ON DELETE CASCADE, so
+    // DELETE FROM profiles 500s when notifications/usage/jobs/etc. still point at the uid.
+    PROFILE_FK_ON_DELETE_CASCADE_SQL,
   ];
 
   for (const sql of statements) {
@@ -175,5 +265,5 @@ export async function ensureSchemaPatches(): Promise<void> {
       throw err;
     }
   }
-  console.log("[SCHEMA] waitlist/profile patches applied (idempotent)");
+  console.log("[SCHEMA] profile/marketplace patches applied (idempotent)");
 }

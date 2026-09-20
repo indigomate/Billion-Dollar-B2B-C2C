@@ -9,7 +9,12 @@ import {
   onAuthStateChanged as fbOnAuthStateChanged,
   createUserWithEmailAndPassword as fbCreateUserWithEmailAndPassword,
   signInWithEmailAndPassword as fbSignInWithEmailAndPassword,
-  sendPasswordResetEmail as fbSendPasswordResetEmail
+  sendPasswordResetEmail as fbSendPasswordResetEmail,
+  sendEmailVerification as fbSendEmailVerification,
+  applyActionCode as fbApplyActionCode,
+  checkActionCode as fbCheckActionCode,
+  confirmPasswordReset as fbConfirmPasswordReset,
+  verifyPasswordResetCode as fbVerifyPasswordResetCode
 } from 'firebase/auth';
 import { 
   getFirestore, 
@@ -79,7 +84,12 @@ export {
   fbOnAuthStateChanged as onAuthStateChanged,
   fbCreateUserWithEmailAndPassword as createUserWithEmailAndPassword,
   fbSignInWithEmailAndPassword as signInWithEmailAndPassword,
-  fbSendPasswordResetEmail as sendPasswordResetEmail
+  fbSendPasswordResetEmail as sendPasswordResetEmail,
+  fbSendEmailVerification as sendEmailVerification,
+  fbApplyActionCode as applyActionCode,
+  fbCheckActionCode as checkActionCode,
+  fbConfirmPasswordReset as confirmPasswordReset,
+  fbVerifyPasswordResetCode as verifyPasswordResetCode
 };
 
 // Re-create the User interface to match existing code expectations
@@ -92,8 +102,6 @@ export interface User {
   tenantId: string | null;
   providerData: any[];
 }
-
-export const googleProvider = new fbGoogleAuthProvider();
 
 // Custom types/enums for compatibility
 export enum OperationType {
@@ -138,7 +146,7 @@ export function mapSupabaseUser(user: any) {
     uid: user.uid || user.id,
     email: user.email || null,
     displayName: user.displayName || user.user_metadata?.full_name || null,
-    emailVerified: true,
+    emailVerified: Boolean(user.emailVerified),
     isAnonymous: false,
     tenantId: null,
     providerData: []

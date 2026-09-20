@@ -22,6 +22,16 @@ export interface AuthenticatedRequest extends Request {
 
 let googlePublicKeys: Record<string, string> = {};
 let keysExpiry = 0;
+let cachedFirebaseProjectId: string | undefined;
+
+function readFirebaseProjectId(): string | null {
+  if (cachedFirebaseProjectId) return cachedFirebaseProjectId;
+  const firebaseConfigPath = path.resolve(process.cwd(), "firebase-applet-config.json");
+  if (!fs.existsSync(firebaseConfigPath)) return null;
+  const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, "utf8")) as { projectId?: string };
+  cachedFirebaseProjectId = String(firebaseConfig.projectId || "");
+  return cachedFirebaseProjectId || null;
+}
 
 async function fetchGooglePublicKeys(): Promise<Record<string, string>> {
   const now = Date.now();
@@ -61,14 +71,11 @@ export async function verifyFirebaseIdToken(token: string): Promise<DecodedToken
       return null;
     }
 
-    const firebaseConfigPath = path.resolve(process.cwd(), "firebase-applet-config.json");
-    if (!fs.existsSync(firebaseConfigPath)) {
+    const projectId = readFirebaseProjectId();
+    if (!projectId) {
       console.warn("[AUTH] firebase-applet-config.json not found");
       return null;
     }
-
-    const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, "utf8"));
-    const projectId = firebaseConfig.projectId;
 
     if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
       console.warn("[AUTH] Invalid issuer:", payload.iss);

@@ -67,8 +67,8 @@ describe("catalog quotes", () => {
     assert.equal(formatUsdFromCents(quote.chargeCents), "$101.15");
   });
 
-  it("includes monthly token grants so Free can complete one job loop", () => {
-    assert.equal(SEEKER_PLANS.free.includedTokens, 150);
+  it("includes monthly token grants so Free is a taste and Starter is the hunt", () => {
+    assert.equal(SEEKER_PLANS.free.includedTokens, 40);
     assert.equal(SEEKER_PLANS.starter.includedTokens, 500);
     assert.equal(SEEKER_PLANS.pro.includedTokens, 1200);
     assert.equal(SEEKER_PLANS.premium.includedTokens, 3000);

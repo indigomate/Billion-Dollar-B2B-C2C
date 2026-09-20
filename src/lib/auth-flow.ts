@@ -2,7 +2,14 @@ export type AuthMode = "login" | "register";
 
 export type PostAuthDestination =
   | { to: "/dashboard"; role: string }
-  | { to: "/onboarding"; role?: string };
+  | { to: "/onboarding"; role?: string }
+  | { to: "/confirm-email" };
+
+export const CONFIRM_EMAIL_PATH = "/confirm-email";
+
+export function confirmEmailContinueUrl(origin: string): string {
+  return `${origin.replace(/\/$/, "")}${CONFIRM_EMAIL_PATH}`;
+}
 
 export function prefersRedirectAuth(): boolean {
   if (typeof window === "undefined") return false;
@@ -25,17 +32,17 @@ export function friendlyAuthError(err: unknown): string {
       return "Password must be at least 6 characters.";
     case "auth/too-many-requests":
       return "Too many attempts. Wait a minute and try again.";
+    case "auth/expired-action-code":
+    case "auth/invalid-action-code":
+      return "This HIDI link has expired or was already used. Request a new email from sign-in.";
+    case "auth/operation-not-allowed":
+      return "This sign-in method is not available. Use your email and password.";
     case "auth/popup-closed-by-user":
     case "auth/cancelled-popup-request":
-      return "Google sign-in was cancelled.";
     case "auth/popup-blocked":
-      return "Your browser blocked the Google window. Try again, or use Continue with Google on this page.";
-    case "auth/operation-not-allowed":
-      return "This sign-in method is disabled. Contact support.";
     case "auth/unauthorized-domain":
-      return "This domain is not authorized for Google sign-in.";
     case "auth/account-exists-with-different-credential":
-      return "An account already exists with this email. Sign in with email and password, then link Google.";
+      return "This sign-in method is not available. Use your email and password.";
     default: {
       const message =
         err instanceof Error ? err.message : typeof err === "object" && err && "message" in err
@@ -79,6 +86,58 @@ export function destinationForUid(uid: string, profile: ProfileHint): PostAuthDe
   return destinationAfterProfile(profile);
 }
 
+export function isEmailVerified(user: { emailVerified?: boolean } | null | undefined): boolean {
+  return Boolean(user?.emailVerified);
+}
+
+/**
+ * New accounts must confirm email before onboarding. People who already finished
+ * setup stay in the product even if Firebase still has them unverified.
+ */
+export function needsEmailConfirmation(
+  user: { emailVerified?: boolean } | null | undefined,
+  profile: { isFirstTimeOnboarding?: boolean } | null | undefined
+): boolean {
+  if (!user) return false;
+  if (isEmailVerified(user)) return false;
+  if (profile && profile.isFirstTimeOnboarding === false) return false;
+  return true;
+}
+
+export function destinationAfterAuth(
+  user: { uid: string; emailVerified?: boolean },
+  profile: ProfileHint
+): PostAuthDestination {
+  if (needsEmailConfirmation(user, profile)) return { to: "/confirm-email" };
+  return destinationForUid(user.uid, profile);
+}
+
+export function mayCompleteOnboarding(opts: { emailVerified: boolean; isAdmin?: boolean }): boolean {
+  return Boolean(opts.isAdmin || opts.emailVerified);
+}
+
+/**
+ * Completing onboarding requires a verified email. Corridor drafts still
+ * persist when that check fails — only the `isFirstTimeOnboarding: false`
+ * write is omitted.
+ */
+export function resolveOnboardingCompleteWrite(opts: {
+  requestedFirstTime: boolean | undefined;
+  emailVerified: boolean;
+  isAdmin?: boolean;
+}): { isFirstTimeOnboarding?: boolean; refuseComplete: boolean } {
+  if (opts.requestedFirstTime === undefined) {
+    return { refuseComplete: false };
+  }
+  if (opts.requestedFirstTime !== false) {
+    return { isFirstTimeOnboarding: opts.requestedFirstTime, refuseComplete: false };
+  }
+  if (mayCompleteOnboarding({ emailVerified: opts.emailVerified, isAdmin: opts.isAdmin })) {
+    return { isFirstTimeOnboarding: false, refuseComplete: false };
+  }
+  return { refuseComplete: true };
+}
+
 export function readCachedProfile(): ProfileHint {
   if (typeof localStorage === "undefined") return null;
   try {
@@ -118,14 +177,24 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | nul
 
 export function postAuthPath(dest: PostAuthDestination, extra?: URLSearchParams): string {
   const params = extra ? new URLSearchParams(extra) : new URLSearchParams();
-  if (dest.to === "/dashboard") {
-    if (dest.role) params.set("role", dest.role);
-    const q = params.toString();
-    return q ? `/dashboard?${q}` : "/dashboard";
+  switch (dest.to) {
+    case "/dashboard": {
+      if (dest.role) params.set("role", dest.role);
+      const q = params.toString();
+      return q ? `/dashboard?${q}` : "/dashboard";
+    }
+    case "/onboarding": {
+      if (dest.role) params.set("role", dest.role);
+      const q = params.toString();
+      return q ? `/onboarding?${q}` : "/onboarding";
+    }
+    case "/confirm-email": {
+      const q = params.toString();
+      return q ? `/confirm-email?${q}` : "/confirm-email";
+    }
+    default: {
+      const _never: never = dest;
+      return _never;
+    }
   }
-  if (dest.role) params.set("role", dest.role);
-  const q = params.toString();
-  return q ? `/onboarding?${q}` : "/onboarding";
 }
-
-/** Keep a typed user shape so UI code does not import Firebase in every screen. */

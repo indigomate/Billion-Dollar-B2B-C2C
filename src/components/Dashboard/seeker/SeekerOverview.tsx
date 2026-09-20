@@ -1,12 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Bookmark,
-  Briefcase,
-  Compass,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Bookmark, BookOpen, Briefcase, Compass, FileText, Users } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import {
   Engagement,
@@ -14,8 +8,12 @@ import {
   fetchBlueprintMatches,
   fetchEngagementsByRole,
   fetchSpendingSummary,
+  fetchWallet,
 } from "../../../lib/db-service";
 import { fetchLiveJobs, type LiveJob } from "../../../lib/account";
+import { fetchMasterCv } from "../../../lib/cv/api";
+import { healthBandLabel } from "../../../lib/cv/health";
+import type { MasterCv } from "../../../lib/cv/types";
 import {
   asPipelineStage,
   firstName,
@@ -29,6 +27,8 @@ import { SEEKER_PLANS, formatMonthlyPrice } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { CountryFlag } from "../../ui/CountryFlag";
 import { DataState, EmptyState } from "../shell/ui";
+import { CORRIDOR_GUIDES } from "../../../data/corridor-education";
+import { matchCorridorGuide } from "../../../lib/corridor-education";
 
 export function SeekerOverview() {
   const { profile } = useAuth();
@@ -57,17 +57,25 @@ export function SeekerOverview() {
   >([]);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [jobs, setJobs] = useState<LiveJob[]>([]);
+  const [masterCv, setMasterCv] = useState<MasterCv | null>(null);
+  const [spendableTokens, setSpendableTokens] = useState<number | null>(null);
 
   const corridor = readCorridorFromOnboarding(profile?.onboardingData);
   const unlocked = profile?.unlocked_blueprints || [];
   const planId = resolveSeekerPlan(profile);
   const plan = SEEKER_PLANS[planId];
+  const corridorGuide = matchCorridorGuide(CORRIDOR_GUIDES, {
+    origin: corridor.origin,
+    destination: corridor.destination,
+    visaRoute: corridor.visaRoute,
+    track: corridor.trackId,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [spending, matchRes, engs, jobRes] = await Promise.all([
+      const [spending, matchRes, engs, jobRes, cvRes, wallet] = await Promise.all([
         fetchSpendingSummary(),
         fetchBlueprintMatches(4),
         profile?.uid ? fetchEngagementsByRole(profile.uid, "seeker") : Promise.resolve([]),
@@ -75,17 +83,21 @@ export function SeekerOverview() {
           location: corridor.destination || undefined,
           limit: 6,
         }).catch(() => ({ jobs: [] as LiveJob[] })),
+        fetchMasterCv().catch(() => ({ master: null as MasterCv | null, versionsCount: 0 })),
+        fetchWallet().catch(() => null),
       ]);
       setSummary(spending);
       setMatches(matchRes.matches || []);
       setEngagements(engs);
       setJobs(jobRes.jobs || []);
+      setMasterCv(cvRes.master);
+      setSpendableTokens(wallet ? Number(wallet.spendable ?? wallet.remaining_included ?? 0) : null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load your corridor");
     } finally {
       setLoading(false);
     }
-  }, [profile?.uid, corridor.destination]);
+  }, [profile?.uid, corridor.origin, corridor.destination, corridor.track]);
 
   useEffect(() => {
     load();
@@ -103,6 +115,8 @@ export function SeekerOverview() {
         savedCount: summary.saved_count,
         jobCount: jobs.length,
         workspaceBlueprintId: unlocked[0] || latestEngagement?.blueprint_id || matches[0]?.blueprint_id,
+        spendableTokens,
+        planId,
       }),
     [
       corridor,
@@ -114,6 +128,8 @@ export function SeekerOverview() {
       latestEngagement,
       jobs.length,
       matches,
+      spendableTokens,
+      planId,
     ]
   );
 
@@ -194,7 +210,20 @@ export function SeekerOverview() {
           })}
         </ol>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <LaneCard
+            to="/dashboard/cv"
+            icon={FileText}
+            label="CV"
+            value={masterCv?.health ? `${masterCv.health.score}` : masterCv ? "v" + masterCv.version : "—"}
+            hint={
+              masterCv?.health
+                ? `${healthBandLabel(masterCv.health.band)} · ${masterCv.health.priorities[0]?.label || "every check passes"}`
+                : masterCv
+                  ? "Save once to get your health score"
+                  : "Upload your CV — job matches and tailored versions build on it"
+            }
+          />
           <LaneCard
             to="/dashboard/opportunities"
             icon={Briefcase}
@@ -230,6 +259,26 @@ export function SeekerOverview() {
           />
         </div>
 
+        {corridorGuide ? (
+          <section className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800 inline-flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                Corridor brief
+              </p>
+              <p className="text-sm font-semibold text-[var(--hidi-slate)] mt-1">{corridorGuide.h1}</p>
+              <p className="text-xs text-gray-600 mt-1 leading-relaxed max-w-xl">{corridorGuide.modules[0]?.teaser}</p>
+            </div>
+            <Link
+              to="/dashboard/learn?from=home"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--hidi-slate)] text-white text-sm font-semibold"
+            >
+              Open Learn
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </section>
+        ) : null}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <section className="bg-white border border-[var(--hidi-border)] rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
@@ -241,7 +290,7 @@ export function SeekerOverview() {
             {jobs.length === 0 ? (
               <EmptyState
                 title="No live jobs yet"
-                description="The daily job sync may still be warming up. Blueprints still work while you wait."
+                description="HIDI shows this industry’s on-site jobs in your destination, plus remote jobs that do not require you to already live there. Search the board to pull live Arbeitnow and Remotive listings."
                 action={
                   <Link
                     to="/dashboard/marketplace"

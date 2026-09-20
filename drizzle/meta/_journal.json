@@ -99,6 +99,55 @@
       "when": 1754360000000,
       "tag": "0013_job_occupation_family",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1754370000000,
+      "tag": "0014_cv_tool",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1754380000000,
+      "tag": "0015_scale_hot_path_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1754390000000,
+      "tag": "0016_job_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1754400000000,
+      "tag": "0017_referral",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1754410000000,
+      "tag": "0018_corridor_education",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1754420000000,
+      "tag": "0019_onboarding_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1754430000000,
+      "tag": "0020_account_delete_cascade",
+      "breakpoints": true
     }
   ]
 }

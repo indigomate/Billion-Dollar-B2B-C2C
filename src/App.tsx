@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { 
   BrowserRouter, 
   Routes, 
@@ -9,31 +9,30 @@ import {
 } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Loader2 } from "lucide-react";
-import { Header } from "./components/Header";
-import { Hero } from "./components/Hero";
-import { PartnerLogos } from "./components/PartnerLogos";
-import { InteractiveSandbox } from "./components/InteractiveSandbox";
-import { LegalPartnersSection } from "./components/LegalPartnersSection";
-import { Features } from "./components/Features";
-import { Stats } from "./components/Stats";
-import { Pricing } from "./components/Pricing";
-import { Footer } from "./components/Footer";
-import { DashboardRoutes } from "./components/Dashboard/DashboardRoutes";
-import { Onboarding } from "./components/Onboarding/Onboarding";
-import { ForLawyers } from "./components/ForLawyers";
-import { InfoPage } from "./components/InfoPage";
-import { AdminRoutes } from "./components/Dashboard/admin/AdminRoutes";
-import { SmoothScroll } from "./components/ui/SmoothScroll";
-import { SeoManager } from "./components/SeoManager";
-import { BlueprintsHub } from "./components/seo/BlueprintsHub";
-import { BlueprintPublicPage } from "./components/seo/BlueprintPublicPage";
-import { BlogIndex } from "./components/seo/BlogIndex";
-import { BlogArticle } from "./components/seo/BlogArticle";
-import { PublicJobsPage } from "./components/seo/PublicJobsPage";
 import { AuthScreen } from "./components/Auth/AuthScreen";
-
+import { AuthActionScreen } from "./components/Auth/AuthActionScreen";
+import { ConfirmEmailScreen } from "./components/Auth/ConfirmEmailScreen";
+import { SeoManager } from "./components/SeoManager";
 import { useAuth } from "./hooks/useAuth";
 import { isAdminEmail } from "./lib/admin";
+import { isPublicSignupRole } from "./config/launch";
+import { needsEmailConfirmation } from "./lib/auth-flow";
+import { lazyNamed } from "./lib/lazy-page";
+
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const DashboardRoutes = lazy(() => import("./components/Dashboard/DashboardRoutes"));
+const AdminRoutes = lazy(() => import("./components/Dashboard/admin/AdminRoutes"));
+const Onboarding = lazyNamed(() => import("./components/Onboarding/Onboarding"), "Onboarding");
+const ForLawyers = lazyNamed(() => import("./components/ForLawyers"), "ForLawyers");
+const InfoPage = lazyNamed(() => import("./components/InfoPage"), "InfoPage");
+const BlueprintsHub = lazyNamed(() => import("./components/seo/BlueprintsHub"), "BlueprintsHub");
+const BlueprintPublicPage = lazyNamed(() => import("./components/seo/BlueprintPublicPage"), "BlueprintPublicPage");
+const BlogIndex = lazyNamed(() => import("./components/seo/BlogIndex"), "BlogIndex");
+const BlogArticle = lazyNamed(() => import("./components/seo/BlogArticle"), "BlogArticle");
+const PublicJobsPage = lazyNamed(() => import("./components/seo/PublicJobsPage"), "PublicJobsPage");
+const GuidesIndex = lazyNamed(() => import("./components/seo/GuidesIndex"), "GuidesIndex");
+const GuidePublicPage = lazyNamed(() => import("./components/seo/GuidePublicPage"), "GuidePublicPage");
+const JoinCorridor = lazyNamed(() => import("./components/JoinCorridor"), "JoinCorridor");
 
 // Global navigation reference bridge so `import { navigate } from 'App'` works seamlessly everywhere
 let globalNavigate: ((url: string) => void) | null = null;
@@ -83,56 +82,12 @@ function ScrollToTopAndSection() {
   return null;
 }
 
-// Landing & Auth modal view wrapper
-function LandingPage() {
-  const { user, profile, isReady } = useAuth();
-  const location = useLocation();
-  const path = location.pathname.replace(/\/$/, "");
-
-  if (isReady && user && (path === "" || path === "/")) {
-    const destination = profile && profile.isFirstTimeOnboarding === false ? "/dashboard" : "/onboarding";
-    return <Navigate to={destination} replace />;
-  }
-
-  const searchParams = new URLSearchParams(location.search);
-  if (typeof window !== "undefined") {
-    const origin = searchParams.get("origin");
-    const destination = searchParams.get("destination");
-    const track = searchParams.get("track");
-    if (origin || destination || track) {
-      try {
-        const existing = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
-        sessionStorage.setItem(
-          "hidi_pathway_prefs",
-          JSON.stringify({
-            ...existing,
-            ...(origin ? { origin } : {}),
-            ...(destination ? { destination } : {}),
-            ...(track ? { track } : {}),
-          })
-        );
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-
+function RouteFallback() {
   return (
-    <SmoothScroll>
-      <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans selection:bg-[#1ABC9C]/20 selection:text-[#0F2934] text-[#0F2934]">
-        <Header />
-        <main className="flex-1 flex flex-col pt-16">
-          <Hero />
-          <PartnerLogos />
-          <InteractiveSandbox />
-          <LegalPartnersSection />
-          <Features />
-          <Stats />
-          <Pricing />
-        </main>
-        <Footer />
-      </div>
-    </SmoothScroll>
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F8F9FA] text-gray-500">
+      <Loader2 className="w-7 h-7 animate-spin" />
+      <p className="text-xs font-semibold uppercase tracking-wider">Loading…</p>
+    </div>
   );
 }
 
@@ -151,6 +106,10 @@ function ProtectedDashboardGuard({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (needsEmailConfirmation(user, profile)) {
+    return <Navigate to="/confirm-email" replace />;
   }
 
   if (profile && profile.isFirstTimeOnboarding !== false) {
@@ -175,6 +134,10 @@ function ProtectedOnboardingGuard({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (needsEmailConfirmation(user, profile)) {
+    return <Navigate to="/confirm-email" replace />;
   }
 
   if (profile && profile.isFirstTimeOnboarding === false) {
@@ -204,14 +167,14 @@ function ProtectedAdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** /waitlist?role=earner → /signup?role=earner (sign-up is open; the waitlist no longer exists). */
+/** /waitlist → /signup (public signup is seekers only). */
 function WaitlistRedirect() {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
   const next = new URLSearchParams();
   const role = params.get("role");
   const email = params.get("email");
-  if (role === "seeker" || role === "earner" || role === "legal_partner") next.set("role", role);
+  if (isPublicSignupRole(role)) next.set("role", role);
   if (email) next.set("email", email);
   const qs = next.toString();
   return <Navigate to={qs ? `/signup?${qs}` : "/signup"} replace />;
@@ -260,19 +223,26 @@ export default function App() {
       <NavigationSetter />
       <ScrollToTopAndSection />
       <SeoManager />
-      
+
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* Public Landing & Auth Modal routes */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/pricing" element={<LandingPage />} />
         <Route path="/login" element={<AuthScreen />} />
         <Route path="/signup" element={<AuthScreen />} />
+        <Route path="/confirm-email" element={<ConfirmEmailScreen />} />
+        <Route path="/auth/action" element={<AuthActionScreen />} />
         <Route path="/auth" element={<Navigate to="/login" replace />} />
         <Route path="/blueprints" element={<BlueprintsHub />} />
         <Route path="/blueprints/:slug" element={<BlueprintPublicPage />} />
         <Route path="/blog" element={<BlogIndex />} />
         <Route path="/blog/:slug" element={<BlogArticle />} />
         <Route path="/jobs" element={<PublicJobsPage />} />
+        <Route path="/guides" element={<GuidesIndex />} />
+        <Route path="/guides/:slug" element={<GuidePublicPage />} />
+        <Route path="/join/:slug" element={<JoinCorridor />} />
+        <Route path="/join" element={<JoinCorridor />} />
 
         {/* Protected Onboarding routes */}
         <Route
@@ -352,6 +322,7 @@ export default function App() {
         {/* Fallback 404 Route */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </Suspense>
 
       <AnimatePresence>
         {isAuthPending && (

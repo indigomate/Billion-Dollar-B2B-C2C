@@ -36,6 +36,14 @@ describe("SEO catalog", () => {
     }
   });
 
+  it("indexes corridor visa guides", () => {
+    const hub = CATALOG.find((item) => item.path === "/guides");
+    const ng = CATALOG.find((item) => item.path === "/guides/nigeria-united-kingdom-healthcare");
+    assert.ok(hub);
+    assert.ok(ng);
+    assert.equal(resolveSeoForPath("/guides").robots.includes("noindex"), false);
+  });
+
   it("keeps login and dashboard out of the indexable catalog", () => {
     const blocked = CATALOG.filter(
       (entry) =>
@@ -48,8 +56,10 @@ describe("SEO catalog", () => {
 
   it("noindexes auth and unknown routes", () => {
     assert.equal(resolveSeoForPath("/login").robots, NOINDEX_ROBOTS);
+    assert.equal(resolveSeoForPath("/confirm-email").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/dashboard/marketplace").robots, NOINDEX_ROBOTS);
     assert.equal(resolveSeoForPath("/not-a-real-page").robots, NOINDEX_ROBOTS);
+    assert.equal(resolveSeoForPath("/join/ng-gb-healthcare").robots, NOINDEX_ROBOTS);
     assert.match(resolveSeoForPath("/not-a-real-page").title, /Page not found/);
   });
 
@@ -61,6 +71,8 @@ describe("SEO catalog", () => {
     assert.match(xml, /hidijobs\.com\/blueprints</);
     assert.match(xml, /hidijobs\.com\/blog</);
     assert.match(xml, /hidijobs\.com\/jobs</);
+    assert.match(xml, /hidijobs\.com\/guides</);
+    assert.match(xml, /hidijobs\.com\/guides\/nigeria-united-kingdom-healthcare</);
   });
 });
 
@@ -73,6 +85,17 @@ describe("injectSeoHtml", () => {
     assert.match(html, /href="https:\/\/hidijobs.com\/blueprints"/);
     assert.match(html, /id="hidi-jsonld"/);
     assert.doesNotMatch(html, /Homepage default/);
+  });
+
+  it("stamps a PNG Open Graph image and twitter:card name tags crawlers can read", () => {
+    const shell = readFileSync("index.html", "utf8");
+    const html = injectSeoHtml(shell, resolveSeoForPath("/"));
+    assert.match(html, /property="og:image" content="https:\/\/hidijobs.com\/og-banner.png"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /name="twitter:image" content="https:\/\/hidijobs.com\/og-banner.png"/);
+    assert.match(html, /property="og:image:width" content="1200"/);
+    assert.match(html, /property="og:image:height" content="630"/);
+    assert.doesNotMatch(html, /og-banner\.svg/);
   });
 
   it("stamps the real index.html shell for a playbook URL", () => {

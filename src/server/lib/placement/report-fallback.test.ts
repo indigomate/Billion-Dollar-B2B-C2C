@@ -46,6 +46,22 @@ describe("fallback deep report", () => {
     assert.equal(report.disclaimer, REPORT_DISCLAIMER);
   });
 
+  it("uses corridor guide visa copy for Nigeria → UK instead of a generic H-1B line", () => {
+    const report = buildFallbackReport(
+      {
+        ...profile,
+        originCountry: "Nigeria",
+        destinationCountry: "United Kingdom",
+        visaRoute: "Health & Care Worker",
+        industryTrack: "healthcare",
+      },
+      job({ title: "Staff Nurse" })
+    );
+    assert.equal(report.visaAndSponsorship.some((line) => /H-1B/.test(line)), false);
+    assert.ok(report.visaAndSponsorship.some((line) => /Nigeria/.test(line) && /United Kingdom/.test(line)));
+    assert.ok(report.visaAndSponsorship.some((line) => /not your immigration lawyer/.test(line)));
+  });
+
   it("keeps heuristic visa copy when the model omits that section", () => {
     const base = buildFallbackReport(profile, job({ title: "Frontend Engineer" }));
     const merged = mergeDeepReport(base, {
@@ -54,5 +70,20 @@ describe("fallback deep report", () => {
     });
     assert.equal(merged.verdictSummary, "LLM summary");
     assert.deepEqual(merged.visaAndSponsorship, base.visaAndSponsorship);
+  });
+
+  it("copies listing requirements as text, not HTML tags", () => {
+    const html = `<p>Wir stehen ganz am Anfang. Deshalb suchen wir Talente, die mitgestalten statt verwalten wollen.</p>
+<h2>Aufgaben</h2>
+<p>Als Founders Associate arbeitest du direkt mit den Gründern.</p>
+<li>Unterstützung bei Deal-Screening, Markt- und Wettbewerbsanalysen</li>
+<p> <strong>Ein Plus, aber kein Muss:</strong> </p>`;
+    const report = buildFallbackReport(profile, job({ title: "Founders Associate Intern", description: html }));
+    const joined = [...report.mustHaves, ...report.niceToHaves, report.verdictSummary].join("\n");
+    assert.equal(joined.includes("<p>"), false);
+    assert.equal(joined.includes("<h2>"), false);
+    assert.equal(joined.includes("<li>"), false);
+    assert.equal(joined.includes("<strong>"), false);
+    assert.ok(report.mustHaves.some((line) => /Founders Associate|Deal-Screening|mitgestalten/.test(line)));
   });
 });

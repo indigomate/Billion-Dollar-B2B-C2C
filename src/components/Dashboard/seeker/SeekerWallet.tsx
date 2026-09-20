@@ -1,16 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { fetchWallet, fetchWalletLedger, startPathwaySubscriptionCheckout } from "../../../lib/db-service";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { fetchWallet, fetchWalletLedger, fetchReferral, startPathwaySubscriptionCheckout } from "../../../lib/db-service";
+import {
+  REFERRAL_MONTHLY_CAP,
+  REFERRAL_REWARD_TOKENS,
+} from "../../../lib/referral";
 import { DataState, EmptyState, PageHeader, StatCard } from "../shell/ui";
 import {
   SEEKER_PLANS,
   formatMonthlyPrice,
+  formatUsdFromCents,
   listPaidSeekerPlans,
   type SeekerPlanId,
 } from "../../../config/pricing";
 import { resolveSeekerPlan } from "../../../lib/subscription-plan";
 import { useAuth } from "../../../hooks/useAuth";
 import { describeTokenGrant } from "../../../lib/plan-tokens";
+import {
+  jobsResumePath,
+  nextPaidPlanId,
+  parsePaywallSearch,
+  paywallBody,
+  paywallHeadline,
+  paywallPath,
+} from "../../../lib/paywall";
 import pricingTokens from "../../../pricing_tokens.json";
 
 type LedgerRow = {
@@ -32,7 +45,7 @@ function tokenAmount(row: LedgerRow): number {
 function ledgerGroupLabel(referenceType?: string, description?: string): string {
   if (referenceType === "plan_token_spend") return "Plan tokens";
   if (referenceType === "token_spend") return "Leftover tokens";
-  if (referenceType === "topup") return "Previous pack credits";
+  if (referenceType === "referral_bonus") return "Corridor invites";
   if (referenceType === "consultation_hold") return "Consultation holds";
   if (referenceType === "sale" || description?.toLowerCase().includes("unlock")) {
     return "Blueprint unlocks";
@@ -42,6 +55,9 @@ function ledgerGroupLabel(referenceType?: string, description?: string): string 
 
 export function SeekerWallet() {
   const { profile, refreshProfile } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const paywall = parsePaywallSearch(searchParams);
   const planId = resolveSeekerPlan(profile);
   const current = SEEKER_PLANS[planId];
   const [loading, setLoading] = useState(true);
@@ -58,12 +74,20 @@ export function SeekerWallet() {
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string>("");
+  const [inviteCode, setInviteCode] = useState<string>("");
+  const [inviteCredited, setInviteCredited] = useState(0);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [wallet, entries] = await Promise.all([fetchWallet(), fetchWalletLedger()]);
+      const [wallet, entries, referral] = await Promise.all([
+        fetchWallet(),
+        fetchWalletLedger(),
+        fetchReferral().catch(() => null),
+      ]);
       setIncluded(Number(wallet.included_tokens ?? current.includedTokens));
       setUsed(Number(wallet.tokens_used ?? 0));
       setPurchased(Number(wallet.purchased_balance ?? 0));
@@ -74,6 +98,11 @@ export function SeekerWallet() {
       setPeriodEnd(wallet.period_end ? String(wallet.period_end) : null);
       setUnlocked(wallet.unlocked_blueprints?.length || 0);
       setLedger(entries);
+      if (referral) {
+        setInviteUrl(referral.join_url);
+        setInviteCode(referral.code);
+        setInviteCredited(Number(referral.credited_this_month || 0));
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load plan");
     } finally {
@@ -86,15 +115,27 @@ export function SeekerWallet() {
   }, [load]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("purchase") !== "success") return;
+    const purchase = searchParams.get("purchase");
+    if (purchase !== "success") return;
     setNote("Payment received — confirming your plan…");
     const t = window.setTimeout(() => {
       void refreshProfile();
-      void load().then(() => setNote("Plan updated. Your monthly token grant is ready."));
+      void load().then(() => {
+        if (paywall.jobId) {
+          navigate(
+            jobsResumePath({
+              jobId: paywall.jobId,
+              action: paywall.action,
+              extra: { purchase: "success" },
+            })
+          );
+          return;
+        }
+        setNote("Plan updated. Your monthly token grant is ready.");
+      });
     }, 800);
     return () => window.clearTimeout(t);
-  }, [load, refreshProfile]);
+  }, [load, navigate, paywall.action, paywall.jobId, refreshProfile, searchParams]);
 
   const remainingIncluded = Math.max(0, included - used);
   const usedPct = included > 0 ? Math.min(100, Math.round((used / included) * 100)) : 0;
@@ -115,13 +156,44 @@ export function SeekerWallet() {
     setCheckoutPlan(targetId);
     setNote(null);
     try {
-      const result = await startPathwaySubscriptionCheckout(targetId);
+      const origin = window.location.origin;
+      const successPath = paywall.fromPaywall && paywall.jobId
+        ? jobsResumePath({
+            jobId: paywall.jobId,
+            action: paywall.action,
+            extra: { purchase: "success" },
+          })
+        : `/dashboard/wallet?purchase=success&plan=${targetId}`;
+      const cancelPath = paywall.fromPaywall
+        ? paywallPath({
+            action: paywall.action || "job_apply",
+            jobId: paywall.jobId,
+            jobTitle: paywall.jobTitle,
+            need: paywall.need,
+            have: paywall.have,
+            reason: paywall.reason,
+          })
+        : "/dashboard/wallet?purchase=cancelled";
+      const result = await startPathwaySubscriptionCheckout(targetId, {
+        successUrl: `${origin}${successPath}`,
+        cancelUrl: `${origin}${cancelPath}`,
+      });
       if (result.checkoutUrl || result.url) {
         window.location.href = (result.checkoutUrl || result.url)!;
         return;
       }
       await refreshProfile();
       await load();
+      if (paywall.fromPaywall && paywall.jobId) {
+        navigate(
+          jobsResumePath({
+            jobId: paywall.jobId,
+            action: paywall.action,
+            extra: { purchase: "success" },
+          })
+        );
+        return;
+      }
       setNote(`${SEEKER_PLANS[targetId].name} is active. Your token grant reset for this period.`);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Checkout failed");
@@ -137,6 +209,11 @@ export function SeekerWallet() {
     { id: "job_apply", label: pricingTokens.token_actions.job_apply.label, tokens: pricingTokens.token_actions.job_apply.tokens },
   ] as const;
 
+  const nextPlanId = nextPaidPlanId(planId);
+  const nextPlan = nextPlanId ? SEEKER_PLANS[nextPlanId] : null;
+  const listingsHref = jobsResumePath({ jobId: paywall.jobId || undefined });
+  const starter = SEEKER_PLANS.starter;
+
   return (
     <div>
       <PageHeader
@@ -147,6 +224,45 @@ export function SeekerWallet() {
       <DataState loading={loading} error={error} onRetry={load}>
         {note ? (
           <p className="mb-4 text-sm font-medium text-[var(--hidi-teal)]">{note}</p>
+        ) : null}
+
+        {paywall.fromPaywall ? (
+          <section className="mb-8 rounded-2xl border-2 border-[var(--hidi-slate)] bg-[var(--hidi-slate)] text-white p-5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">Upgrade to continue</p>
+            <h2 className="text-xl font-display mt-1">{paywallHeadline(paywall)}</h2>
+            <p className="text-sm text-white/80 mt-2 leading-relaxed">{paywallBody(paywall)}</p>
+            {paywall.jobTitle ? (
+              <p className="text-sm font-semibold mt-3">{paywall.jobTitle}</p>
+            ) : null}
+            {paywall.reason !== "plan" ? (
+              <p className="text-sm mt-2 tabular-nums">
+                Need {paywall.need || "—"} tokens · you have {paywall.have}
+              </p>
+            ) : null}
+            <p className="text-xs text-white/70 mt-2">
+              {starter.name} · {formatUsdFromCents(starter.priceCents)} · {starter.includedTokens.toLocaleString()} tokens / month
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {nextPlan && nextPlanId ? (
+                <button
+                  type="button"
+                  disabled={checkoutPlan !== null}
+                  onClick={() => void subscribe(nextPlanId)}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold disabled:opacity-50"
+                >
+                  {checkoutPlan === nextPlanId ? "Starting checkout…" : `Continue with ${nextPlan.name}`}
+                </button>
+              ) : (
+                <p className="text-sm text-white/80 py-2">Your grant resets next period.</p>
+              )}
+              <Link
+                to={listingsHref}
+                className="px-4 py-2.5 rounded-xl border border-white/30 text-sm font-semibold text-white"
+              >
+                Back to listings
+              </Link>
+            </div>
+          </section>
         ) : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -221,6 +337,34 @@ export function SeekerWallet() {
           <p className="text-[11px] text-gray-500 mt-3">
             Corridor Blueprints are not bought with tokens. Pro includes 3 unlocks per period; extra unlocks check out at the member price.
           </p>
+        </section>
+
+        <section className="mb-8 rounded-2xl border border-[var(--hidi-border)] bg-white p-5">
+          <h2 className="text-lg font-display mb-1">Send this corridor home</h2>
+          <p className="text-sm text-gray-600 mt-1 mb-3">
+            Share your join link. You both get {REFERRAL_REWARD_TOKENS} tokens when they start Starter — not on
+            signup. {inviteCredited} of {REFERRAL_MONTHLY_CAP} paid invite credits used this month (UTC).
+          </p>
+          {inviteUrl ? (
+            <>
+              <p className="text-xs font-mono break-all bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">{inviteUrl}</p>
+              <p className="text-[11px] text-gray-500 mt-2">Code {inviteCode}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteUrl).then(() => {
+                    setInviteCopied(true);
+                    window.setTimeout(() => setInviteCopied(false), 2000);
+                  });
+                }}
+                className="mt-3 text-xs font-semibold text-[var(--hidi-teal)]"
+              >
+                {inviteCopied ? "Copied" : "Copy join link"}
+              </button>
+            </>
+          ) : (
+            <p className="text-xs text-gray-500">Your invite link will appear after your corridor is saved.</p>
+          )}
         </section>
 
         <section className="mb-8">

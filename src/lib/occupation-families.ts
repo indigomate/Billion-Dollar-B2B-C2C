@@ -1,3 +1,6 @@
+import { htmlToPlainText } from "./plain-text";
+import { normalizeTrack } from "./route";
+
 export const OCCUPATION_FAMILIES = [
   "software",
   "data",
@@ -19,6 +22,8 @@ export const OCCUPATION_FAMILIES = [
   "trades",
   "hospitality",
   "science",
+  "engineering",
+  "logistics",
   "other",
 ] as const;
 
@@ -45,6 +50,8 @@ const ADJACENT: Record<OccupationFamily, OccupationFamily[]> = {
   trades: ["ops"],
   hospitality: ["ops", "customer_support"],
   science: ["healthcare", "data"],
+  engineering: [],
+  logistics: [],
   other: [],
 };
 
@@ -195,11 +202,11 @@ const FAMILY_KEYWORDS: Array<{ family: OccupationFamily; keywords: string[] }> =
   },
   {
     family: "ops",
-    keywords: ["operations", "project manager", "supply chain", "logistics", "procurement", "office manager"],
+    keywords: ["operations", "project manager", "office manager"],
   },
   {
     family: "trades",
-    keywords: ["electrician", "plumber", "welder", "carpenter", "mechanic", "technician", "hvac", "construction"],
+    keywords: ["electrician", "plumber", "welder", "carpenter", "mechanic ", "technician", "hvac", "construction"],
   },
   {
     family: "hospitality",
@@ -208,6 +215,33 @@ const FAMILY_KEYWORDS: Array<{ family: OccupationFamily; keywords: string[] }> =
   {
     family: "science",
     keywords: ["research scientist", "chemist", "biologist", "lab technician", "laboratory", "phd"],
+  },
+  {
+    family: "engineering",
+    keywords: [
+      "mechanical engineer",
+      "civil engineer",
+      "electrical engineer",
+      "chemical engineer",
+      "structural engineer",
+      "manufacturing engineer",
+      "industrial engineer",
+      "mechatronics",
+      "aerospace engineer",
+    ],
+  },
+  {
+    family: "logistics",
+    keywords: [
+      "logistics",
+      "supply chain",
+      "warehouse",
+      "freight",
+      "procurement",
+      "truck driver",
+      "hgv",
+      "transport coordinator",
+    ],
   },
 ];
 
@@ -219,9 +253,56 @@ export function adjacentFamilies(family: OccupationFamily): OccupationFamily[] {
   return ADJACENT[family] ?? [];
 }
 
+const IT_FAMILIES: OccupationFamily[] = ["software", "data", "it_ops", "qa", "design", "product"];
+const HEALTH_FAMILIES: OccupationFamily[] = ["healthcare", "nursing"];
+const FINANCE_FAMILIES: OccupationFamily[] = ["finance", "accounting"];
+
+/**
+ * Onboarding/settings industry track → job families that belong to that industry.
+ * Adjacent careers in a different industry are not included.
+ */
+export function familiesForIndustryTrack(track: string | null | undefined): OccupationFamily[] {
+  const id = normalizeTrack(track);
+  switch (id) {
+    case "it":
+      return [...IT_FAMILIES];
+    case "healthcare":
+      return [...HEALTH_FAMILIES];
+    case "finance":
+      return [...FINANCE_FAMILIES];
+    case "engineering":
+      return ["engineering"];
+    case "education":
+      return ["education"];
+    case "trades":
+      return ["trades"];
+    case "hospitality":
+      return ["hospitality"];
+    case "logistics":
+      return ["logistics"];
+    case "other":
+      return [];
+    case "":
+      return [];
+    default: {
+      const exhaustive: never = id;
+      return exhaustive;
+    }
+  }
+}
+
+export function clusterForFamily(family: OccupationFamily): OccupationFamily[] {
+  if (IT_FAMILIES.includes(family)) return [...IT_FAMILIES];
+  if (HEALTH_FAMILIES.includes(family)) return [...HEALTH_FAMILIES];
+  if (FINANCE_FAMILIES.includes(family)) return [...FINANCE_FAMILIES];
+  if (family === "other") return [];
+  return [family];
+}
+
+/** Strict industry families for a classified occupation. No cross-industry adjacents. */
 export function feedFamiliesFor(family: OccupationFamily | null): OccupationFamily[] {
   if (!family || family === "other") return [];
-  return [family, ...adjacentFamilies(family)];
+  return clusterForFamily(family);
 }
 
 export function classifyOccupation(text: string): OccupationFamily {
@@ -246,13 +327,33 @@ export function classifyJobListing(opts: {
   description?: string | null;
   tags?: string[] | null;
 }): OccupationFamily {
-  return classifyOccupation(`${opts.title} ${(opts.tags ?? []).join(" ")} ${(opts.description ?? "").slice(0, 400)}`);
+  return classifyOccupation(`${opts.title} ${(opts.tags ?? []).join(" ")} ${htmlToPlainText(opts.description).slice(0, 400)}`);
 }
 
-export function classifySeekerProfile(opts: { targetRole?: string; skills?: string[] }): OccupationFamily | null {
+const TRACK_FAMILY: Record<string, OccupationFamily> = {
+  it: "software",
+  healthcare: "healthcare",
+  finance: "finance",
+  engineering: "engineering",
+  education: "education",
+  trades: "trades",
+  hospitality: "hospitality",
+  logistics: "logistics",
+  other: "other",
+};
+
+export function classifySeekerProfile(opts: {
+  targetRole?: string;
+  skills?: string[];
+  industryTrack?: string;
+}): OccupationFamily | null {
   const role = (opts.targetRole ?? "").trim();
   const skills = (opts.skills ?? []).join(" ");
-  if (!role && !skills) return null;
+  const trackKey = normalizeTrack(opts.industryTrack);
+  const trackFamily = trackKey ? TRACK_FAMILY[trackKey] : undefined;
+  // Industry track from settings is the product signal: it decides the job strip.
+  if (trackFamily && trackKey !== "other") return trackFamily;
+  if (!role && !skills) return trackFamily === "other" ? "other" : null;
   const family = classifyOccupation(`${role} ${skills}`);
   return family === "other" && !role ? null : family;
 }
@@ -261,7 +362,7 @@ export function jobFitsSeekerFamilies(
   jobFamily: OccupationFamily,
   allowed: OccupationFamily[]
 ): boolean {
-  if (allowed.length === 0) return true;
+  if (allowed.length === 0) return false;
   return allowed.includes(jobFamily);
 }
 

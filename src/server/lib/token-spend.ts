@@ -8,6 +8,9 @@ import { isUnlimitedTokenEmail } from "./test-accounts";
 import { getActionCost, getActionMeta, type TokenActionId } from "./token-actions";
 import { SEEKER_PLANS, formatMonthlyPrice } from "../../config/pricing";
 import { PLAN_PAGE_PATH, buildTokenBudget, splitTokenSpend, type TokenBudget } from "../../lib/plan-tokens";
+import { isPaywallActionId, tokenShortageCopy } from "../../lib/paywall";
+import { freePlanBlocksAction, starterPaywallCopy } from "../../lib/referral";
+import { resolveSeekerPlan } from "../../lib/subscription-plan";
 import {
   getUsageSnapshot,
   incrementTokensUsed,
@@ -20,16 +23,37 @@ export class InsufficientTokensError extends Error {
   readonly tokenCost: number;
   readonly spendable: number;
 
-  constructor(opts: { actionId: TokenActionId; tokenCost: number; spendable: number }) {
+  readonly jobTitle?: string;
+
+  constructor(opts: { actionId: TokenActionId; tokenCost: number; spendable: number; jobTitle?: string | null }) {
     super(
-      opts.actionId === "job_apply"
-        ? "Applying through HIDI needs more tokens this period. Upgrade your plan for a larger monthly grant."
+      isPaywallActionId(opts.actionId)
+        ? tokenShortageCopy({
+            action: opts.actionId,
+            jobTitle: opts.jobTitle,
+            need: opts.tokenCost,
+            have: opts.spendable,
+          })
         : "This action needs more tokens this period. Upgrade your plan for a larger monthly grant."
     );
     this.name = "InsufficientTokensError";
     this.actionId = opts.actionId;
     this.tokenCost = opts.tokenCost;
     this.spendable = opts.spendable;
+    this.jobTitle = opts.jobTitle || undefined;
+  }
+}
+
+export class StarterRequiredError extends Error {
+  readonly code = "starter_required" as const;
+  readonly actionId: TokenActionId;
+  readonly jobTitle?: string;
+
+  constructor(opts: { actionId: TokenActionId; jobTitle?: string | null }) {
+    super(starterPaywallCopy(opts.actionId, opts.jobTitle));
+    this.name = "StarterRequiredError";
+    this.actionId = opts.actionId;
+    this.jobTitle = opts.jobTitle || undefined;
   }
 }
 
@@ -56,6 +80,19 @@ export async function canAfford(seekerId: string, cost: number): Promise<boolean
   if (cost <= 0) return true;
   const budget = await getTokenBudgetForUser(seekerId);
   return splitTokenSpend(cost, budget).affordable;
+}
+
+export async function assertNotFreePlanBlocked(
+  seekerId: string,
+  actionId: TokenActionId,
+  jobTitle?: string | null
+) {
+  if (!freePlanBlocksAction(actionId)) return;
+  const [profile, budget] = await Promise.all([getProfileById(seekerId), getTokenBudgetForUser(seekerId)]);
+  if (budget.unlimited) return;
+  if (resolveSeekerPlan(profile) === "free") {
+    throw new StarterRequiredError({ actionId, jobTitle });
+  }
 }
 
 export async function hasPaidForAction(
@@ -92,6 +129,7 @@ export async function debitTokens(opts: {
   if (budget.unlimited) {
     return { debited: false, cost, fromIncluded: 0, fromPurchased: 0, proExempt: false };
   }
+  await assertNotFreePlanBlocked(opts.seekerId, opts.actionId);
   const split = splitTokenSpend(cost, budget);
   if (!split.affordable) {
     throw new InsufficientTokensError({
@@ -156,20 +194,34 @@ export async function creditTokens(opts: {
   });
 }
 
-export function buildUpgradePayload(actionId: TokenActionId, spendable = 0) {
+export function buildUpgradePayload(
+  actionId: TokenActionId,
+  spendable = 0,
+  opts?: { jobTitle?: string | null; reason?: "tokens" | "plan" }
+) {
   const cost = getActionCost(actionId);
   const nextPlan = SEEKER_PLANS.starter;
+  const planGate = opts?.reason === "plan";
+  const message = planGate
+    ? starterPaywallCopy(actionId, opts?.jobTitle)
+    : isPaywallActionId(actionId)
+      ? tokenShortageCopy({
+          action: actionId,
+          jobTitle: opts?.jobTitle,
+          need: cost,
+          have: spendable,
+        })
+      : "This action needs more tokens this period. Upgrade your plan.";
   return {
-    error: "upgrade_required" as const,
-    message:
-      actionId === "job_apply"
-        ? "Applying through HIDI needs more tokens this period. Upgrade for a larger monthly grant."
-        : "This action needs more tokens this period. Upgrade your plan.",
+    error: (planGate ? "starter_required" : "upgrade_required") as "starter_required" | "upgrade_required",
+    actionId,
+    message,
     plan: nextPlan.name,
     price: formatMonthlyPrice(nextPlan.priceCents),
     tokenCost: cost,
     spendable,
     unlockUrl: PLAN_PAGE_PATH,
+    jobTitle: opts?.jobTitle || undefined,
     disclaimer:
       "Your plan includes a monthly token grant for HIDI job tools. HIDI does not guarantee employment, interviews, offers, visa approval, relocation, or any other outcome.",
   };

@@ -11,11 +11,14 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import { enforceRateLimit } from "../../lib/rateLimiter";
 import { getApiUrl } from "../../lib/api-config";
+import { clearBearerTokenCache } from "../../lib/auth-token";
 import { isAdminEmail } from "../../lib/admin";
 import { AuthLayout } from "./AuthLayout";
+import { publicSignupRole } from "../../config/launch";
+import { sendHidiVerification } from "../../lib/hidi-verify-email";
 import {
   AUTH_PROFILE_TIMEOUT_MS,
-  destinationForUid,
+  destinationAfterAuth,
   friendlyAuthError,
   isLikelyNewFirebaseUser,
   postAuthPath,
@@ -23,36 +26,11 @@ import {
   withTimeout,
   type AuthMode,
 } from "../../lib/auth-flow";
-// Google sign-in — restore later:
-// import { GoogleMark } from "./GoogleMark";
-// import { consumeGoogleRedirect, signInWithGoogle } from "../../lib/auth-google";
-// import { prefersRedirectAuth } from "../../lib/auth-flow";
 
-function persistPathwayPrefs(search: string) {
-  const params = new URLSearchParams(search);
-  const origin = params.get("origin");
-  const destination = params.get("destination");
-  const track = params.get("track");
-  if (!origin && !destination && !track) return;
-  try {
-    const existing = JSON.parse(sessionStorage.getItem("hidi_pathway_prefs") || "{}");
-    sessionStorage.setItem(
-      "hidi_pathway_prefs",
-      JSON.stringify({
-        ...existing,
-        ...(origin ? { origin } : {}),
-        ...(destination ? { destination } : {}),
-        ...(track ? { track } : {}),
-      })
-    );
-  } catch {
-    /* ignore */
-  }
-}
+import { persistSearchPathwayPrefs } from "../../lib/referral";
 
-function pickedRole(search: string): "seeker" | "earner" | "legal_partner" | undefined {
-  const roleParam = new URLSearchParams(search).get("role");
-  return roleParam === "seeker" || roleParam === "earner" || roleParam === "legal_partner" ? roleParam : undefined;
+function pickedRole(search: string) {
+  return publicSignupRole(new URLSearchParams(search).get("role")) ?? undefined;
 }
 
 function carrySearch(from: string): URLSearchParams {
@@ -76,33 +54,38 @@ export function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [showResetForm, setShowResetForm] = useState(false);
-  // const [finishingGoogle, setFinishingGoogle] = useState(false);
 
   useEffect(() => {
-    persistPathwayPrefs(location.search);
+    persistSearchPathwayPrefs(location.search);
     const emailParam = new URLSearchParams(location.search).get("email");
     if (emailParam) setEmail(emailParam);
   }, [location.search]);
 
   useEffect(() => {
     if (!isReady || !user || isProcessing) return;
-    const dest = destinationForUid(user.uid, profile);
-    // A signed-in user arriving via a role CTA (/signup?role=earner) keeps that role into onboarding.
-    const role = dest.role ?? pickedRole(location.search);
-    navigate(postAuthPath({ ...dest, role }, carrySearch(location.search)));
+    const dest = destinationAfterAuth(user, profile);
+    const role = dest.to === "/confirm-email" ? undefined : dest.role ?? pickedRole(location.search);
+    navigate(
+      postAuthPath(
+        dest.to === "/confirm-email" ? dest : { ...dest, role },
+        carrySearch(location.search)
+      )
+    );
   }, [isReady, user, profile, location.search, isProcessing]);
 
   const finishSession = async (
     firebaseUser: {
       uid: string;
       email: string | null;
-      getIdToken: () => Promise<string>;
+      emailVerified?: boolean;
+      getIdToken: (forceRefresh?: boolean) => Promise<string>;
       metadata?: { creationTime?: string | null; lastSignInTime?: string | null };
     },
     isNewAccount: boolean
   ) => {
     localStorage.removeItem("hidi_api_token");
     localStorage.removeItem("hidi_mock_user");
+    clearBearerTokenCache();
 
     const picked = pickedRole(location.search);
 
@@ -110,7 +93,7 @@ export function AuthScreen() {
     if (treatAsNew) {
       localStorage.removeItem("hidi_user_profile");
       window.dispatchEvent(new Event("hidi_auth_change"));
-      navigate(postAuthPath({ to: "/onboarding", role: picked }, carrySearch(location.search)));
+      navigate(postAuthPath({ to: "/confirm-email" }, carrySearch(location.search)));
       return;
     }
 
@@ -119,7 +102,7 @@ export function AuthScreen() {
 
     if (!hint || hint.isFirstTimeOnboarding !== false) {
       try {
-        const token = await firebaseUser.getIdToken();
+        const token = await firebaseUser.getIdToken(true);
         const meRes = await withTimeout(
           fetch(getApiUrl("/api/account/me"), {
             headers: { Authorization: `Bearer ${token}` },
@@ -138,23 +121,19 @@ export function AuthScreen() {
       localStorage.setItem("hidi_user_profile", JSON.stringify(hint));
     }
     window.dispatchEvent(new Event("hidi_auth_change"));
-    const dest = destinationForUid(firebaseUser.uid, hint);
-    if (dest.to === "/dashboard") {
+    const dest = destinationAfterAuth(firebaseUser, hint);
+    if (dest.to === "/confirm-email") {
       navigate(postAuthPath(dest, carrySearch(location.search)));
+      return;
     }
-    // Returning user without a confirmed profile stays on login until useAuth syncs.
+    navigate(postAuthPath({ ...dest, role: dest.role ?? picked }, carrySearch(location.search)));
   };
-
-  // Google sign-in redirect return — restore later with consumeGoogleRedirect.
-  // useEffect(() => { ... }, []);
 
   const setMode = (next: AuthMode) => {
     setErrorMessage("");
     const search = location.search;
     navigate(next === "register" ? `/signup${search}` : `/login${search}`);
   };
-
-  // const handleGoogle = async () => { ... restore Google sign-in later };
 
   const handleForgotPassword = async () => {
     if (!email) {
@@ -170,10 +149,34 @@ export function AuthScreen() {
     setIsProcessing(true);
     setErrorMessage("");
     try {
-      await sendPasswordResetEmail(auth, email);
+      const resetRes = await fetch(getApiUrl("/api/auth/password-reset"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      if (!resetRes.ok) {
+        const data = (await resetRes.json().catch(() => ({}))) as { fallback?: boolean };
+        if (data.fallback || resetRes.status >= 500) {
+          await sendPasswordResetEmail(auth, email, {
+            url: `${window.location.origin}/login`,
+            handleCodeInApp: true,
+          });
+        } else {
+          setErrorMessage("Enter a valid email.");
+          return;
+        }
+      }
       setResetSent(true);
     } catch (err: unknown) {
-      setErrorMessage(friendlyAuthError(err));
+      try {
+        await sendPasswordResetEmail(auth, email, {
+          url: `${window.location.origin}/login`,
+          handleCodeInApp: true,
+        });
+        setResetSent(true);
+      } catch (fallbackErr: unknown) {
+        setErrorMessage(friendlyAuthError(fallbackErr || err));
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -213,6 +216,7 @@ export function AuthScreen() {
 
       if (mode === "register") {
         const creds = await createUserWithEmailAndPassword(auth, email, password);
+        await sendHidiVerification(creds.user);
         await finishSession(creds.user, true);
         return;
       }
@@ -235,7 +239,7 @@ export function AuthScreen() {
     ? "We’ll email you a link to choose a new password."
     : mode === "login"
       ? "Sign in to continue your corridor journey."
-      : "Takes a few seconds. You pick your role next.";
+      : "Takes a few seconds. Then confirm your email.";
 
   const busy = isProcessing;
 
@@ -251,8 +255,6 @@ export function AuthScreen() {
 
   return (
     <AuthLayout title={title} subtitle={subtitle}>
-      {/* Google sign-in overlay — restore later: Finishing Google sign-in… */}
-
       {!showResetForm ? (
         <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-bold text-gray-600 mb-4">
           <button
@@ -412,8 +414,6 @@ export function AuthScreen() {
           </button>
         </form>
       )}
-
-      {/* Google sign-in — restore later: "or" divider + Continue / Sign up with Google button */}
     </AuthLayout>
   );
 }

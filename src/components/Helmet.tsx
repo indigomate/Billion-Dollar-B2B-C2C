@@ -1,5 +1,13 @@
 import React, { useEffect } from "react";
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_ORIGIN } from "../seo/origin";
+import {
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_ALT,
+  DEFAULT_OG_IMAGE_HEIGHT,
+  DEFAULT_OG_IMAGE_TYPE,
+  DEFAULT_OG_IMAGE_WIDTH,
+  SITE_NAME,
+  SITE_ORIGIN,
+} from "../seo/origin";
 
 export interface HelmetProps {
   title?: string;
@@ -65,14 +73,30 @@ export function Helmet({
     setMetaTag("property", "og:title", ogTitle || title || SITE_NAME);
     setMetaTag("property", "og:description", ogDescription || description || "");
     setMetaTag("property", "og:image", ogImage);
+    setMetaTag("property", "og:image:secure_url", ogImage);
+    setMetaTag("property", "og:image:type", DEFAULT_OG_IMAGE_TYPE);
+    setMetaTag("property", "og:image:width", DEFAULT_OG_IMAGE_WIDTH);
+    setMetaTag("property", "og:image:height", DEFAULT_OG_IMAGE_HEIGHT);
+    setMetaTag("property", "og:image:alt", DEFAULT_OG_IMAGE_ALT);
     if (resolvedCanonical) setMetaTag("property", "og:url", resolvedCanonical);
     setMetaTag("property", "og:type", ogType);
 
+    const twitterTitle = ogTitle || title || SITE_NAME;
+    const twitterDescription = ogDescription || description || "";
+    setMetaTag("name", "twitter:card", "summary_large_image");
     setMetaTag("property", "twitter:card", "summary_large_image");
-    setMetaTag("property", "twitter:title", ogTitle || title || SITE_NAME);
-    setMetaTag("property", "twitter:description", ogDescription || description || "");
+    setMetaTag("name", "twitter:title", twitterTitle);
+    setMetaTag("property", "twitter:title", twitterTitle);
+    setMetaTag("name", "twitter:description", twitterDescription);
+    setMetaTag("property", "twitter:description", twitterDescription);
+    setMetaTag("name", "twitter:image", ogImage);
     setMetaTag("property", "twitter:image", ogImage);
-    if (resolvedCanonical) setMetaTag("property", "twitter:url", resolvedCanonical);
+    setMetaTag("name", "twitter:image:alt", DEFAULT_OG_IMAGE_ALT);
+    setMetaTag("property", "twitter:image:alt", DEFAULT_OG_IMAGE_ALT);
+    if (resolvedCanonical) {
+      setMetaTag("name", "twitter:url", resolvedCanonical);
+      setMetaTag("property", "twitter:url", resolvedCanonical);
+    }
 
     if (resolvedCanonical) setLinkTag("canonical", resolvedCanonical);
 
@@ -107,13 +131,24 @@ export function Helmet({
       <meta property="og:title" content={ogTitle || title || SITE_NAME} />
       <meta property="og:description" content={ogDescription || description || ""} />
       <meta property="og:image" content={ogImage} />
+      <meta property="og:image:secure_url" content={ogImage} />
+      <meta property="og:image:type" content={DEFAULT_OG_IMAGE_TYPE} />
+      <meta property="og:image:width" content={DEFAULT_OG_IMAGE_WIDTH} />
+      <meta property="og:image:height" content={DEFAULT_OG_IMAGE_HEIGHT} />
+      <meta property="og:image:alt" content={DEFAULT_OG_IMAGE_ALT} />
       {resolvedCanonical && <meta property="og:url" content={resolvedCanonical} />}
       <meta property="og:type" content={ogType} />
 
+      <meta name="twitter:card" content="summary_large_image" />
       <meta property="twitter:card" content="summary_large_image" />
+      <meta name="twitter:title" content={ogTitle || title || SITE_NAME} />
       <meta property="twitter:title" content={ogTitle || title || SITE_NAME} />
+      <meta name="twitter:description" content={ogDescription || description || ""} />
       <meta property="twitter:description" content={ogDescription || description || ""} />
+      <meta name="twitter:image" content={ogImage} />
       <meta property="twitter:image" content={ogImage} />
+      <meta name="twitter:image:alt" content={DEFAULT_OG_IMAGE_ALT} />
+      <meta property="twitter:image:alt" content={DEFAULT_OG_IMAGE_ALT} />
 
       {resolvedCanonical && <link rel="canonical" href={resolvedCanonical} />}
       {jsonLdPayload && (

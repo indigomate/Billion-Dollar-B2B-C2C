@@ -1,6 +1,6 @@
 import { getApiUrl, hidiFetch } from "../api-config";
 import { requireBearerHeaders } from "../auth-token";
-import { TokenPaywallError } from "../account";
+import { throwIfPaywall } from "../account";
 import type {
   ApplyKit,
   ApplicationStatus,
@@ -11,19 +11,6 @@ import type {
   SavedJobReport,
   TailoredCvDocument,
 } from "./types";
-
-async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
-  if (res.ok) return;
-  if (res.status === 402) {
-    throw new TokenPaywallError({
-      message: String(data.message || data.error || fallback),
-      tokenCost: Number(data.tokenCost || 0),
-      unlockUrl: String(data.unlockUrl || "/dashboard/wallet"),
-      spendable: Number(data.spendable || 0),
-    });
-  }
-  throw new Error(String(data.message || data.error || fallback));
-}
 
 async function authHeaders(): Promise<HeadersInit> {
   return requireBearerHeaders();
@@ -51,7 +38,7 @@ export async function generateDeepReport(jobId: string): Promise<SavedJobReport 
 
 export async function fetchJobCv(
   jobId: string
-): Promise<{ cv: SavedJobCv | null; vault: CvVault | null }> {
+): Promise<{ cv: SavedJobCv | null; vault: CvVault | null; report: SavedJobReport | null }> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/cv`), {
     headers: await authHeaders(),
   });
@@ -74,7 +61,7 @@ export async function parseJobCv(jobId: string, sourceText: string): Promise<{ p
 export async function generateJobCv(
   jobId: string,
   sourceText?: string
-): Promise<{ cv: SavedJobCv; reused?: boolean }> {
+): Promise<{ cv: SavedJobCv; reused?: boolean; report?: SavedJobReport | null; reportReused?: boolean; tokenCost?: number }> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/cv/generate`), {
     method: "POST",
     headers: await authHeaders(),

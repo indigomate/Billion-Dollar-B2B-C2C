@@ -1,24 +1,27 @@
 import { Router, Request, Response } from "express";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm";
 import { optionalAuth, authenticateToken, AuthenticatedRequest } from "../middleware/auth";
 import { createEscrowRecord, releaseEscrowRecord, getProfileById } from "../lib/data-plane";
 import { enqueueOrRunGemini, getGeminiJobResult } from "../lib/queue";
 import { matchCandidateToBlueprints } from "../lib/matching";
 import { db } from "../../db/index";
 import { jobOpportunities } from "../../db/schema";
-import {
-  countJobOpportunities,
-  maybeRefreshStaleJobs,
-  backfillOccupationFamilies,
-} from "../lib/job-ingestion";
+import { countJobOpportunities, maybeRefreshStaleJobs } from "../lib/job-ingestion";
+import { maybeRefreshLiveSearchJobs } from "../lib/job-live-search";
 import {
   scoreJobForSeeker,
   profileFromOnboarding,
   locationFilterTerms,
   seekerFeedFamilies,
+  jobFitsSeekerAccount,
 } from "../lib/job-intelligence";
-import { classifyJobListing, jobFitsSeekerFamilies } from "../../lib/occupation-families";
-import { compareJobsByMatch, dedupeJobsForFeed } from "../../lib/job-feed";
+import { jobLaneSqlConditions } from "../lib/job-lane-query";
+import { findMasterCv } from "../lib/cv/store";
+import { mergeCvSkills } from "../lib/cv/service";
+import { classifyJobListing } from "../../lib/occupation-families";
+import { normalizeTrack } from "../../lib/route";
+import { compareJobsByMatch, dedupeJobsForFeed, jobCardDescription } from "../../lib/job-feed";
+import { htmlToPlainText } from "../../lib/plain-text";
 import { usableApplyUrl } from "../../lib/placement/apply-url";
 import { loadPlacementFlags } from "../lib/placement/store";
 import {
@@ -32,7 +35,8 @@ const router = Router();
 
 function mapJobRow(
   job: typeof jobOpportunities.$inferSelect,
-  extras?: { matchScore?: number; hasReport?: boolean; hasCv?: boolean; applicationStatus?: string | null }
+  extras?: { matchScore?: number; hasReport?: boolean; hasCv?: boolean; applicationStatus?: string | null },
+  opts?: { excerpt?: boolean }
 ) {
   return {
     id: job.id,
@@ -46,10 +50,10 @@ function mapJobRow(
     remote: job.remoteFlag,
     remoteFlag: job.remoteFlag,
     source: job.source,
-    description: job.description || "",
+    description: opts?.excerpt ? jobCardDescription(job.description) : htmlToPlainText(job.description),
     occupationFamily: job.occupationFamily || classifyJobListing({
       title: job.title,
-      description: job.description,
+      description: htmlToPlainText(job.description),
       tags: job.tags,
     }),
     matchScore: extras?.matchScore,
@@ -64,6 +68,9 @@ async function queryJobsFromDb(opts: {
   location?: string;
   tag?: string;
   remote?: string;
+  families?: string[];
+  corridor?: string;
+  lane?: "all" | "destination" | "open_remote";
   limit: number;
 }) {
   const conditions = [];
@@ -72,8 +79,7 @@ async function queryJobsFromDb(opts: {
     conditions.push(
       or(
         ilike(jobOpportunities.title, pattern),
-        ilike(jobOpportunities.company, pattern),
-        ilike(jobOpportunities.description, pattern)
+        ilike(jobOpportunities.company, pattern)
       )
     );
   }
@@ -92,10 +98,24 @@ async function queryJobsFromDb(opts: {
   if (opts.remote === "true") {
     conditions.push(eq(jobOpportunities.remoteFlag, true));
   }
+  if (opts.corridor || opts.lane === "open_remote" || opts.families?.length) {
+    const lane = jobLaneSqlConditions({
+      families: opts.families ?? [],
+      destination: opts.corridor || "",
+      lane: opts.lane ?? (opts.corridor ? "all" : undefined),
+    });
+    if (lane) conditions.push(lane);
+  }
 
   const whereClause = conditions.length ? and(...conditions) : undefined;
+  const { description: _fullDescription, ...jobListColumns } = getTableColumns(jobOpportunities);
+  void _fullDescription;
   return db
-    .select()
+    .select({
+      ...jobListColumns,
+      // Scoring only needs a prefix; full HTML listings would dominate list-query I/O.
+      description: sql<string | null>`left(${jobOpportunities.description}, 4000)`,
+    })
     .from(jobOpportunities)
     .where(whereClause)
     .orderBy(desc(jobOpportunities.postedAt), desc(jobOpportunities.createdAt))
@@ -108,54 +128,100 @@ async function listJobsHandler(req: Request, res: Response) {
     const location = String(req.query.location || "").trim();
     const tag = String(req.query.tag || req.query.category || "").trim();
     const remote = String(req.query.remote || "").trim();
-    const scopeAll = String(req.query.scope || "").trim().toLowerCase() === "all";
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24));
 
     const authReq = req as AuthenticatedRequest;
     const uid = authReq.user ? (authReq.user as any).uid || authReq.user.sub : null;
-    const dbCount = await countJobOpportunities();
-    if (dbCount === 0) {
-      await Promise.race([
-        maybeRefreshStaleJobs().catch((err) => {
-          console.warn("[JOBS] initial sync skipped", err);
-          return null;
-        }),
-        new Promise((resolve) => setTimeout(resolve, 4000)),
-      ]);
-    } else {
-      // Logged-in and public traffic both kick a stale refresh in the background
-      // (no await — list latency stays the same). Cron still owns the guaranteed
-      // daily run when the site is quiet.
-      void maybeRefreshStaleJobs().catch((err) => console.warn("[JOBS] background sync skipped", err));
-      void backfillOccupationFamilies().catch((err) =>
-        console.warn("[JOBS] occupation backfill skipped", err)
-      );
-    }
 
     let profile = null;
     if (uid) {
       profile = await getProfileById(uid);
     }
-    const seekerProfile = profileFromOnboarding(
-      (profile?.onboardingData as Record<string, unknown>) ?? {}
+    const seekerProfile = mergeCvSkills(
+      profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}),
+      uid ? await findMasterCv(uid) : null
     );
-    const families = uid && !scopeAll ? seekerFeedFamilies(seekerProfile) : [];
+    const families = uid ? seekerFeedFamilies(seekerProfile) : [];
+    const destination = uid ? String(seekerProfile.destinationCountry || "").trim() : "";
+    const cityFilter =
+      location && destination && location.toLowerCase() !== destination.toLowerCase() ? location : uid ? "" : location;
 
-    let rows = await queryJobsFromDb({
+    if (
+      uid &&
+      (!destination ||
+        (families.length === 0 && normalizeTrack(seekerProfile.industryTrack) !== "other"))
+    ) {
+      const dbCount = await countJobOpportunities();
+      return res.json({
+        jobs: [],
+        attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
+        totalMatched: 0,
+        dbCount,
+        scope: "qualified",
+        occupationFamilies: families,
+      });
+    }
+
+    await maybeRefreshLiveSearchJobs({
       q,
-      location,
       tag,
-      remote,
-      limit: families.length ? Math.min(200, Math.max(80, limit * 8)) : Math.min(120, Math.max(limit * 4, 48)),
+      industryTrack: uid ? seekerProfile.industryTrack : "",
     });
 
-    if (families.length) {
-      rows = rows.filter((job) =>
-        jobFitsSeekerFamilies(
-          classifyJobListing({ title: job.title, description: job.description, tags: job.tags }),
-          families
-        )
-      );
+    const dbCount = await countJobOpportunities();
+    if (dbCount === 0) {
+      void maybeRefreshStaleJobs().catch((err) => {
+        console.warn("[JOBS] fallback sync skipped", err);
+      });
+    }
+
+    const perLane = families.length ? Math.min(80, Math.max(40, limit * 3)) : Math.min(48, Math.max(limit * 2, 24));
+    let rows: Awaited<ReturnType<typeof queryJobsFromDb>> = [];
+    if (uid && !cityFilter) {
+      const [destinationRows, openRemoteRows] = await Promise.all([
+        queryJobsFromDb({
+          q,
+          location: "",
+          tag,
+          remote,
+          families,
+          corridor: destination,
+          lane: "destination",
+          limit: perLane,
+        }),
+        queryJobsFromDb({
+          q,
+          location: "",
+          tag,
+          remote,
+          families,
+          corridor: destination,
+          lane: "open_remote",
+          limit: perLane,
+        }),
+      ]);
+      const seen = new Set<string>();
+      rows = [];
+      for (const row of [...destinationRows, ...openRemoteRows]) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        rows.push(row);
+      }
+    } else {
+      rows = await queryJobsFromDb({
+        q,
+        location: cityFilter,
+        tag,
+        remote,
+        families,
+        corridor: uid ? destination : undefined,
+        lane: uid ? "destination" : undefined,
+        limit: families.length ? Math.min(160, Math.max(64, limit * 6)) : Math.min(80, Math.max(limit * 3, 36)),
+      });
+    }
+
+    if (uid) {
+      rows = rows.filter((job) => jobFitsSeekerAccount(job, seekerProfile, families));
     }
 
     const scored = rows.map((job) => {
@@ -163,7 +229,7 @@ async function listJobsHandler(req: Request, res: Response) {
         uid && profile
           ? scoreJobForSeeker(seekerProfile, job)
           : { matchScore: undefined as number | undefined };
-      return mapJobRow(job, { matchScore: report.matchScore });
+      return mapJobRow(job, { matchScore: report.matchScore }, { excerpt: true });
     });
     scored.sort(compareJobsByMatch);
     const unique = dedupeJobsForFeed(scored);
@@ -188,7 +254,7 @@ async function listJobsHandler(req: Request, res: Response) {
       attribution: "Job data via Arbeitnow, Remotive, Jobicy, RemoteOK, and optional Adzuna",
       totalMatched: unique.length,
       dbCount,
-      scope: families.length && !scopeAll ? "qualified" : "all",
+      scope: uid ? "qualified" : "all",
       occupationFamilies: families,
     });
   } catch (err: unknown) {
@@ -213,9 +279,10 @@ router.get("/:id", optionalAuth, async (req: AuthenticatedRequest, res: Response
     const uid = (req.user as any)?.uid || req.user?.sub;
     let matchScore: number | undefined;
     if (uid) {
-      const profile = await getProfileById(uid);
-      const seekerProfile = profileFromOnboarding(
-        (profile?.onboardingData as Record<string, unknown>) ?? {}
+      const [profile, master] = await Promise.all([getProfileById(uid), findMasterCv(uid)]);
+      const seekerProfile = mergeCvSkills(
+        profileFromOnboarding((profile?.onboardingData as Record<string, unknown>) ?? {}),
+        master
       );
       matchScore = scoreJobForSeeker(seekerProfile, job).matchScore;
     }
@@ -261,7 +328,7 @@ async function handleGeminiAnalyze(req: AuthenticatedRequest, res: Response) {
     if (result.mode === "queued" || wantAsync) {
       return res.status(202).json({ status: "queued", jobId: result.jobId });
     }
-    res.json({ text: result.text || "No response generated.", jobId: result.jobId });
+    res.json({ text: htmlToPlainText(result.text) || "No response generated.", jobId: result.jobId });
   } catch (error) {
     console.error("[ALERT] Gemini Proxy Failure:", error);
     res.status(500).json({ error: "Failed to process AI content analysis" });
@@ -274,7 +341,10 @@ router.post("/analyze", authenticateToken, handleGeminiAnalyze);
 router.get("/gemini/jobs/:jobId", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   const result = await getGeminiJobResult(req.params.jobId);
   if (!result) return res.status(404).json({ error: "Job not found" });
-  res.json(result);
+  res.json({
+    ...result,
+    text: result.text ? htmlToPlainText(result.text) : result.text,
+  });
 });
 
 router.post("/intake", authenticateToken, (req: AuthenticatedRequest, res: Response) => {

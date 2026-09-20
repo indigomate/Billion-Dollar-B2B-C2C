@@ -1,5 +1,9 @@
 import { getApiUrl, hidiFetch } from './api-config';
 import { requireBearerHeaders } from './auth-token';
+import { tokenPaywallFromBody } from './paywall';
+import { sanitizeAccountDeleteError } from './account-delete-error';
+
+export { TokenPaywallError } from './paywall';
 
 export interface LiveJob {
   id: string;
@@ -30,28 +34,10 @@ export interface JobIntelligenceReport {
   proExempt?: boolean;
 }
 
-export class TokenPaywallError extends Error {
-  tokenCost: number;
-  unlockUrl: string;
-  spendable: number;
-  constructor(data: { message?: string; tokenCost?: number; unlockUrl?: string; spendable?: number }) {
-    super(data.message || "This action needs more tokens this period.");
-    this.name = "TokenPaywallError";
-    this.tokenCost = Number(data.tokenCost || 0);
-    this.unlockUrl = data.unlockUrl || "/dashboard/wallet";
-    this.spendable = Number(data.spendable || 0);
-  }
-}
-
-async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
+export async function throwIfPaywall(res: Response, data: Record<string, unknown>, fallback: string): Promise<void> {
   if (res.ok) return;
   if (res.status === 402) {
-    throw new TokenPaywallError({
-      message: String(data.message || data.error || fallback),
-      tokenCost: Number(data.tokenCost || 0),
-      unlockUrl: String(data.unlockUrl || "/dashboard/wallet"),
-      spendable: Number(data.spendable || 0),
-    });
+    throw tokenPaywallFromBody(data, fallback);
   }
   throw new Error(String(data.message || data.error || fallback));
 }
@@ -104,6 +90,14 @@ export async function fetchLiveJobs(params?: {
   return data;
 }
 
+export async function fetchLiveJob(jobId: string): Promise<LiveJob | null> {
+  const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}`), { headers: await authHeaders() });
+  if (res.status === 404) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load job');
+  return (data.job as LiveJob) ?? null;
+}
+
 export async function fetchJobInsights(jobId: string): Promise<JobIntelligenceReport> {
   const res = await hidiFetch(getApiUrl(`/api/jobs/${jobId}/insights`), {
     method: 'POST',
@@ -150,5 +144,5 @@ export async function deleteAccount(confirmation: string): Promise<void> {
     body: JSON.stringify({ confirmation }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Delete failed');
+  if (!res.ok) throw new Error(sanitizeAccountDeleteError(data.error || 'Delete failed'));
 }

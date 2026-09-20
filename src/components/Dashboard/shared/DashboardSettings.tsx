@@ -2,9 +2,10 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../../../hooks/useAuth";
 import { AccountSettings } from "../AccountSettings";
 import { PageHeader } from "../shell/ui";
-import { ORIGIN_COUNTRIES, DESTINATION_COUNTRIES } from "../../../data/countries";
+import { ORIGIN_COUNTRIES, DESTINATION_COUNTRIES, visaRoutesForDestination } from "../../../data/countries";
 import { TrackSelect } from "../../ui/TrackSelect";
 import { makeRoute, normalizeTrack, routeLabel, type TrackId } from "../../../lib/route";
+import { mergeSeekerOnboarding } from "../../../lib/onboarding-blob";
 import {
   cancelPathwaySubscription,
   startPathwaySubscriptionCheckout,
@@ -76,6 +77,27 @@ export function DashboardSettings() {
   }, []);
 
   useEffect(() => {
+    if (!profile) return;
+    const next = (profile.onboardingData || {}) as Record<string, unknown>;
+    setFullName(profile.fullName || "");
+    setCompany(String(profile.current_company || ""));
+    setOrigin(String(next.origin_country || ""));
+    setDestination(
+      String(next.destination_country || (profile.role === "earner" ? next.currentCountry || "" : ""))
+    );
+    setTrack(
+      normalizeTrack(
+        next.industry_track || next.track || (profile.role === "earner" ? next.roleTitle : next.target_role)
+      )
+    );
+    setTargetRole(String(next.target_role || next.currentRole || ""));
+    setSkillsText(
+      Array.isArray(next.skills) ? (next.skills as string[]).join(", ") : String(next.skills || "")
+    );
+    setBio(String(next.bio || ""));
+  }, [profile]);
+
+  useEffect(() => {
     setConsultationRate(
       profile?.consultation_rate_cents != null
         ? String((profile.consultation_rate_cents as number) / 100)
@@ -104,19 +126,30 @@ export function DashboardSettings() {
       await updateProfile({
         fullName: fullName.trim() || profile?.fullName,
         current_company: company.trim() || undefined,
-        onboardingData: {
-          ...od,
-          origin_country: origin || od.origin_country,
-          destination_country: destination || od.destination_country,
-          ...(isEarner && destination ? { currentCountry: destination } : {}),
-          industry_track: track || od.industry_track,
-          target_role: targetRole.trim() || od.target_role,
-          skills: skillsText
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          bio: bio.trim() || od.bio,
-        },
+        onboardingData: isEarner
+          ? {
+              ...od,
+              origin_country: origin || od.origin_country,
+              destination_country: destination || od.destination_country,
+              ...(destination ? { currentCountry: destination } : {}),
+              industry_track: track || od.industry_track,
+              track: track || od.track,
+              target_role: targetRole.trim() || od.target_role,
+              skills: skillsText
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean),
+              bio: bio.trim() || od.bio,
+            }
+          : mergeSeekerOnboarding(od, {
+              origin_country: origin,
+              destination_country: destination,
+              industry_track: track,
+              target_role: targetRole.trim(),
+              skills: skillsText,
+              visa_route: visaRoutesForDestination(destination)[0] || String(od.visa_route || ""),
+              bio: bio.trim(),
+            }),
         ...(profile?.role === "earner"
           ? {
               consultation_rate_cents: rateCents,
@@ -218,7 +251,17 @@ export function DashboardSettings() {
             ))}
           </select>
         </div>
-        <TrackSelect value={track} onChange={setTrack} label="Industry track" compact />
+        <TrackSelect
+          value={track}
+          onChange={setTrack}
+          label="Industry track"
+          compact
+          hint={
+            profile?.role === "seeker"
+              ? "Jobs on your board and in corridor emails stay in this industry: on-site in your destination, plus remote that does not require you to already live there."
+              : undefined
+          }
+        />
         {profile?.role === "earner" ? (
           <div className="pt-3 border-t border-gray-100 space-y-3">
             <h3 className="text-sm font-semibold text-[var(--hidi-slate)]">Consultation settings</h3>
@@ -394,11 +437,24 @@ export function DashboardSettings() {
           />
         </label>
         <label className="flex items-center justify-between gap-3 text-sm">
-          <span>Product update emails (preference)</span>
+          <span>Email me matching jobs every 3 days</span>
           <input
             type="checkbox"
-            checked={prefs.emailProductUpdates}
-            onChange={(e) => savePrefs({ ...prefs, emailProductUpdates: e.target.checked })}
+            checked={!profile?.job_digest_opt_out}
+            onChange={(e) => {
+              void updateProfile({ job_digest_opt_out: !e.target.checked });
+            }}
+            className="rounded"
+          />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>Email me corridor visa briefs (welcome series + digest block)</span>
+          <input
+            type="checkbox"
+            checked={!profile?.education_opt_out}
+            onChange={(e) => {
+              void updateProfile({ education_opt_out: !e.target.checked });
+            }}
             className="rounded"
           />
         </label>

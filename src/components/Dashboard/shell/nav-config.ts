@@ -3,6 +3,7 @@ import {
   Briefcase,
   Compass,
   DollarSign,
+  FileText,
   Home,
   Inbox,
   MessageSquare,
@@ -12,6 +13,7 @@ import {
   Users,
   Wallet,
   Calendar,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
@@ -105,6 +107,7 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
           label: "Find work",
           items: [
             { to: "/dashboard/opportunities", label: "Jobs", icon: Briefcase },
+            { to: "/dashboard/cv", label: "CV", icon: FileText },
             { to: "/dashboard/applications", label: "Job tracker", icon: Bookmark },
             { to: "/dashboard/marketplace", label: "Blueprints", icon: Compass },
           ],
@@ -112,6 +115,7 @@ export function groupsForRole(role: DashboardRole, isAdmin: boolean): NavGroup[]
         {
           label: "Get help",
           items: [
+            { to: "/dashboard/learn", label: "Learn", icon: BookOpen },
             { to: "/dashboard/consultations", label: "Mentors", icon: Users },
             { to: "/dashboard/messages", label: "Messages", icon: MessageSquare },
           ],

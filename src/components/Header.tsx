@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { navigate } from "../App";
+import { destinationAfterAuth, postAuthPath, type PostAuthDestination } from "../lib/auth-flow";
 import { useAuth } from "../hooks/useAuth";
 import { HidiLogo } from "./ui/HidiLogo";
 import { StaggeredMenu } from "./ui/StaggeredMenu";
@@ -13,6 +14,7 @@ type NavItem = {
 const NAV_LINKS: NavItem[] = [
   { id: "jobs", label: "Jobs", href: "/jobs" },
   { id: "blueprints", label: "Blueprints", href: "/blueprints" },
+  { id: "guides", label: "Guides", href: "/guides" },
   { id: "blog", label: "Blog", href: "/blog" },
   { id: "lawyers", label: "For Lawyers", href: "/for-lawyers" },
 ];
@@ -21,6 +23,22 @@ const SOCIAL_ITEMS = [
   { label: "Twitter", link: "https://twitter.com" },
   { label: "LinkedIn", link: "https://linkedin.com" },
 ];
+
+function dashboardLabelFor(dest: PostAuthDestination | null): string {
+  if (!dest) return "Log in";
+  switch (dest.to) {
+    case "/confirm-email":
+      return "Confirm email";
+    case "/dashboard":
+      return "Dashboard";
+    case "/onboarding":
+      return "Finish setup";
+    default: {
+      const _never: never = dest;
+      return _never;
+    }
+  }
+}
 
 function goTo(href: string) {
   if (href.startsWith("#")) {
@@ -38,9 +56,9 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const { user, profile, signOut } = useAuth();
 
-  const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
-  const dashboardLink = hasCompletedOnboarding ? "/dashboard" : "/onboarding";
-  const dashboardLabel = hasCompletedOnboarding ? "Dashboard" : "Finish setup";
+  const dest = user ? destinationAfterAuth(user, profile) : null;
+  const dashboardLink = dest ? postAuthPath(dest) : "/login";
+  const dashboardLabel = dashboardLabelFor(dest);
 
   const menuItems = [
     ...NAV_LINKS.map((item) => ({ label: item.label, link: item.href })),

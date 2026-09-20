@@ -19,6 +19,11 @@ import {
   signHidiSession,
 } from "../lib/session-token";
 import { isAdminEmail } from "../../lib/admin";
+import { resolveOnboardingCompleteWrite } from "../../lib/auth-flow";
+import { setJobDigestOptOut } from "../lib/job-digest-campaign";
+import { setEducationOptOut } from "../lib/education-campaign";
+import { attachReferralCode, getReferralSummary } from "../lib/referral";
+import { sanitizeAccountDeleteError } from "../../lib/account-delete-error";
 
 const router = Router();
 
@@ -101,6 +106,8 @@ function profileToClient(profile: NonNullable<Awaited<ReturnType<typeof getProfi
     scheduling_url: profile.schedulingUrl ?? null,
     accepting_bookings: profile.acceptingBookings !== false,
     stripe_connect_ready: Boolean(profile.stripeConnectAccountId),
+    job_digest_opt_out: Boolean(profile.jobDigestOptOut),
+    education_opt_out: Boolean(profile.educationOptOut),
   };
 }
 
@@ -146,10 +153,16 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
         : cleaned.currentCompany !== undefined
           ? (cleaned.currentCompany as string | null)
           : undefined;
-    const isFirstTimeOnboarding =
+    const requestedFirstTime =
       cleaned.isFirstTimeOnboarding !== undefined
         ? Boolean(cleaned.isFirstTimeOnboarding)
         : undefined;
+    const completeWrite = resolveOnboardingCompleteWrite({
+      requestedFirstTime,
+      emailVerified: Boolean(req.user?.email_verified),
+      isAdmin: isAdminEmail(req.user?.email),
+    });
+    const isFirstTimeOnboarding = completeWrite.isFirstTimeOnboarding;
     const onboardingData =
       cleaned.onboardingData !== undefined ? cleaned.onboardingData : undefined;
     const consultationRateCents =
@@ -179,15 +192,57 @@ router.patch("/me", authenticateToken, async (req: AuthenticatedRequest, res: Re
       consultationRateCents,
       schedulingUrl,
     });
+    if (cleaned.job_digest_opt_out !== undefined || cleaned.jobDigestOptOut !== undefined) {
+      const optOut = Boolean(
+        cleaned.job_digest_opt_out !== undefined ? cleaned.job_digest_opt_out : cleaned.jobDigestOptOut
+      );
+      await setJobDigestOptOut(uid, optOut);
+      if (profile) profile.jobDigestOptOut = optOut;
+    }
+    if (cleaned.education_opt_out !== undefined || cleaned.educationOptOut !== undefined) {
+      const optOut = Boolean(
+        cleaned.education_opt_out !== undefined ? cleaned.education_opt_out : cleaned.educationOptOut
+      );
+      await setEducationOptOut(uid, optOut);
+      if (profile) profile.educationOptOut = optOut;
+    }
     if (cleaned.accepting_bookings !== undefined) {
       await setAcceptingBookings(uid, Boolean(cleaned.accepting_bookings));
       profile!.acceptingBookings = Boolean(cleaned.accepting_bookings);
+    }
+    const referredCode =
+      cleaned.referred_code !== undefined
+        ? String(cleaned.referred_code || "")
+        : cleaned.referredCode !== undefined
+          ? String(cleaned.referredCode || "")
+          : "";
+    if (referredCode) {
+      await attachReferralCode(uid, referredCode);
+    }
+    if (completeWrite.refuseComplete) {
+      return res.status(403).json({
+        error: "Confirm your email before finishing setup.",
+        draftSaved: onboardingData !== undefined,
+      });
     }
     const unlocked = await listEntitlementBlueprintIds(uid);
     res.json(profileToClient(profile!, unlocked));
   } catch (err: any) {
     console.error("[ACCOUNT] PATCH /me failed:", err);
     res.status(500).json({ error: err?.message || "Failed to update profile" });
+  }
+});
+
+router.get("/referral", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const uid = (req.user as any)?.uid || req.user?.sub;
+    if (!uid) return res.status(401).json({ error: "Missing user id" });
+    const summary = await getReferralSummary(uid);
+    if (!summary) return res.status(404).json({ error: "Profile not found" });
+    res.json(summary);
+  } catch (err: any) {
+    console.error("[ACCOUNT] GET /referral failed:", err);
+    res.status(500).json({ error: err?.message || "Failed to load referral" });
   }
 });
 
@@ -259,9 +314,10 @@ router.post("/delete", authenticateToken, async (req: AuthenticatedRequest, res:
     }
 
     res.json({ ok: true, deleted: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[ACCOUNT] delete failed:", err);
-    res.status(500).json({ error: err?.message || "Delete failed" });
+    const raw = err instanceof Error ? err.message : "";
+    res.status(500).json({ error: sanitizeAccountDeleteError(raw) });
   }
 });
 

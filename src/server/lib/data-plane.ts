@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lte, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import crypto from "crypto";
 import { calcWeightedProgress } from "../../lib/workspace-progress";
@@ -7,6 +7,7 @@ import { resolveLegalChecklist } from "../../lib/legal-pathways";
 import { isEditableBlueprintStatus, type BlueprintSubmission } from "../../lib/blueprint-submission";
 import { ingestBlueprintDocument } from "./blueprint-document";
 import { db } from "../../db/index";
+import { resolveInsertAccountType, resolveWritableAccountType } from "../../config/launch";
 import { resolveSeekerPlan, isTokenExemptProfile, legacyStatusForPlan } from "../../lib/subscription-plan";
 import type { SubscriptionPlanId } from "../../config/pricing";
 import { CATALOG_ITEMS } from "../../config/pricing";
@@ -45,6 +46,8 @@ import {
   seekerRouteFromOnboarding,
   type Route,
 } from "../../lib/route";
+
+export { deleteAccountFromPg } from "./account-delete";
 
 export const PIPELINE_STAGES = [
   "corridor_match",
@@ -93,6 +96,10 @@ const SERVER_PROTECTED_PROFILE_KEYS = new Set([
   "stripeCustomerId",
   "stripe_subscription_id",
   "stripeSubscriptionId",
+  "referral_code",
+  "referralCode",
+  "referred_by_user_id",
+  "referredByUserId",
 ]);
 
 export function stripClientEntitlementFields<T extends Record<string, unknown>>(updates: T): Partial<T> {
@@ -135,6 +142,19 @@ export async function getProfileById(id: string) {
   return rows[0] || null;
 }
 
+export async function getProfilesByIds(ids: string[]) {
+  const unique = [...new Set(ids.map((id) => String(id || "").trim()).filter(Boolean))];
+  if (unique.length === 0) return [];
+  return db
+    .select({
+      id: profiles.id,
+      fullName: profiles.fullName,
+      accountType: profiles.accountType,
+    })
+    .from(profiles)
+    .where(inArray(profiles.id, unique));
+}
+
 export async function upsertProfile(
   id: string,
   data: {
@@ -156,7 +176,7 @@ export async function upsertProfile(
         id,
         email: data.email.toLowerCase(),
         fullName: data.fullName || "HIDI User",
-        accountType: data.accountType || "seeker",
+        accountType: resolveInsertAccountType(data.accountType),
         currentCompany: data.currentCompany ?? null,
         isFirstTimeOnboarding: data.isFirstTimeOnboarding ?? true,
         onboardingData: data.onboardingData ?? null,
@@ -172,7 +192,7 @@ export async function upsertProfile(
     .set({
       email: data.email.toLowerCase(),
       fullName: data.fullName ?? existing.fullName,
-      accountType: data.accountType ?? existing.accountType,
+      accountType: resolveWritableAccountType(existing.accountType, data.accountType),
       currentCompany: data.currentCompany !== undefined ? data.currentCompany : existing.currentCompany,
       isFirstTimeOnboarding:
         data.isFirstTimeOnboarding !== undefined
@@ -1474,54 +1494,20 @@ export async function exportAccountFromPg(uid: string) {
   };
 }
 
-export async function deleteAccountFromPg(uid: string) {
-  // Chat cleanup
-  const convos = await db
-    .select()
-    .from(conversations)
-    .where(or(eq(conversations.participantA, uid), eq(conversations.participantB, uid)));
-  for (const c of convos) {
-    await db.delete(chatMessages).where(eq(chatMessages.conversationId, c.id));
-  }
-  await db
-    .delete(conversations)
-    .where(or(eq(conversations.participantA, uid), eq(conversations.participantB, uid)));
-
-  await db.delete(walletLedger).where(eq(walletLedger.seekerId, uid));
-  await db.delete(savedBlueprints).where(eq(savedBlueprints.seekerId, uid));
-  await db.delete(payoutRequests).where(eq(payoutRequests.earnerId, uid));
-  await db.delete(verificationSubmissions).where(eq(verificationSubmissions.earnerId, uid));
-  await db
-    .delete(lawyerInquiries)
-    .where(or(eq(lawyerInquiries.seekerId, uid), eq(lawyerInquiries.lawyerId, uid)));
-  await db.delete(entitlements).where(eq(entitlements.seekerId, uid));
-  await db.delete(blueprintWorkspaces).where(eq(blueprintWorkspaces.seekerId, uid));
-  await db.delete(sales).where(eq(sales.seekerId, uid));
-  await db.delete(engagements).where(or(eq(engagements.seekerId, uid), eq(engagements.earnerId, uid)));
-  await db.delete(intakeBlueprints).where(eq(intakeBlueprints.earnerId, uid));
-  await db.delete(escrow).where(or(eq(escrow.seekerId, uid), eq(escrow.guideId, uid)));
-  await db.delete(profiles).where(eq(profiles.id, uid));
-}
-
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
 export async function getWalletBalanceTokens(seekerId: string): Promise<number> {
-  const rows = await db
+  const [row] = await db
     .select({
-      entryType: walletLedger.entryType,
-      amountCents: walletLedger.amountCents,
-      ledgerUnit: walletLedger.ledgerUnit,
+      balance: sql<number>`coalesce(sum(case
+        when ${walletLedger.ledgerUnit} in ('usd_legacy', 'plan_tokens') then 0
+        when ${walletLedger.entryType} = 'credit' then ${walletLedger.amountCents}
+        else -${walletLedger.amountCents}
+      end), 0)::int`,
     })
     .from(walletLedger)
     .where(eq(walletLedger.seekerId, seekerId));
-
-  let balance = 0;
-  for (const row of rows) {
-    if (row.ledgerUnit === "usd_legacy" || row.ledgerUnit === "plan_tokens") continue;
-    if (row.entryType === "credit") balance += row.amountCents;
-    else balance -= row.amountCents;
-  }
-  return balance;
+  return Number(row?.balance ?? 0);
 }
 
 /** @deprecated Use getWalletBalanceTokens — wallet now stores HIDI tokens. */
@@ -2143,7 +2129,8 @@ export async function listConversationsForUser(userId: string) {
     .select()
     .from(conversations)
     .where(or(eq(conversations.participantA, userId), eq(conversations.participantB, userId)))
-    .orderBy(desc(conversations.lastMessageAt));
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(100);
 }
 
 export async function listMessages(conversationId: string, limit = 100) {
@@ -2618,6 +2605,20 @@ export async function getAdminOverviewStats() {
     .from(sales)
     .where(sql`${sales.createdAt} >= ${d30}`);
 
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const [usersTotal] = await db.select({ c: count() }).from(profiles);
+  const roleCounts = await db
+    .select({ role: profiles.accountType, c: count() })
+    .from(profiles)
+    .groupBy(profiles.accountType);
+  const [usersToday] = await db
+    .select({ c: count() })
+    .from(profiles)
+    .where(gte(profiles.createdAt, startOfToday));
+  const [users7] = await db.select({ c: count() }).from(profiles).where(gte(profiles.createdAt, d7));
+  const [users30] = await db.select({ c: count() }).from(profiles).where(gte(profiles.createdAt, d30));
+
   const recentSales = await db
     .select({
       id: sales.id,
@@ -2642,6 +2643,13 @@ export async function getAdminOverviewStats() {
     open_engagements: Number(openEngagements?.c || 0),
     revenue_7d: Number(sales7[0]?.total || 0),
     revenue_30d: Number(sales30[0]?.total || 0),
+    users_total: Number(usersTotal?.c || 0),
+    users_seekers: Number(roleCounts.find((r) => r.role === "seeker")?.c || 0),
+    users_earners: Number(roleCounts.find((r) => r.role === "earner")?.c || 0),
+    users_legal: Number(roleCounts.find((r) => r.role === "legal_partner")?.c || 0),
+    users_today: Number(usersToday?.c || 0),
+    users_7d: Number(users7?.c || 0),
+    users_30d: Number(users30?.c || 0),
     recent_sales: recentSales.map((s) => ({
       id: s.id,
       amount: Number(s.amount),
@@ -2718,22 +2726,140 @@ export async function listAdminSubscriptions() {
   return results;
 }
 
-export async function searchAdminUsers(q: string, limit = 50) {
-  const term = `%${q.trim().toLowerCase()}%`;
-  if (!q.trim()) {
-    const rows = await db.select().from(profiles).orderBy(desc(profiles.createdAt)).limit(limit);
-    return rows;
+export type AdminUserListQuery = {
+  q?: string;
+  role?: string;
+  from?: string;
+  to?: string;
+  onboarded?: string;
+  limit?: number;
+  offset?: number;
+};
+
+function corridorFromOnboarding(data: unknown) {
+  const d = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const origin = String(d.origin_country || d.originCountry || "").trim();
+  const destination = String(d.destination_country || d.destinationCountry || d.currentCountry || "").trim();
+  const track = String(d.industry_track || d.industryTrack || d.track || "").trim();
+  return {
+    origin: origin || null,
+    destination: destination || null,
+    track: track || null,
+  };
+}
+
+function parseDayStart(raw: string): Date | null {
+  if (!raw) return null;
+  const d = new Date(`${raw}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseDayEnd(raw: string): Date | null {
+  if (!raw) return null;
+  const d = new Date(`${raw}T23:59:59.999`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export async function searchAdminUsers(opts: AdminUserListQuery) {
+  const q = (opts.q || "").trim().toLowerCase();
+  const role = opts.role && opts.role !== "all" ? opts.role : "";
+  const from = parseDayStart(opts.from || "");
+  const to = parseDayEnd(opts.to || "");
+  const onboarded = opts.onboarded === "yes" || opts.onboarded === "no" ? opts.onboarded : "";
+  const limit = Math.min(200, Math.max(1, opts.limit || 50));
+  const offset = Math.max(0, opts.offset || 0);
+
+  const filters = [];
+  if (q) {
+    const term = `%${q}%`;
+    filters.push(or(sql`lower(${profiles.email}) like ${term}`, sql`lower(${profiles.fullName}) like ${term}`));
   }
-  return db
-    .select()
-    .from(profiles)
-    .where(
-      or(
-        sql`lower(${profiles.email}) like ${term}`,
-        sql`lower(${profiles.fullName}) like ${term}`
-      )
-    )
-    .limit(limit);
+  if (role === "seeker" || role === "earner" || role === "legal_partner") {
+    filters.push(eq(profiles.accountType, role));
+  }
+  if (from) filters.push(gte(profiles.createdAt, from));
+  if (to) filters.push(lte(profiles.createdAt, to));
+  if (onboarded === "yes") filters.push(eq(profiles.isFirstTimeOnboarding, false));
+  if (onboarded === "no") filters.push(eq(profiles.isFirstTimeOnboarding, true));
+  const where = filters.length ? and(...filters) : undefined;
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const d7 = new Date(now.getTime() - 7 * 86400000);
+  const d30 = new Date(now.getTime() - 30 * 86400000);
+
+  const [rows, countRow, roleCounts, todayRow, weekRow, monthRow] = await Promise.all([
+    where
+      ? db.select().from(profiles).where(where).orderBy(desc(profiles.createdAt)).limit(limit).offset(offset)
+      : db.select().from(profiles).orderBy(desc(profiles.createdAt)).limit(limit).offset(offset),
+    where
+      ? db.select({ c: count() }).from(profiles).where(where)
+      : db.select({ c: count() }).from(profiles),
+    db.select({ role: profiles.accountType, c: count() }).from(profiles).groupBy(profiles.accountType),
+    db.select({ c: count() }).from(profiles).where(gte(profiles.createdAt, startOfToday)),
+    db.select({ c: count() }).from(profiles).where(gte(profiles.createdAt, d7)),
+    db.select({ c: count() }).from(profiles).where(gte(profiles.createdAt, d30)),
+  ]);
+
+  const ids = rows.map((p) => p.id);
+  const [entitlementRows, walletRows] = ids.length
+    ? await Promise.all([
+        db
+          .select({ seekerId: entitlements.seekerId, c: count() })
+          .from(entitlements)
+          .where(inArray(entitlements.seekerId, ids))
+          .groupBy(entitlements.seekerId),
+        db
+          .select({
+            seekerId: walletLedger.seekerId,
+            balance: sql<number>`coalesce(sum(case when ${walletLedger.entryType} = 'credit' then ${walletLedger.amountCents} else -${walletLedger.amountCents} end), 0)`,
+          })
+          .from(walletLedger)
+          .where(inArray(walletLedger.seekerId, ids))
+          .groupBy(walletLedger.seekerId),
+      ])
+    : [[], []];
+
+  const unlockedBy = new Map(entitlementRows.map((r) => [r.seekerId, Number(r.c || 0)]));
+  const walletBy = new Map(walletRows.map((r) => [r.seekerId, Number(r.balance || 0)]));
+  const countByRole = Object.fromEntries(roleCounts.map((r) => [r.role, Number(r.c || 0)]));
+
+  return {
+    users: rows.map((p) => {
+      const corridor = corridorFromOnboarding(p.onboardingData);
+      return {
+        id: p.id,
+        email: p.email,
+        full_name: p.fullName,
+        account_type: p.accountType,
+        subscription_status: p.subscriptionStatus,
+        subscription_plan: p.subscriptionPlan,
+        is_core_earner: Boolean(p.isCoreEarner),
+        monthly_guarantee_amount_cents: p.monthlyGuaranteeAmountCents ?? null,
+        unlocked_count: unlockedBy.get(p.id) || 0,
+        wallet_balance_cents: walletBy.get(p.id) || 0,
+        created_at: p.createdAt,
+        is_first_time_onboarding: p.isFirstTimeOnboarding !== false,
+        origin_country: corridor.origin,
+        destination_country: corridor.destination,
+        industry_track: corridor.track,
+      };
+    }),
+    total: Number(countRow[0]?.c || 0),
+    counts: {
+      all: Object.values(countByRole).reduce((n, v) => n + v, 0),
+      seeker: countByRole.seeker || 0,
+      earner: countByRole.earner || 0,
+      legal_partner: countByRole.legal_partner || 0,
+    },
+    recent: {
+      today: Number(todayRow[0]?.c || 0),
+      d7: Number(weekRow[0]?.c || 0),
+      d30: Number(monthRow[0]?.c || 0),
+    },
+    limit,
+    offset,
+  };
 }
 
 export async function listAdminEngagements(limit = 100) {

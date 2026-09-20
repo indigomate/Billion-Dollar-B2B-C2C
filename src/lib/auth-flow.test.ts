@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   AUTH_PROFILE_TIMEOUT_MS,
+  confirmEmailContinueUrl,
+  destinationAfterAuth,
   destinationAfterProfile,
   destinationForUid,
   friendlyAuthError,
   postAuthPath,
   prefersRedirectAuth,
   isLikelyNewFirebaseUser,
+  mayCompleteOnboarding,
+  needsEmailConfirmation,
+  resolveOnboardingCompleteWrite,
   withTimeout,
 } from "./auth-flow";
 
@@ -15,7 +20,8 @@ describe("friendlyAuthError", () => {
   it("maps common Firebase codes to short copy", () => {
     assert.equal(friendlyAuthError({ code: "auth/invalid-credential" }), "Invalid email or password.");
     assert.equal(friendlyAuthError({ code: "auth/email-already-in-use" }).includes("already"), true);
-    assert.equal(friendlyAuthError({ code: "auth/popup-blocked" }).includes("blocked"), true);
+    assert.equal(friendlyAuthError({ code: "auth/popup-blocked" }).includes("email"), true);
+    assert.match(friendlyAuthError({ code: "auth/expired-action-code" }), /expired/);
   });
 
   it("falls back to a generic message", () => {
@@ -46,6 +52,56 @@ describe("postAuthPath", () => {
     assert.equal(
       postAuthPath({ to: "/onboarding", role: "seeker" }, extra),
       "/onboarding?plan=pro&origin=Nigeria&role=seeker"
+    );
+  });
+
+  it("sends unverified new accounts to confirm-email", () => {
+    assert.equal(confirmEmailContinueUrl("https://hidijobs.com"), "https://hidijobs.com/confirm-email");
+    assert.equal(confirmEmailContinueUrl("https://hidijobs.com/"), "https://hidijobs.com/confirm-email");
+  });
+});
+
+describe("needsEmailConfirmation", () => {
+  it("blocks new unverified accounts from onboarding", () => {
+    assert.equal(needsEmailConfirmation({ emailVerified: false }, { isFirstTimeOnboarding: true }), true);
+    assert.equal(needsEmailConfirmation({ emailVerified: false }, null), true);
+    assert.deepEqual(
+      destinationAfterAuth({ uid: "u1", emailVerified: false }, { uid: "u1", isFirstTimeOnboarding: true, role: "seeker" }),
+      { to: "/confirm-email" }
+    );
+  });
+
+  it("lets verified and already-onboarded accounts through", () => {
+    assert.equal(needsEmailConfirmation({ emailVerified: true }, { isFirstTimeOnboarding: true }), false);
+    assert.equal(needsEmailConfirmation({ emailVerified: false }, { isFirstTimeOnboarding: false }), false);
+    assert.deepEqual(
+      destinationAfterAuth({ uid: "u1", emailVerified: true }, { uid: "u1", isFirstTimeOnboarding: true, role: "seeker" }),
+      { to: "/onboarding", role: "seeker" }
+    );
+  });
+});
+
+describe("mayCompleteOnboarding", () => {
+  it("requires a verified email unless the actor is an admin", () => {
+    assert.equal(mayCompleteOnboarding({ emailVerified: false }), false);
+    assert.equal(mayCompleteOnboarding({ emailVerified: true }), true);
+    assert.equal(mayCompleteOnboarding({ emailVerified: false, isAdmin: true }), true);
+  });
+});
+
+describe("resolveOnboardingCompleteWrite", () => {
+  it("omits the complete flag so a corridor draft can still persist", () => {
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: false, emailVerified: false }),
+      { refuseComplete: true }
+    );
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: false, emailVerified: true }),
+      { isFirstTimeOnboarding: false, refuseComplete: false }
+    );
+    assert.deepEqual(
+      resolveOnboardingCompleteWrite({ requestedFirstTime: undefined, emailVerified: false }),
+      { refuseComplete: false }
     );
   });
 });

@@ -1,0 +1,40 @@
+name: Onboarding recovery emails
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List inboxes only — do not send"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      limit:
+        description: "Max seekers this run"
+        required: false
+        default: "400"
+
+jobs:
+  recover:
+    name: POST /api/internal/cron/onboarding-recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Email seekers whose corridor never saved
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          LIMIT: ${{ github.event.inputs.limit }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "Add repository secret CRON_SECRET (same value as Render hidi-api)."
+            exit 1
+          fi
+          curl --fail --show-error --max-time 240 \
+            -X POST "https://hidi-api.onrender.com/api/internal/cron/onboarding-recovery" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{\"limit\":${LIMIT:-400},\"dryRun\":${DRY_RUN:-false}}"

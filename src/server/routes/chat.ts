@@ -5,6 +5,7 @@ import {
   getConversationById,
   getOrCreateConversation,
   getProfileById,
+  getProfilesByIds,
   listConversationsForUser,
   listMessages,
   sendChatMessage,
@@ -17,25 +18,26 @@ router.get("/conversations", authenticateToken, async (req: AuthenticatedRequest
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
     const rows = await listConversationsForUser(uid);
-    const enriched = await Promise.all(
-      rows.map(async (c) => {
-        const otherId = c.participantA === uid ? c.participantB : c.participantA;
-        const other = await getProfileById(otherId);
-        return {
-          id: c.id,
-          subject: c.subject,
-          last_message_at: c.lastMessageAt,
-          created_at: c.createdAt,
-          other_user: other
-            ? {
-                id: other.id,
-                full_name: other.fullName,
-                role: other.accountType,
-              }
-            : { id: otherId, full_name: "HIDI User", role: "seeker" },
-        };
-      })
-    );
+    const otherIds = rows.map((c) => (c.participantA === uid ? c.participantB : c.participantA));
+    const others = await getProfilesByIds(otherIds);
+    const otherById = new Map(others.map((profile) => [profile.id, profile]));
+    const enriched = rows.map((c) => {
+      const otherId = c.participantA === uid ? c.participantB : c.participantA;
+      const other = otherById.get(otherId);
+      return {
+        id: c.id,
+        subject: c.subject,
+        last_message_at: c.lastMessageAt,
+        created_at: c.createdAt,
+        other_user: other
+          ? {
+              id: other.id,
+              full_name: other.fullName,
+              role: other.accountType,
+            }
+          : { id: otherId, full_name: "HIDI User", role: "seeker" },
+      };
+    });
     res.json({ conversations: enriched });
   } catch (err: any) {
     console.error("[CHAT] list conversations failed:", err);

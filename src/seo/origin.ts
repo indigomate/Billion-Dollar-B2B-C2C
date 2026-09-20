@@ -1,6 +1,11 @@
 export const SITE_ORIGIN = "https://hidijobs.com";
 export const SITE_NAME = "HIDI";
-export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-banner.svg`;
+/** PNG, not SVG — X/Twitter/LinkedIn/iMessage ignore SVG Open Graph images. */
+export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-banner.png`;
+export const DEFAULT_OG_IMAGE_WIDTH = "1200";
+export const DEFAULT_OG_IMAGE_HEIGHT = "630";
+export const DEFAULT_OG_IMAGE_TYPE = "image/png";
+export const DEFAULT_OG_IMAGE_ALT = "HIDI — Copy the people who already got hired";
 export const DEFAULT_ROBOTS =
   "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
 export const NOINDEX_ROBOTS = "noindex, nofollow";
@@ -34,7 +39,9 @@ export const PRIVATE_PATH_PREFIXES = [
   "/admin",
   "/login",
   "/signup",
+  "/confirm-email",
   "/auth",
+  "/join",
 ] as const;
 
 export function isNoIndexPath(pathname: string): boolean {

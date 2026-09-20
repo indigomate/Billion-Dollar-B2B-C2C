@@ -1,7 +1,7 @@
 import type { Response, Router } from "express";
 import { authenticateToken, type AuthenticatedRequest } from "../middleware/auth";
 import { isApplicationStatus } from "../../lib/placement/application-status";
-import { buildUpgradePayload, InsufficientTokensError } from "../lib/token-spend";
+import { buildUpgradePayload, InsufficientTokensError, StarterRequiredError } from "../lib/token-spend";
 import {
   changeApplicationStatus,
   confirmApply,
@@ -24,8 +24,11 @@ function uidOf(req: AuthenticatedRequest): string | null {
 }
 
 function sendPlacementError(res: Response, err: unknown, fallback: string) {
+  if (err instanceof StarterRequiredError) {
+    return res.status(402).json(buildUpgradePayload(err.actionId, 0, { reason: "plan", jobTitle: err.jobTitle }));
+  }
   if (err instanceof InsufficientTokensError) {
-    return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable));
+    return res.status(402).json(buildUpgradePayload(err.actionId, err.spendable, { jobTitle: err.jobTitle }));
   }
   if (err instanceof PlacementError) {
     return res.status(err.status).json({ error: err.message });
@@ -120,6 +123,8 @@ export function registerJobPlacementRoutes(router: Router) {
         cv: result.saved,
         reused: result.reused,
         tokenCost: result.tokenCost,
+        report: result.report,
+        reportReused: result.reportReused,
       });
     } catch (err: unknown) {
       sendPlacementError(res, err, "Failed to generate CV");
@@ -205,6 +210,8 @@ export async function postTailoredCvHandler(req: AuthenticatedRequest, res: Resp
       text: result.saved.markdown,
       reused: result.reused,
       tokenCost: result.tokenCost,
+      report: result.report,
+      reportReused: result.reportReused,
     });
   } catch (err: unknown) {
     sendPlacementError(res, err, "Tailored CV failed");

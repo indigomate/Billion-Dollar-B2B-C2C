@@ -1,8 +1,12 @@
 import { asStringArray, clampScore, defaultDisclaimer } from "../../../lib/placement/defaults";
+import { htmlToPlainText, sanitizeGeneratedText } from "../../../lib/plain-text";
+import { sanitizeDeepReport } from "../../../lib/placement/sanitize-generated";
 import { normalizeFitVerdict } from "../../../lib/placement/fit-verdict";
-import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict } from "../../../lib/placement/types";
+import { REPORT_DISCLAIMER, type DeepReport, type FitVerdict, type ParsedCv } from "../../../lib/placement/types";
 import type { jobOpportunities } from "../../../db/schema";
 import { scoreJobForSeeker, type SeekerJobProfile } from "../job-intelligence";
+import { CORRIDOR_GUIDES } from "../../../data/corridor-education";
+import { matchCorridorGuide, visaBulletsFromGuide } from "../../../lib/corridor-education";
 
 type JobRow = typeof jobOpportunities.$inferSelect;
 
@@ -45,7 +49,7 @@ function keywordsFrom(text: string, limit: number): string[] {
 }
 
 function splitRequirements(description: string): { must: string[]; nice: string[] } {
-  const lines = description
+  const lines = htmlToPlainText(description)
     .split(/\n/)
     .map((l) => l.replace(/^[-*•]\s+/, "").trim())
     .filter((l) => l.length > 12 && l.length < 220);
@@ -58,23 +62,30 @@ function splitRequirements(description: string): { must: string[]; nice: string[
   };
 }
 
-export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): DeepReport {
+export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow, sourceCv?: ParsedCv | null): DeepReport {
   const scored = scoreJobForSeeker(profile, job);
-  const jobText = `${job.title} ${job.description ?? ""} ${(job.tags ?? []).join(" ")}`;
+  const jobText = `${job.title} ${htmlToPlainText(job.description)} ${(job.tags ?? []).join(" ")}`;
   const ats = keywordsFrom(jobText, 10);
+  const seekerSkills = [
+    ...(profile.skills ?? []),
+    ...(sourceCv?.skills ?? []),
+    ...(sourceCv?.experience.flatMap((role) => [role.title, ...role.bullets]) ?? []),
+  ];
   const skillHits = (profile.skills ?? []).filter((skill) =>
     jobText.toLowerCase().includes(skill.toLowerCase())
   );
+  const cvHits = ats.filter((kw) =>
+    seekerSkills.some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase()))
+  );
+  const mergedHits = Array.from(new Set([...skillHits, ...cvHits]));
   const keywordGaps = ats
-    .filter((kw) => !(profile.skills ?? []).some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase())))
+    .filter((kw) => !seekerSkills.some((s) => s.toLowerCase().includes(kw) || kw.includes(s.toLowerCase())))
     .slice(0, 6);
   const req = splitRequirements(job.description || "");
   const postedDays = job.postedAt
     ? Math.round((Date.now() - job.postedAt.getTime()) / (1000 * 60 * 60 * 24))
     : null;
   const remote = job.remoteFlag;
-  const destination = profile.destinationCountry || "your destination";
-  const visa = profile.visaRoute;
 
   const redFlags: string[] = [];
   if (postedDays != null && postedDays > 45) {
@@ -83,7 +94,7 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): Dee
   if (!job.applyUrl) redFlags.push("No employer apply URL on file.");
   if (!job.description) redFlags.push("Job description is thin — treat inferred requirements as unverified.");
 
-  return {
+  return sanitizeDeepReport({
     matchScore: scored.matchScore,
     verdict: normalizeFitVerdict(null, scored.matchScore),
     verdictSummary:
@@ -99,9 +110,18 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): Dee
     niceToHaves: req.nice,
     atsKeywords: ats,
     keywordGaps,
-    skillHits: skillHits.length ? skillHits : scored.insights,
+    skillHits: mergedHits.length ? mergedHits : scored.insights,
     gaps: scored.gaps,
-    cvRewriteBrief: scored.cvTips,
+    cvRewriteBrief: sourceCv
+      ? [
+          `Rewrite the uploaded CV for ${job.title}${job.company ? ` at ${job.company}` : ""} using only employers and metrics already on it.`,
+          mergedHits.length ? `Lead with evidenced keywords: ${mergedHits.slice(0, 6).join(", ")}.` : scored.cvTips[0] || "",
+          keywordGaps.length
+            ? `Do not invent proof for missing keywords (${keywordGaps.slice(0, 4).join(", ")}); leave [add metric] if the source has no number.`
+            : "",
+          ...scored.cvTips,
+        ].filter(Boolean)
+      : scored.cvTips,
     outreachAngles: [
       `Lead with a result that matches ${job.title}.`,
       job.company
@@ -116,12 +136,15 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): Dee
     compensation: [
       "Compensation is not structured in HIDI's job row — extract any band from the listing text yourself before applying.",
     ],
-    visaAndSponsorship: [
-      visa
-        ? `Your profile lists ${visa}. Only mention it where it reduces employer risk.`
-        : "No visa route on your HIDI profile — add one before you spend apply tokens.",
-      `Confirm this employer hires toward ${destination}. HIDI cannot adjudicate sponsorship.`,
-    ],
+    visaAndSponsorship: visaBulletsFromGuide(
+      matchCorridorGuide(CORRIDOR_GUIDES, {
+        origin: profile.originCountry,
+        destination: profile.destinationCountry,
+        visaRoute: profile.visaRoute,
+        track: profile.industryTrack,
+      }),
+      profile.visaRoute
+    ),
     workSetup: [
       remote ? "Remote flag is on." : "Remote flag is off — expect location constraints.",
       job.location ? `Posted location: ${job.location}.` : "Location is unspecified.",
@@ -143,7 +166,7 @@ export function buildFallbackReport(profile: SeekerJobProfile, job: JobRow): Dee
     ],
     disclaimer: REPORT_DISCLAIMER,
     generatedBy: "rules",
-  };
+  });
 }
 
 export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | null | undefined): DeepReport {
@@ -155,10 +178,10 @@ export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | nul
   const matchScore = clampScore(typeof src.matchScore === "number" ? src.matchScore : base.matchScore);
   const verdict = normalizeFitVerdict(src.verdict as FitVerdict | undefined, matchScore);
 
-  return {
+  return sanitizeDeepReport({
     matchScore,
     verdict,
-    verdictSummary: String(src.verdictSummary || base.verdictSummary),
+    verdictSummary: sanitizeGeneratedText(src.verdictSummary || base.verdictSummary),
     roleDecoded: pick("roleDecoded", base.roleDecoded),
     mustHaves: pick("mustHaves", base.mustHaves),
     niceToHaves: pick("niceToHaves", base.niceToHaves),
@@ -178,5 +201,5 @@ export function mergeDeepReport(base: DeepReport, llm: Partial<DeepReport> | nul
     insiderNextStep: pick("insiderNextStep", base.insiderNextStep),
     disclaimer: defaultDisclaimer(src.disclaimer),
     generatedBy: src.generatedBy === "gemini" || src.roleDecoded?.length ? "gemini" : base.generatedBy,
-  };
+  });
 }

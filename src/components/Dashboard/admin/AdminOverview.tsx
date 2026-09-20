@@ -41,6 +41,27 @@ export function AdminOverview() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+              <Link to="/admin/users" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">All users</p>
+                <p className="text-3xl font-black mt-2">{stats.users_total ?? 0}</p>
+                <p className="text-xs text-gray-500 mt-1">{stats.users_today ?? 0} joined today · {stats.users_7d ?? 0} this week</p>
+              </Link>
+              <Link to="/admin/users" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Seekers</p>
+                <p className="text-3xl font-black mt-2">{stats.users_seekers ?? 0}</p>
+              </Link>
+              <Link to="/admin/users" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Earners</p>
+                <p className="text-3xl font-black mt-2">{stats.users_earners ?? 0}</p>
+                <p className="text-xs text-gray-500 mt-1">Existing accounts — public signup is off</p>
+              </Link>
+              <Link to="/admin/users" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Legal partners</p>
+                <p className="text-3xl font-black mt-2">{stats.users_legal ?? 0}</p>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
               <Link to="/admin/blueprints" className="rounded-2xl border border-[var(--hidi-border)] bg-white p-5 hover:border-[var(--hidi-teal)] transition-colors">
                 <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Blueprints to review</p>
                 <p className="text-3xl font-black mt-2">{stats.pending_blueprints ?? 0}</p>

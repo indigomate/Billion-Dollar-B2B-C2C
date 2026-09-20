@@ -17,14 +17,11 @@ describe("plan token grants", () => {
     assert.equal(getActionCost("job_apply"), 40);
   });
 
-  it("gives Free one working loop: 3 reports + 1 CV + 1 apply", () => {
-    const loop =
-      getActionCost("job_deep_match") * 3 +
-      getActionCost("tailored_cv") +
-      getActionCost("job_apply");
-    assert.equal(loop, 90);
-    assert.ok(includedTokensForPlan("free") >= loop);
-    assert.equal(includedTokensForPlan("free"), 150);
+  it("gives Free a taste: one report + one CV, not an apply", () => {
+    const taste = getActionCost("job_deep_match") + getActionCost("tailored_cv");
+    assert.equal(taste, 30);
+    assert.ok(includedTokensForPlan("free") >= taste);
+    assert.equal(includedTokensForPlan("free"), 40);
     assert.equal(SEEKER_PLANS.free.tokenExempt, false);
   });
 
@@ -55,7 +52,7 @@ describe("token spend split", () => {
   });
 
   it("uses purchased balance after the monthly grant is empty", () => {
-    const budget = buildTokenBudget({ planId: "free", tokensUsed: 150, purchasedBalance: 80 });
+    const budget = buildTokenBudget({ planId: "free", tokensUsed: 40, purchasedBalance: 80 });
     const report = splitTokenSpend(getActionCost("job_deep_match"), budget);
     assert.equal(report.fromIncluded, 0);
     assert.equal(report.fromPurchased, 10);
@@ -76,7 +73,7 @@ describe("token spend split", () => {
   });
 
   it("makes every action free for unlimited QA budgets without touching balances", () => {
-    const budget = buildTokenBudget({ planId: "free", tokensUsed: 150, purchasedBalance: 0, unlimited: true });
+    const budget = buildTokenBudget({ planId: "free", tokensUsed: 40, purchasedBalance: 0, unlimited: true });
     const split = splitTokenSpend(getActionCost("job_apply") * 50, budget);
     assert.equal(split.affordable, true);
     assert.equal(split.fromIncluded, 0);

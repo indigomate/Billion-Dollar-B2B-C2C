@@ -49,9 +49,29 @@ export const profiles = pgTable(
     cancelAtPeriodEnd: boolean('cancel_at_period_end').default(false),
     isCoreEarner: boolean('is_core_earner').default(false),
     monthlyGuaranteeAmountCents: integer('monthly_guarantee_amount_cents'),
+    /** Corridor job emails every 3 days. False = send. */
+    jobDigestOptOut: boolean('job_digest_opt_out').notNull().default(false),
+    lastJobDigestAt: timestamp('last_job_digest_at', { withTimezone: true }),
+    /** Corridor visa + job-procedure briefs. False = send. */
+    educationOptOut: boolean('education_opt_out').notNull().default(false),
+    lastEducationAt: timestamp('last_education_at', { withTimezone: true }),
+    /** One-shot apology after the verify-token onboarding save bug. */
+    onboardingRecoverySentAt: timestamp('onboarding_recovery_sent_at', { withTimezone: true }),
+    /** Public invite code for corridor join links. */
+    referralCode: text('referral_code'),
+    /** Set once from a join ?ref= code. Credit fires on first paid Starter+. */
+    referredByUserId: text('referred_by_user_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
   },
-  (t) => [index('profiles_account_type_idx').on(t.accountType)]
+  (t) => [
+    index('profiles_account_type_idx').on(t.accountType),
+    index('profiles_stripe_customer_idx').on(t.stripeCustomerId),
+    index('profiles_stripe_subscription_idx').on(t.stripeSubscriptionId),
+    index('profiles_job_digest_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.jobDigestOptOut, t.lastJobDigestAt),
+    index('profiles_education_due_idx').on(t.accountType, t.isFirstTimeOnboarding, t.educationOptOut, t.lastEducationAt),
+    uniqueIndex('profiles_referral_code_uidx').on(t.referralCode),
+    index('profiles_referred_by_idx').on(t.referredByUserId),
+  ]
 );
 
 export const intakeBlueprints = pgTable(
@@ -89,6 +109,7 @@ export const intakeBlueprints = pgTable(
   (t) => [
     index('blueprints_earner_id_idx').on(t.earnerId),
     index('blueprints_status_idx').on(t.status),
+    index('blueprints_status_created_idx').on(t.status, t.createdAt),
   ]
 );
 
@@ -158,7 +179,10 @@ export const walletLedger = pgTable(
     referenceId: text('reference_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
-  (t) => [index('wallet_ledger_seeker_id_idx').on(t.seekerId)]
+  (t) => [
+    index('wallet_ledger_seeker_id_idx').on(t.seekerId),
+    index('wallet_ledger_seeker_ref_idx').on(t.seekerId, t.referenceType, t.referenceId),
+  ]
 );
 
 export const jobOpportunities = pgTable(
@@ -182,6 +206,7 @@ export const jobOpportunities = pgTable(
     uniqueIndex('job_opportunities_source_external_uidx').on(t.source, t.externalId),
     index('job_opportunities_location_idx').on(t.location),
     index('job_opportunities_posted_idx').on(t.postedAt),
+    index('job_opportunities_posted_created_idx').on(t.postedAt, t.createdAt),
     index('job_opportunities_family_idx').on(t.occupationFamily),
   ]
 );
@@ -238,6 +263,15 @@ export const seekerCvVault = pgTable('seeker_cv_vault', {
     .primaryKey(),
   sourceText: text('source_text').notNull(),
   parsed: jsonb('parsed').default({}),
+  /** Editable master CV (TailoredCvDocument shape); tailored job CVs derive from it */
+  document: jsonb('document').default({}),
+  fileName: text('file_name'),
+  fileType: text('file_type'),
+  fileSize: integer('file_size'),
+  /** Last computed CvHealth */
+  health: jsonb('health').default({}),
+  /** Bumps on every upload or save */
+  version: integer('version').notNull().default(1),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 
@@ -264,6 +298,124 @@ export const jobApplications = pgTable(
     uniqueIndex('job_applications_seeker_job_uidx').on(t.seekerId, t.jobId),
     index('job_applications_seeker_id_idx').on(t.seekerId),
   ]
+);
+
+export const seekerReferrals = pgTable(
+  'seeker_referrals',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    referrerId: text('referrer_id')
+      .references(() => profiles.id)
+      .notNull(),
+    refereeId: text('referee_id')
+      .references(() => profiles.id)
+      .notNull(),
+    planId: text('plan_id').notNull(),
+    referrerCredited: boolean('referrer_credited').notNull().default(false),
+    refereeCredited: boolean('referee_credited').notNull().default(true),
+    creditedAt: timestamp('credited_at', { withTimezone: true }).defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('seeker_referrals_referee_uidx').on(t.refereeId),
+    index('seeker_referrals_referrer_credited_idx').on(t.referrerId, t.referrerCredited, t.creditedAt),
+  ]
+);
+
+export const jobDigestSends = pgTable(
+  'job_digest_sends',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id)
+      .notNull(),
+    jobId: uuid('job_id')
+      .references(() => jobOpportunities.id)
+      .notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('job_digest_sends_seeker_job_uidx').on(t.seekerId, t.jobId),
+    index('job_digest_sends_seeker_sent_idx').on(t.seekerId, t.sentAt),
+  ]
+);
+
+export const educationGuides = pgTable(
+  'education_guides',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    origin: text('origin').notNull(),
+    destination: text('destination').notNull(),
+    visaRoute: text('visa_route').notNull(),
+    track: text('track').notNull(),
+    title: text('title').notNull(),
+    h1: text('h1').notNull(),
+    description: text('description').notNull(),
+    lastChecked: text('last_checked').notNull(),
+    faqs: jsonb('faqs').notNull().default([]),
+    relatedPlaybookSlugs: jsonb('related_playbook_slugs').notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('education_guides_slug_uidx').on(t.slug),
+    index('education_guides_corridor_idx').on(t.origin, t.destination, t.track),
+  ]
+);
+
+export const educationModules = pgTable(
+  'education_modules',
+  {
+    id: text('id').primaryKey(),
+    guideId: text('guide_id')
+      .references(() => educationGuides.id, { onDelete: 'cascade' })
+      .notNull(),
+    series: text('series').notNull(),
+    kind: text('kind').notNull(),
+    step: integer('step').notNull(),
+    minPlan: text('min_plan').notNull(),
+    subject: text('subject').notNull(),
+    headline: text('headline').notNull(),
+    teaser: text('teaser').notNull(),
+    body: text('body').notNull(),
+    procedure: text('procedure').notNull().default(''),
+    ctaLabel: text('cta_label').notNull(),
+    ctaPath: text('cta_path').notNull(),
+    sources: jsonb('sources').notNull().default([]),
+  },
+  (t) => [index('education_modules_guide_step_idx').on(t.guideId, t.series, t.step)]
+);
+
+export const educationSends = pgTable(
+  'education_sends',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    seekerId: text('seeker_id')
+      .references(() => profiles.id, { onDelete: 'cascade' })
+      .notNull(),
+    moduleId: text('module_id').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('education_sends_seeker_module_uidx').on(t.seekerId, t.moduleId),
+    index('education_sends_seeker_sent_idx').on(t.seekerId, t.sentAt),
+  ]
+);
+
+export const educationChangeEvents = pgTable(
+  'education_change_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    guideId: text('guide_id')
+      .references(() => educationGuides.id, { onDelete: 'cascade' })
+      .notNull(),
+    headline: text('headline').notNull(),
+    body: text('body').notNull(),
+    sourceUrl: text('source_url'),
+    detectedAt: timestamp('detected_at', { withTimezone: true }).defaultNow(),
+    emailedAt: timestamp('emailed_at', { withTimezone: true }),
+  },
+  (t) => [index('education_change_events_guide_idx').on(t.guideId, t.detectedAt)]
 );
 
 export const payoutRequests = pgTable(
@@ -410,6 +562,7 @@ export const sales = pgTable(
   },
   (t) => [
     index('sales_seeker_id_idx').on(t.seekerId),
+    index('sales_earner_id_idx').on(t.earnerId),
     uniqueIndex('sales_provider_tx_uidx').on(t.provider, t.providerTransactionId),
   ]
 );

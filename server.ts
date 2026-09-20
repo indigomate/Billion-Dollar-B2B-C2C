@@ -8,6 +8,7 @@ import dotenv from "dotenv";
 
 import authRouter from "./src/server/routes/auth";
 import hidijobsRouter from "./src/server/routes/hidijobs";
+import cvRouter from "./src/server/routes/cv";
 import billingRouter from "./src/server/routes/billing";
 import accountRouter from "./src/server/routes/account";
 import marketplaceRouter from "./src/server/routes/marketplace";
@@ -83,6 +84,8 @@ app.use(
       return callback(null, false);
     },
     credentials: true,
+    // Lets the CV export download keep its server-chosen filename cross-origin.
+    exposedHeaders: ["Content-Disposition"],
   })
 );
 
@@ -200,17 +203,40 @@ app.get("/api/health", (req, res) => {
 /**
  * Readiness: proves the database answers, not just that the process is up.
  * Point Render's health check here so a booted-but-DB-less instance is not
- * put into rotation.
+ * put into rotation. Cached briefly so keep-alive pings do not stampede Neon.
  */
+const READY_TTL_MS = 3000;
+let readyCache: { ok: boolean; at: number; dbMs: number } | null = null;
+
 app.get("/api/ready", async (_req, res) => {
   const startedAt = Date.now();
+  if (readyCache && Date.now() - readyCache.at < READY_TTL_MS) {
+    if (readyCache.ok) {
+      return res.json({
+        status: "ready",
+        db: "ok",
+        dbMs: readyCache.dbMs,
+        cached: true,
+        time: new Date().toISOString(),
+      });
+    }
+    return res.status(503).json({
+      status: "degraded",
+      db: "unreachable",
+      cached: true,
+      time: new Date().toISOString(),
+    });
+  }
   try {
     await Promise.race([
       queryClient`select 1`,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("db timeout")), 5000)),
     ]);
-    res.json({ status: "ready", db: "ok", dbMs: Date.now() - startedAt, time: new Date().toISOString() });
+    const dbMs = Date.now() - startedAt;
+    readyCache = { ok: true, at: Date.now(), dbMs };
+    res.json({ status: "ready", db: "ok", dbMs, time: new Date().toISOString() });
   } catch (err) {
+    readyCache = { ok: false, at: Date.now(), dbMs: Date.now() - startedAt };
     console.error("[READY] database check failed:", err);
     res.status(503).json({ status: "degraded", db: "unreachable", time: new Date().toISOString() });
   }
@@ -228,6 +254,7 @@ app.use("/api/gemini", hidijobsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/account", accountRouter);
+app.use("/api/cv", cvRouter);
 app.use("/api/marketplace", marketplaceRouter);
 app.use("/api/wallet", walletRouter);
 app.use("/api/tokens", tokensRouter);

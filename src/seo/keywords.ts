@@ -53,6 +53,19 @@ export const KEYWORDS: KeywordRow[] = [
   { id: 33, keyword: "{industry} interview questions", tier: "Long-tail", intent: "Informational", pageType: "Blueprint hub", priority: "Medium" },
   { id: 34, keyword: "{company} interview process (forum-style query)", tier: "Long-tail", intent: "Informational", pageType: "Blueprint page", priority: "High" },
   { id: 35, keyword: "{role} salary negotiation after offer {company}", tier: "Long-tail", intent: "Informational", pageType: "Blog / blueprint", priority: "Medium" },
+  { id: 36, keyword: "Nigeria UK Health and Care Worker visa", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 37, keyword: "Skilled Worker visa Nigeria nurse", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 38, keyword: "NMC registration from Nigeria", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "Medium" },
+  { id: 39, keyword: "Kenya Germany EU Blue Card software", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 40, keyword: "EU Blue Card Germany from Kenya", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 41, keyword: "Ghana Canada Express Entry nurse", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 42, keyword: "Canada RN visa from Ghana", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 43, keyword: "how to get UK Health and Care visa from Nigeria", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "Very High" },
+  { id: 44, keyword: "corridor visa process for skilled workers", tier: "Niche-wedge", intent: "Informational", pageType: "Guides hub", priority: "Medium" },
+  { id: 45, keyword: "Germany IT visa job procedure Kenya", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "Medium" },
+  { id: 46, keyword: "Nigeria to UK nursing jobs visa", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 47, keyword: "Kenya to Germany software engineer visa", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
+  { id: 48, keyword: "Ghana to Canada nurse visa", tier: "Long-tail", intent: "Informational", pageType: "Guides", priority: "High" },
 ];
 
 export const HIGH_PRIORITY_KEYWORD_IDS = KEYWORDS.filter(

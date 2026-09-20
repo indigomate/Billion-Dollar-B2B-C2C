@@ -1,75 +1,20 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { 
-  Scale, 
-  ShieldCheck, 
-  CheckCircle2, 
-  Globe, 
-  FileText, 
-  ArrowRight, 
-  Briefcase, 
-  Lock, 
-  UserCheck, 
-  Sparkles,
-  Building,
-  AlertCircle
+import React from 'react';
+import {
+  Scale,
+  ShieldCheck,
+  CheckCircle2,
+  Lock,
+  UserCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { CORRIDORS, LEGAL_COMPLIANCE_NOTICE } from '../data/corridors';
-import { navigate } from '../App';
 import { CountryFlag } from './ui/CountryFlag';
 import { LEGAL_PLANS, formatUsdFromCents } from '../config/pricing';
+import { LEGAL_SIGNUP_LOCK_COPY, SIGNUP_LOCK_BADGE } from '../config/launch';
 
 export function ForLawyers() {
-  const [email, setEmail] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [firmName, setFirmName] = useState('');
-  const [barNumber, setBarNumber] = useState('');
-  const [jurisdiction, setJurisdiction] = useState('UK');
-  const [selectedCorridors, setSelectedCorridors] = useState<string[]>(['ng-ke-uk']);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleCorridorToggle = (id: string) => {
-    if (selectedCorridors.includes(id)) {
-      if (selectedCorridors.length > 1) {
-        setSelectedCorridors(selectedCorridors.filter(c => c !== id));
-      }
-    } else {
-      setSelectedCorridors([...selectedCorridors, id]);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !fullName || !barNumber || !firmName) {
-      setError('Please complete all required fields including Bar License Number.');
-      return;
-    }
-    setError('');
-    setIsSubmitting(true);
-
-    // Carry the firm details into legal-partner onboarding so nothing is typed twice.
-    try {
-      sessionStorage.setItem(
-        'hidi_lawyer_prefill',
-        JSON.stringify({
-          managingAttorney: fullName,
-          firmName,
-          barNumber,
-          jurisdiction,
-          corridor_ids: selectedCorridors,
-        })
-      );
-    } catch {
-      /* sessionStorage unavailable — onboarding simply starts blank */
-    }
-    navigate(`/signup?role=legal_partner&email=${encodeURIComponent(email)}`);
-    setIsSubmitting(false);
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FA] font-sans text-[#0F2934]">
       <Header />
@@ -125,12 +70,9 @@ export function ForLawyers() {
                   {LEGAL_COMPLIANCE_NOTICE.barEthicsRule} HIDI enforces a strict boundary: peer Earners provide personal experience only, while Legal Partners handle official legal counsel and filings.
                 </p>
               </div>
-              <a 
-                href="#register-partner"
-                className="shrink-0 px-6 py-3.5 bg-[#107A65] hover:bg-[#107A65]/90 text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center gap-2"
-              >
-                Apply as Legal Partner <ArrowRight className="w-4 h-4" />
-              </a>
+              <span className="shrink-0 px-6 py-3.5 bg-white/10 text-white font-semibold rounded-xl text-sm">
+                Partner applications · {SIGNUP_LOCK_BADGE}
+              </span>
             </div>
           </div>
         </section>
@@ -318,177 +260,22 @@ export function ForLawyers() {
 
         {/* Registration Form */}
         <section id="register-partner" className="max-w-2xl mx-auto px-4 sm:px-6 py-16">
-          <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-md space-y-6">
-            <div className="text-center space-y-2">
-              <h3 className="text-2xl font-bold text-[#0F2934] font-display">
-                Apply to Join the Legal Partner Network
-              </h3>
-              <p className="text-xs text-gray-500">
-                Complete your firm details below for priority onboarding and verification.
-              </p>
-            </div>
-
-            {isSuccess ? (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-6 bg-emerald-50 rounded-xl border border-emerald-200 text-center space-y-4"
-              >
-                <div className="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto shadow-md">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
-                <h4 className="text-lg font-bold text-emerald-950">Application Received</h4>
-                <p className="text-xs text-emerald-800 leading-relaxed max-w-md mx-auto">
-                  Thank you, <strong>{fullName}</strong>. Our legal compliance team will verify your bar registration details (<strong>{barNumber}</strong>) and email you at <strong>{email}</strong> within 24 hours.
-                </p>
-                <button
-                  onClick={() => navigate('/signup?role=legal_partner')}
-                  className="px-5 py-2.5 bg-[#107A65] text-white font-semibold rounded-xl text-xs hover:bg-[#107A65]/90 transition-all shadow-sm"
-                >
-                  Create your partner account
-                </button>
-              </motion.div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Full Name / Managing Attorney *
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Attorney Sarah Jenkins"
-                      className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#107A65]/20 focus:border-[#107A65]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Professional Work Email *
-                    </label>
-                    <input 
-                      type="email" 
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="sjenkins@jenkinsimmigration.com"
-                      className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#107A65]/20 focus:border-[#107A65]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Law Firm Name *
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={firmName}
-                      onChange={(e) => setFirmName(e.target.value)}
-                      placeholder="e.g. Jenkins & Partners Legal LLP"
-                      className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#107A65]/20 focus:border-[#107A65]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Bar License / Registration No. *
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={barNumber}
-                      onChange={(e) => setBarNumber(e.target.value)}
-                      placeholder="e.g. SRA-628491 or NYBAR-49102"
-                      className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#107A65]/20 focus:border-[#107A65]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Primary Jurisdiction Standing *
-                  </label>
-                  <select
-                    value={jurisdiction}
-                    onChange={(e) => setJurisdiction(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#107A65]/20 focus:border-[#107A65]"
-                  >
-                    <option value="UK (Solicitor / Barrister - SRA / BSB)">United Kingdom (SRA / BSB)</option>
-                    <option value="Canada (Law Society / ICCRC / CICC)">Canada (Law Society / CICC)</option>
-                    <option value="United States (State Bar)">United States (State Bar)</option>
-                    <option value="Germany (Rechtsanwalt / RAK)">Germany (Rechtsanwaltskammer)</option>
-                    <option value="Nigeria (Nigerian Bar Association)">Nigeria (NBA)</option>
-                    <option value="Kenya (Law Society of Kenya)">Kenya (LSK)</option>
-                    <option value="Ghana (Ghana Bar Association)">Ghana (GBA)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-2">
-                    Target Immigration Corridors Covered *
-                  </label>
-                  <div className="space-y-2">
-                    {CORRIDORS.map(c => (
-                      <label 
-                        key={c.id} 
-                        className={`flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer transition-all ${
-                          selectedCorridors.includes(c.id) 
-                            ? 'bg-[#107A65]/5 border-[#107A65] text-[#0F2934]' 
-                            : 'bg-gray-50 border-gray-200 text-gray-600'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input 
-                            type="checkbox"
-                            checked={selectedCorridors.includes(c.id)}
-                            onChange={() => handleCorridorToggle(c.id)}
-                            className="rounded text-[#107A65] focus:ring-[#107A65] shrink-0"
-                          />
-                          <CountryFlag isoOrName={c.originIso || c.origin} size="xs" />
-                          <span className="font-semibold truncate">{c.origin} → {c.destination}</span>
-                          <CountryFlag isoOrName={c.destinationIso || c.destination} size="xs" />
-                        </div>
-                        <span className="text-[10px] text-gray-400 font-medium">{c.visaRoute}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3.5 bg-[#107A65] hover:bg-[#107A65]/90 text-white font-semibold rounded-xl text-xs transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {isSubmitting ? (
-                      <span>Verifying Bar Data...</span>
-                    ) : (
-                      <>
-                        <span>Submit Legal Partner Application</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <p className="text-[10px] text-gray-400 text-center leading-relaxed">
-                  By submitting, you confirm that you are authorized to practice law in your claimed jurisdiction and agree to HIDI's Flat Subscription Partner Terms.
-                </p>
-              </form>
-            )}
+          <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-md space-y-4 text-center">
+            <span className="inline-flex text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gray-900 text-white">
+              {SIGNUP_LOCK_BADGE}
+            </span>
+            <h3 className="text-2xl font-bold text-[#0F2934] font-display">
+              Legal partner signup is temporarily locked
+            </h3>
+            <p className="text-sm text-gray-500 leading-relaxed">
+              {LEGAL_SIGNUP_LOCK_COPY} This page and the legal desk stay in the product.
+            </p>
+            <a
+              href="/signup?role=seeker"
+              className="inline-flex items-center justify-center px-5 py-2.5 bg-[#0F2934] text-white font-semibold rounded-xl text-xs"
+            >
+              Create a seeker account instead
+            </a>
           </div>
         </section>
       </main>
