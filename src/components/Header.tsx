@@ -1,64 +1,78 @@
-import { useState, useEffect } from "react";
-import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { navigate } from "../App";
-import { StaggeredMenu } from "./ui/StaggeredMenu";
 import { useAuth } from "../hooks/useAuth";
 import { HidiLogo } from "./ui/HidiLogo";
+import { StaggeredMenu } from "./ui/StaggeredMenu";
 
-const socialItems = [
-  { label: 'Twitter', link: 'https://twitter.com' },
-  { label: 'LinkedIn', link: 'https://linkedin.com' }
+type NavItem = {
+  id: string;
+  label: string;
+  href: string;
+};
+
+const NAV_LINKS: NavItem[] = [
+  { id: "jobs", label: "Jobs", href: "/jobs" },
+  { id: "blueprints", label: "Blueprints", href: "/blueprints" },
+  { id: "blog", label: "Blog", href: "/blog" },
+  { id: "lawyers", label: "For Lawyers", href: "/for-lawyers" },
 ];
+
+const SOCIAL_ITEMS = [
+  { label: "Twitter", link: "https://twitter.com" },
+  { label: "LinkedIn", link: "https://linkedin.com" },
+];
+
+function goTo(href: string) {
+  if (href.startsWith("#")) {
+    if (window.location.pathname === "/" || window.location.pathname === "") {
+      document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    navigate(`/${href}`);
+    return;
+  }
+  navigate(href);
+}
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const { user, profile, signOut } = useAuth();
 
   const hasCompletedOnboarding = user && profile && profile.isFirstTimeOnboarding === false;
-  const dashboardLink = hasCompletedOnboarding ? '/dashboard' : '/onboarding';
-  const dashboardLabel = hasCompletedOnboarding ? 'Dashboard' : 'Setup Profile';
+  const dashboardLink = hasCompletedOnboarding ? "/dashboard" : "/onboarding";
+  const dashboardLabel = hasCompletedOnboarding ? "Dashboard" : "Finish setup";
 
-  const menuItems = user ? [
-    { label: 'Blueprints', link: '/blueprints' },
-    { label: 'Blog', link: '/blog' },
-    { label: 'Jobs', link: '/jobs' },
-    { label: 'How it Works', link: '#how-it-works' },
-    { label: 'Explore Paths', link: '#explore' },
-    { label: 'Legal Partners', link: '/for-lawyers' },
-    { label: 'Pricing', link: '#pricing' },
-    { label: dashboardLabel, link: dashboardLink },
-    { label: 'Sign Out', link: 'sign_out' }
-  ] : [
-    { label: 'Blueprints', link: '/blueprints' },
-    { label: 'Blog', link: '/blog' },
-    { label: 'Jobs', link: '/jobs' },
-    { label: 'How it Works', link: '#how-it-works' },
-    { label: 'Explore Paths', link: '#explore' },
-    { label: 'For Lawyers', link: '/for-lawyers' },
-    { label: 'Pricing', link: '#pricing' },
-    { label: 'Log In', link: '/login' },
-    { label: 'Sign Up', link: '/signup' }
+  const menuItems = [
+    ...NAV_LINKS.map((item) => ({ label: item.label, link: item.href })),
+    ...(user
+      ? [
+          { label: dashboardLabel, link: dashboardLink },
+          { label: "Sign Out", link: "sign_out" },
+        ]
+      : [
+          { label: "Log In", link: "/login" },
+          { label: "Get Started", link: "/signup" },
+        ]),
   ];
 
   useEffect(() => {
     const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
+      setScrolled(window.scrollY > 12);
     };
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   return (
-    <header 
-      className={`fixed top-0 w-full z-50 transition-all duration-500 safe-top safe-x ${
-        scrolled 
-          ? "bg-white/85 backdrop-blur-xl border-b border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.03)] py-0" 
-          : "bg-transparent border-b border-transparent py-2"
+    <header
+      className={`fixed top-0 w-full z-50 transition-all duration-300 safe-top safe-x ${
+        scrolled
+          ? "bg-white/90 backdrop-blur-xl border-b border-black/5 shadow-[0_8px_30px_rgba(15,41,52,0.06)]"
+          : "bg-transparent border-b border-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          {/* Logo */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="grid grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center h-16">
           <a
             href={user ? dashboardLink : "/"}
             id="header-logo-btn"
@@ -66,173 +80,89 @@ export function Header() {
               e.preventDefault();
               navigate(user ? dashboardLink : "/");
             }}
-            className="flex items-center gap-2 group transition-transform hover:scale-105 cursor-pointer text-left z-50"
-            aria-label="HIDI Homepage"
+            className="justify-self-start flex items-center z-50"
+            aria-label="HIDI home"
           >
-            <HidiLogo size="md" className="group-hover:opacity-90 transition-opacity" />
+            <HidiLogo size="md" className="transition-opacity hover:opacity-80" />
           </a>
 
-          {/* Nav Desktop */}
-          <nav className="hidden lg:flex items-center gap-8 text-gray-900 font-bold text-[12px] uppercase tracking-widest">
-            <a
-              href="/blueprints"
-              id="nav-link-blueprints"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate("/blueprints");
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
-            >
-              Blueprints
-            </a>
-            <a
-              href="/blog"
-              id="nav-link-blog"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate("/blog");
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
-            >
-              Blog
-            </a>
-            <a
-              href="/jobs"
-              id="nav-link-jobs"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate("/jobs");
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
-            >
-              Jobs
-            </a>
-            <button
-              type="button"
-              id="nav-link-how-it-works"
-              onClick={() => {
-                if (window.location.pathname === "/" || window.location.pathname === "") {
-                  document.querySelector("#how-it-works")?.scrollIntoView({ behavior: "smooth" });
-                } else {
-                  navigate("/#how-it-works");
-                }
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
-            >
-              How it Works
-            </button>
-            <button
-              type="button"
-              id="nav-link-explore"
-              onClick={() => {
-                if (window.location.pathname === "/" || window.location.pathname === "") {
-                  document.querySelector("#explore")?.scrollIntoView({ behavior: "smooth" });
-                } else {
-                  navigate("/#explore");
-                }
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
-            >
-              Explore Paths
-            </button>
-            <a
-              href="/for-lawyers"
-              id="nav-btn-for-lawyers"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate("/for-lawyers");
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px]"
-            >
-              For Lawyers
-            </a>
-            <button
-              type="button"
-              id="nav-link-pricing"
-              onClick={() => {
-                if (window.location.pathname === "/" || window.location.pathname === "") {
-                  document.querySelector("#pricing")?.scrollIntoView({ behavior: "smooth" });
-                } else {
-                  navigate("/#pricing");
-                }
-              }}
-              className="opacity-40 hover:opacity-100 transition-all hover:translate-y-[-1px] cursor-pointer"
-            >
-              Pricing
-            </button>
+          <nav className="hidden lg:flex items-center gap-1 rounded-full bg-white/70 px-1.5 py-1 ring-1 ring-black/5 backdrop-blur-md">
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.id}
+                href={item.href}
+                id={`nav-link-${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  goTo(item.href);
+                }}
+                className="px-3.5 py-1.5 rounded-full text-[13px] font-medium text-[var(--hidi-slate)]/70 hover:text-[var(--hidi-slate)] hover:bg-black/[0.04] transition-colors"
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
-          {/* CTA Desktop */}
-          <div className="hidden lg:flex items-center gap-8">
+          <div className="hidden lg:flex justify-self-end items-center gap-2">
             {user ? (
               <>
-                <button 
+                <button
+                  type="button"
                   id="header-dashboard-btn"
-                  onClick={() => navigate(dashboardLink)} 
-                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
+                  onClick={() => navigate(dashboardLink)}
+                  className="px-3.5 py-2 text-[13px] font-medium text-[var(--hidi-slate)]/70 hover:text-[var(--hidi-slate)] transition-colors cursor-pointer"
                 >
                   {dashboardLabel}
                 </button>
-                <button 
+                <button
+                  type="button"
                   id="header-signout-btn"
                   onClick={() => signOut()}
-                  className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
+                  className="bg-[var(--hidi-slate)] text-white px-4 py-2 rounded-full text-[13px] font-semibold hover:bg-[#107A65] transition-colors cursor-pointer"
                 >
-                  Sign Out
+                  Sign out
                 </button>
               </>
             ) : (
               <>
-                <button 
+                <button
+                  type="button"
                   id="header-login-btn"
-                  onClick={() => navigate("/login")} 
-                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
+                  onClick={() => navigate("/login")}
+                  className="px-3.5 py-2 text-[13px] font-medium text-[var(--hidi-slate)]/70 hover:text-[var(--hidi-slate)] transition-colors cursor-pointer"
                 >
-                  Log In
+                  Log in
                 </button>
                 <button
-                  id="header-signup-btn"
-                  onClick={() => navigate("/signup")}
-                  className="text-gray-900 font-bold text-[12px] uppercase tracking-widest hover:text-[#107A65] transition-colors cursor-pointer"
-                >
-                  Sign Up
-                </button>
-                <button 
+                  type="button"
                   id="header-get-started-btn"
                   onClick={() => navigate("/signup")}
-                  className="bg-gray-900 text-white px-7 py-3 rounded-xl font-bold text-[12px] uppercase tracking-widest hover:bg-[#107A65] hover:shadow-2xl hover:shadow-[#107A65]/30 transition-all active:scale-95 cursor-pointer shadow-lg shadow-gray-900/10"
+                  className="bg-[var(--hidi-slate)] text-white px-4 py-2 rounded-full text-[13px] font-semibold hover:bg-[#107A65] transition-colors cursor-pointer"
                 >
-                  Get Started
+                  Get started
                 </button>
               </>
             )}
           </div>
 
-          {/* Mobile Staggered Menu */}
-          <div className="lg:hidden flex items-center pr-2">
+          <div className="lg:hidden justify-self-end flex items-center">
             <StaggeredMenu
               position="right"
               items={menuItems}
-              socialItems={socialItems}
+              socialItems={SOCIAL_ITEMS}
               displaySocials={true}
-              displayItemNumbering={true}
-              menuButtonColor="#111827"
+              displayItemNumbering={false}
+              menuButtonColor="#0F2934"
               openMenuButtonColor="#FFFFFF"
-              colors={['#107A65', '#0F2934', '#081C25']}
+              colors={["#107A65", "#0F2934", "#081C25"]}
               accentColor="#34D399"
               isFixed={true}
               onItemClick={(link) => {
-                if (link === 'sign_out') {
+                if (link === "sign_out") {
                   signOut();
-                } else if (link.startsWith('#')) {
-                  if (window.location.pathname === "/" || window.location.pathname === "") {
-                    document.querySelector(link)?.scrollIntoView({ behavior: 'smooth' });
-                  } else {
-                    navigate(`/${link}`);
-                  }
-                } else {
-                  navigate(link);
+                  return;
                 }
+                goTo(link);
               }}
             />
           </div>
@@ -241,4 +171,3 @@ export function Header() {
     </header>
   );
 }
-
