@@ -4,6 +4,7 @@ import { grantBlueprintEntitlement, setSubscriptionStatus } from "../../lib/fire
 import {
   addWalletLedgerEntry,
   createEngagement,
+  createConsultationEngagementWithEscrow,
   getProfileById,
 } from "./data-plane";
 import {
@@ -26,9 +27,11 @@ import {
 } from "./subscription-usage";
 import { creditReferralOnPaidPlan } from "./referral";
 import {
-  planIdFromStripePriceId,
   subscriptionPeriodBounds,
+  getStripe,
 } from "./stripe";
+import { processBillingOnce, withBillingLock } from "./billing-transaction";
+import { checkoutIsPaid, reconcileCheckoutSubscription, subscriptionPlanFromPrice } from "./stripe-subscriptions";
 
 export const WALLET_TOPUP_PACKS: Record<string, { cents: number; tokens: number; label: string }> =
   Object.fromEntries(
@@ -41,17 +44,6 @@ export const WALLET_TOPUP_PACKS: Record<string, { cents: number; tokens: number;
       },
     ])
   );
-
-function planFromSession(session: Stripe.Checkout.Session): SubscriptionPlanId | null {
-  const meta = session.metadata || {};
-  const fromMeta = parseCheckoutPlanId(meta.planId || meta.blueprintId || meta.productType);
-  if (fromMeta && fromMeta !== "free") return fromMeta;
-  const priceId =
-    typeof session.line_items?.data?.[0]?.price === "object"
-      ? session.line_items.data[0].price?.id
-      : undefined;
-  return planIdFromStripePriceId(priceId) || parseCheckoutPlanId(meta.planId);
-}
 
 export async function applySubscriptionPlan(opts: {
   userId: string;
@@ -67,8 +59,8 @@ export async function applySubscriptionPlan(opts: {
   await setSubscriptionStatus(opts.userId, legacyStatusForPlan(opts.planId), {
     stripeCustomerId: opts.stripeCustomerId,
     stripeSubscriptionId: opts.stripeSubscriptionId,
-    subscriptionPeriodStart: opts.periodStart ?? undefined,
-    subscriptionPeriodEnd: opts.periodEnd ?? undefined,
+    subscriptionPeriodStart: opts.periodStart,
+    subscriptionPeriodEnd: opts.periodEnd,
     subscriptionPlan: opts.planId,
     cancelAtPeriodEnd: opts.cancelAtPeriodEnd,
   });
@@ -91,6 +83,15 @@ export async function applySubscriptionPlan(opts: {
 }
 
 export async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Session) {
+  if (!checkoutIsPaid(session)) return;
+  const userId = session.metadata?.seekerId || session.client_reference_id;
+  if (!userId) throw new Error("Stripe checkout is missing its account reference");
+  await withBillingLock(userId, async () => {
+    await processBillingOnce(`stripe:checkout:${session.id}`, "checkout.fulfilled", () => fulfillStripeCheckout(session));
+  });
+}
+
+async function fulfillStripeCheckout(session: Stripe.Checkout.Session) {
   const meta = session.metadata || {};
   const seekerId = meta.seekerId || session.client_reference_id || "";
   if (!seekerId) {
@@ -124,13 +125,19 @@ export async function applyStripeCheckoutCompleted(session: Stripe.Checkout.Sess
     Boolean(parseCheckoutPlanId(meta.planId));
 
   if (isSubscription && meta.productType !== "insider_session" && meta.productType !== "blueprint") {
-    const planId = planFromSession(session) || parseCheckoutPlanId(meta.planId) || "pro";
-    await applySubscriptionPlan({
-      userId: seekerId,
-      planId: planId === "free" ? "pro" : planId,
-      stripeCustomerId: typeof session.customer === "string" ? session.customer : undefined,
-      stripeSubscriptionId:
-        typeof session.subscription === "string" ? session.subscription : undefined,
+    const stripe = await getStripe();
+    if (!stripe) throw new Error("Stripe not configured");
+    // Read current state so old success URLs cannot restore an expired plan.
+    await reconcileCheckoutSubscription(stripe, session, seekerId, applySubscriptionUpdated);
+    return;
+  }
+
+  if (meta.productType === "consultation_booking") {
+    if (!meta.earnerId) throw new Error("Consultation is missing its earner");
+    await createConsultationEngagementWithEscrow({
+      seekerId, earnerId: meta.earnerId, blueprintId: meta.blueprintId || undefined,
+      bookingType: meta.bookingType || "1-on-1 consultation",
+      amountCents: Number(session.amount_total || 0),
     });
     return;
   }
@@ -193,17 +200,21 @@ export async function applySubscriptionUpdated(sub: Stripe.Subscription) {
     (await resolveUserIdFromSubscription(sub));
   if (!seekerId) return;
 
+  const profile = await getProfileById(seekerId);
+  if (profile?.stripeSubscriptionId && profile.stripeSubscriptionId !== sub.id) {
+    // A late event from an older subscription must not replace the current plan.
+    const stripe = await getStripe();
+    if (!stripe) throw new Error("Stripe not configured");
+    const current = await stripe.subscriptions.retrieve(profile.stripeSubscriptionId);
+    if (current.status !== "canceled" && current.status !== "incomplete_expired") return;
+  }
+
   const bounds = subscriptionPeriodBounds(sub);
-  const priceId = sub.items?.data?.[0]?.price?.id;
-  const planId =
-    parseCheckoutPlanId(sub.metadata?.planId) ||
-    planIdFromStripePriceId(priceId) ||
-    "pro";
 
   const active = sub.status === "active" || sub.status === "trialing";
   const cancelAtPeriodEnd = Boolean(sub.cancel_at_period_end);
 
-  if (!active && !cancelAtPeriodEnd) {
+  if (!active) {
     await applySubscriptionPlan({
       userId: seekerId,
       planId: "free",
@@ -217,9 +228,10 @@ export async function applySubscriptionUpdated(sub: Stripe.Subscription) {
   }
 
   // Cancel-at-period-end keeps the current plan and already-redeemed usage.
+  const planId = subscriptionPlanFromPrice(sub);
   await applySubscriptionPlan({
     userId: seekerId,
-    planId: active || cancelAtPeriodEnd ? (planId === "free" ? "pro" : planId) : "free",
+    planId,
     stripeCustomerId: typeof sub.customer === "string" ? sub.customer : undefined,
     stripeSubscriptionId: sub.id,
     periodStart: bounds.start,
@@ -231,11 +243,15 @@ export async function applySubscriptionUpdated(sub: Stripe.Subscription) {
 export async function applySubscriptionDeleted(sub: Stripe.Subscription) {
   const seekerId = sub.metadata?.seekerId || (await resolveUserIdFromSubscription(sub));
   if (!seekerId) return;
+  const profile = await getProfileById(seekerId);
+  if (profile?.stripeSubscriptionId && profile.stripeSubscriptionId !== sub.id) return;
   await applySubscriptionPlan({
     userId: seekerId,
     planId: "free",
     stripeCustomerId: typeof sub.customer === "string" ? sub.customer : undefined,
     stripeSubscriptionId: null,
+    periodStart: null,
+    periodEnd: null,
     cancelAtPeriodEnd: false,
   });
 }
@@ -267,24 +283,28 @@ function invoicePeriod(invoice: Stripe.Invoice): { start: Date; end: Date } {
 }
 
 export async function applyInvoicePaid(invoice: Stripe.Invoice) {
-  const customerId = typeof invoice.customer === "string" ? invoice.customer : "";
   const subscriptionId = invoiceSubscriptionId(invoice);
+  if (!subscriptionId) return;
+  const stripe = await getStripe();
+  if (!stripe) throw new Error("Stripe not configured");
+  const snapshot = await stripe.subscriptions.retrieve(subscriptionId);
+  const userId = await resolveUserIdFromSubscription(snapshot);
+  if (!userId) throw new Error("Invoice subscription has no linked account");
 
-  let profile = subscriptionId ? await findProfileByStripeSubscription(subscriptionId) : null;
-  if (!profile && customerId) profile = await findProfileByStripeCustomer(customerId);
-  if (!profile) return;
-
-  const { start: periodStart, end: periodEnd } = invoicePeriod(invoice);
-  // Spec: allotments reset on renewal, not on the first invoice or mid-cycle upgrades.
-  // Resetting on subscription_create would wipe usage if a seeker redeemed an included
-  // unlock between checkout.session.completed and invoice.paid.
-  if (invoice.billing_reason === "subscription_cycle") {
-    await resetUsageForNewPeriod({
-      userId: profile.id,
-      periodStart,
-      periodEnd,
+  await withBillingLock(userId, async () => {
+    await processBillingOnce(`stripe:invoice:${invoice.id}`, "invoice.fulfilled", async () => {
+      // Refresh within the lock: events can arrive before checkout or out of order.
+      const sub = await stripe.subscriptions.retrieve(subscriptionId);
+      await applySubscriptionUpdated(sub);
+      const profile = await getProfileById(userId);
+      if (profile?.stripeSubscriptionId !== sub.id) return;
+      if (invoice.billing_reason !== "subscription_cycle") return;
+      const { start: periodStart, end: periodEnd } = invoicePeriod(invoice);
+      const current = subscriptionPeriodBounds(sub);
+      if (current.start && periodStart < current.start) return;
+      await resetUsageForNewPeriod({ userId, periodStart, periodEnd });
     });
-  }
+  });
 }
 
 async function resolveUserIdFromSubscription(sub: Stripe.Subscription): Promise<string> {

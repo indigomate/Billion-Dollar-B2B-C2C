@@ -153,7 +153,7 @@ export function SeekerConsultations() {
         });
         await load();
       } catch {
-        setError("Payment received — refresh if your booking does not appear.");
+        setError("Unable to confirm payment. Refresh to check your booking status.");
       }
     })();
   }, [load]);

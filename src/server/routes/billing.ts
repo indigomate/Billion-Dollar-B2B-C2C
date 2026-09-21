@@ -12,10 +12,7 @@ import {
   setSubscriptionStatus,
 } from "../../lib/firebaseAdmin";
 import {
-  addWalletLedgerEntry,
   claimWebhookEvent,
-  createEngagement,
-  createConsultationEngagementWithEscrow,
   getProfileById,
   isBlueprintPurchasable,
 } from "../lib/data-plane";
@@ -31,7 +28,6 @@ import {
 } from "../../config/pricing";
 import { payoutTiers } from "../../lib/earner-payouts";
 import {
-  legacyStatusForPlan,
   parseCheckoutPlanId,
   resolveSubscriptionPlan,
 } from "../../lib/subscription-plan";
@@ -53,6 +49,11 @@ import {
 } from "../lib/stripe";
 import { getUsageSnapshot, quoteForUser } from "../lib/subscription-usage";
 import { getPlanTokenSummary } from "../lib/token-spend";
+import { processBillingOnce, withBillingLock } from "../lib/billing-transaction";
+import { BillingError, checkoutIsPaid, customerForProfile, cancelStripeSubscription, subscriptionCheckout } from "../lib/stripe-subscriptions";
+import { db } from "../../db/index";
+import { profiles } from "../../db/schema";
+import { eq } from "drizzle-orm";
 
 const router = Router();
 
@@ -110,32 +111,38 @@ async function handleStripeWebhook(req: Request, res: Response) {
     }
   }
 
-  const eventId = event.id || `evt_${Date.now()}`;
-  const claimed = await claimWebhookEvent(eventId, "stripe", event.type);
-  if (!claimed) {
-    return res.json({ received: true, status: "duplicate_skipped" });
-  }
-
+  const eventId = event.id;
+  if (!eventId) return res.status(400).json({ error: "Missing event id" });
   try {
-    switch (event.type) {
-      case "checkout.session.completed":
-        await applyStripeCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
-        break;
-      case "invoice.paid":
-        await applyInvoicePaid(event.data.object as Stripe.Invoice);
-        break;
-      case "customer.subscription.updated":
-      case "customer.subscription.created":
-        await applySubscriptionUpdated(event.data.object as Stripe.Subscription);
-        break;
-      case "customer.subscription.deleted":
-        await applySubscriptionDeleted(event.data.object as Stripe.Subscription);
-        break;
-      default:
-        break;
-    }
+    await processBillingOnce(eventId, event.type, async () => {
+      switch (event.type) {
+        case "checkout.session.completed":
+        case "checkout.session.async_payment_succeeded":
+          await applyStripeCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
+          break;
+        case "invoice.paid":
+          await applyInvoicePaid(event.data.object as Stripe.Invoice);
+          break;
+        case "customer.subscription.updated":
+        case "customer.subscription.created":
+        case "customer.subscription.deleted":
+          if (!stripe) throw new Error("Stripe not configured");
+          {
+            const eventSub = event.data.object as Stripe.Subscription;
+            await withBillingLock(eventSub.metadata.seekerId || eventSub.id, async () => {
+              const current = await stripe.subscriptions.retrieve(eventSub.id);
+              if (current.status === "canceled") await applySubscriptionDeleted(current);
+              else await applySubscriptionUpdated(current);
+            });
+          }
+          break;
+        default:
+          break;
+      }
+    });
   } catch (grantErr) {
     console.error("[BILLING] Stripe entitlement grant failed:", grantErr);
+    return res.status(500).json({ error: "Payment processing failed; delivery can be retried" });
   }
 
   console.log(`[BILLING AUDIT] Stripe webhook ${eventId} (${event.type})`);
@@ -230,7 +237,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
       blueprintId,
       blueprintTitle,
       amount,
-      currency = "USD",
+      currency: requestedCurrency = "USD",
       earnerId,
       priceId,
       productType,
@@ -240,6 +247,10 @@ router.post("/checkout", async (req: Request, res: Response) => {
       item_type,
       amount_usd,
     } = req.body || {};
+    const currency = "USD";
+    if (String(requestedCurrency).toUpperCase() !== currency || priceId) {
+      return res.status(400).json({ error: "Prices and currency are selected by the server." });
+    }
 
     const requestedPlan =
       parseCheckoutPlanId(plan_id) ||
@@ -360,7 +371,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
       }
 
       const configuredPriceId =
-        priceId || (resolvedPlanId ? getStripePriceIdForPlan(resolvedPlanId) : null);
+        resolvedPlanId ? getStripePriceIdForPlan(resolvedPlanId) : null;
       const unitAmount = Math.round(Number(basePrice || 0) * 100);
       if (!configuredPriceId && (!Number.isFinite(unitAmount) || unitAmount < 50)) {
         return res.status(400).json({
@@ -437,7 +448,31 @@ router.post("/checkout", async (req: Request, res: Response) => {
           metadata: { seekerId, planId: resolvedPlanId || "pro" },
         };
       }
-      const session = await stripe.checkout.sessions.create(sessionParams);
+      let session: { id: string; url: string | null };
+      if (checkoutMode === "subscription" && resolvedPlanId) {
+        // Commit the customer link before an external checkout can be completed.
+        const customer = await withBillingLock(seekerId, async () => {
+          const profile = await getProfileById(seekerId);
+          if (!profile) throw new BillingError("Account not found", 404);
+          let customerId = await customerForProfile(stripe, profile, seekerId);
+          if (!customerId) {
+            if (resolveSubscriptionPlan(profile) !== "free") {
+              throw new BillingError("Existing plan needs billing reconciliation. Please contact support.");
+            }
+            customerId = (await stripe.customers.create({
+              email: decoded.email || undefined, metadata: { seekerId },
+            }, { idempotencyKey: `hidi:customer:${seekerId}` })).id;
+          }
+          await db.update(profiles).set({ stripeCustomerId: customerId }).where(eq(profiles.id, seekerId));
+          return customerId;
+        });
+        session = await withBillingLock(seekerId, () => subscriptionCheckout(stripe, {
+          customer, userId: seekerId, planId: resolvedPlanId, params: sessionParams,
+          returnUrl: `${appUrl}/dashboard/wallet`,
+        }));
+      } else {
+        session = await stripe.checkout.sessions.create(sessionParams);
+      }
 
       return res.json({
         mode: "live",
@@ -536,7 +571,7 @@ router.post("/checkout", async (req: Request, res: Response) => {
     }
   } catch (error: any) {
     console.error("[BILLING] Checkout error:", error);
-    res.status(500).json({
+    res.status(error instanceof BillingError ? error.status : 500).json({
       error: error?.raw?.message || error?.message || "Failed to create checkout session",
     });
   }
@@ -566,7 +601,7 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       return res.status(403).json({ error: "This checkout session does not belong to your account" });
     }
 
-    if (session.payment_status !== "paid" && session.status !== "complete") {
+    if (!checkoutIsPaid(session)) {
       return res.status(402).json({
         error: "Payment not completed yet",
         payment_status: session.payment_status,
@@ -574,91 +609,16 @@ router.post("/confirm-session", authenticateToken, async (req: AuthenticatedRequ
       });
     }
 
-    if (meta.productType === "wallet_topup") {
-      const tokens =
-        Number(meta.topupTokens || 0) ||
-        WALLET_TOPUP_PACKS[String(meta.packId || "")]?.tokens ||
-        0;
-      if (tokens > 0) {
-        await addWalletLedgerEntry({
-          seekerId: uid,
-          entryType: "credit",
-          amountCents: tokens,
-          ledgerUnit: "tokens",
-          description: `Stripe token pack · ${meta.packLabel || "HIDI tokens"}`,
-          referenceType: "topup",
-          referenceId: session.id,
-        });
-      }
-      return res.json({
-        ok: true,
-        productType: "wallet_topup",
-        credited_tokens: tokens,
-        packId: meta.packId || null,
-      });
-    }
-
-    if (meta.productType === "consultation_booking") {
-      const earnerId = meta.earnerId || "";
-      if (!earnerId) {
-        return res.status(400).json({ error: "Session missing earner metadata" });
-      }
-      const amountCents =
-        Number(meta.amountCents || 0) || Number(session.amount_total || 0) || 0;
-      const { row } = await createConsultationEngagementWithEscrow({
-        seekerId: uid,
-        earnerId,
-        blueprintId: meta.blueprintId || undefined,
-        bookingType: meta.bookingType || "1-on-1 consultation",
-        amountCents,
-      });
-      return res.json({
-        ok: true,
-        productType: "consultation_booking",
-        engagement_id: row.id,
-      });
-    }
-
-    if (meta.blueprintId === "hidi_plus" || meta.productType === "plus" || meta.productType === "subscription") {
-      const planId = parseCheckoutPlanId(meta.planId || meta.blueprintId) || "pro";
-      await applySubscriptionPlan({
-        userId: uid,
-        planId: planId === "free" ? "pro" : planId,
-      });
-      return res.json({ ok: true, productType: "subscription", plan_id: planId });
-    }
-
-    if (meta.blueprintId === "insider_session" || meta.productType === "insider_session") {
-      const row = await createEngagement({
-        seekerId: uid,
-        earnerId: meta.earnerId || "marketplace",
-        blueprintId: meta.contextBlueprintId || undefined,
-        bookingType: "Insider Session",
-        milestoneStatus: "application_submitted",
-        pipelineStage: "one_on_one_call",
-        schedulingUrl: meta.schedulingUrl || "",
-      });
-      return res.json({ ok: true, productType: "insider_session", engagement_id: row.id });
-    }
-
-    if (!meta.blueprintId) {
-      return res.status(400).json({ error: "Session missing blueprint metadata" });
-    }
-
-    await grantBlueprintEntitlement({
-      seekerId: uid,
-      earnerId: meta.earnerId || "marketplace",
-      blueprintId: meta.blueprintId,
-      blueprintTitle: meta.blueprintTitle || "HIDI Blueprint",
-      amount: Number(session.amount_total || 0) / 100 || CATALOG_ITEMS.blueprint.listPriceCents / 100,
-      provider: "stripe",
-      providerTransactionId: session.id,
-    });
-
+    await applyStripeCheckoutCompleted(session);
+    const productType = session.mode === "subscription" ? "subscription" : meta.productType || "blueprint";
+    const profile = productType === "subscription" ? await getProfileById(uid) : null;
     return res.json({
-      ok: true,
-      productType: "blueprint",
-      blueprintId: meta.blueprintId,
+      ok: true, productType,
+      plan_id: profile ? resolveSubscriptionPlan(profile) : undefined,
+      blueprintId: meta.blueprintId || undefined,
+      credited_tokens: productType === "wallet_topup"
+        ? Number(meta.topupTokens || 0) || WALLET_TOPUP_PACKS[String(meta.packId || "")]?.tokens || 0
+        : undefined,
     });
   } catch (error: any) {
     console.error("[BILLING] confirm-session failed:", error);
@@ -759,28 +719,23 @@ router.post("/cancel-subscription", authenticateToken, async (req: Authenticated
     const uid = (req.user as any)?.uid || req.user?.sub;
     if (!uid) return res.status(401).json({ error: "Missing user id" });
 
-    const stripe = await getStripe();
-    const profile = await getProfileById(uid);
-    const subId = profile?.stripeSubscriptionId;
-
-    if (stripe && subId) {
-      await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
-      await setSubscriptionStatus(uid, legacyStatusForPlan(resolveSubscriptionPlan(profile)), {
-        subscriptionPlan: resolveSubscriptionPlan(profile),
-        cancelAtPeriodEnd: true,
-        stripeSubscriptionId: subId,
+    const result = await withBillingLock(uid, async () => {
+      const stripe = await getStripe();
+      const profile = await getProfileById(uid);
+      if (!profile) throw new BillingError("Account not found", 404);
+      return cancelStripeSubscription(stripe, {
+        profile, userId: uid, hasPaidPlan: resolveSubscriptionPlan(profile) !== "free",
+        applySubscription: applySubscriptionUpdated,
+        clearSubscription: () => setSubscriptionStatus(uid, "free", {
+          subscriptionPlan: "free", stripeSubscriptionId: null,
+          subscriptionPeriodStart: null, subscriptionPeriodEnd: null, cancelAtPeriodEnd: false,
+        }),
       });
-      return res.json({ ok: true, mode: "stripe", cancel_at_period_end: true });
-    }
-
-    await setSubscriptionStatus(uid, "free", {
-      stripeSubscriptionId: null,
-      subscriptionPeriodEnd: null,
     });
-    return res.json({ ok: true, mode: "immediate" });
+    return res.json(result);
   } catch (error: any) {
     console.error("[BILLING] cancel-subscription failed:", error);
-    res.status(500).json({ error: error?.message || "Failed to cancel subscription" });
+    res.status(error instanceof BillingError ? error.status : 500).json({ error: error?.message || "Failed to cancel subscription" });
   }
 });
 

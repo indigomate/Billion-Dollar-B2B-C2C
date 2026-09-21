@@ -181,9 +181,7 @@ export async function resetUsageForNewPeriod(opts: {
       target: [subscriptionUsage.userId, subscriptionUsage.periodStart],
       set: {
         periodEnd: opts.periodEnd,
-        blueprintUnlocksUsed: 0,
-        insiderSessionsUsed: 0,
-        tokensUsed: 0,
+        // A late renewal event must not replenish benefits already consumed.
         updatedAt: new Date(),
       },
     });

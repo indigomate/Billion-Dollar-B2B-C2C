@@ -46,20 +46,20 @@ export function DashboardShell() {
           body: JSON.stringify({ sessionId }),
         });
         if (!cancelled) {
-          const data = res.ok ? await res.json().catch(() => ({})) : {};
+          const data = await res.json().catch(() => ({}));
           if (res.ok && data?.productType === "wallet_topup") {
             setPurchaseNote(
               `Previous pack credit confirmed — ${Number(data.credited_tokens || 0).toLocaleString()} leftover tokens added.`
             );
           } else if (res.ok && data?.productType === "subscription") {
-            setPurchaseNote("Subscription active.");
-          } else if (res.ok && data?.productType === "insider_session") {
+            setPurchaseNote(data.plan_id === "free" ? "This subscription is no longer active." : "Subscription active.");
+          } else if (res.ok && (data?.productType === "insider_session" || data?.productType === "consultation_booking")) {
             setPurchaseNote("Insider Session booked — check Consultations for your pipeline.");
           } else {
             setPurchaseNote(
               res.ok
                 ? "Purchase confirmed — blueprint unlocked in your library."
-                : "Payment received; confirming entitlement…"
+                : data.error || "Unable to confirm payment yet."
             );
           }
           await refreshProfile();
