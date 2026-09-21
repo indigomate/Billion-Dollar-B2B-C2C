@@ -55,6 +55,7 @@ const allowedOrigins = [
   process.env.VITE_API_URL,
   "https://hidijobs.com",
   "https://www.hidijobs.com",
+  "https://billion-dollar-b2-b-c2-c.vercel.app",
   "https://hidi-web.onrender.com",
   "https://hidi-api.onrender.com",
   "http://localhost:3000",
